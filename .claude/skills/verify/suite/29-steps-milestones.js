@@ -105,6 +105,25 @@ const W = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(wd);
   step('the summary warns the estimate will rise; the preview describes the bar', r.summary.includes('estimate rises') && r.preview.includes('bar') && r.bar, { summary: r.summary, preview: r.preview });
   step('save raises the estimate to cover the steps (11h), drops the empty row, never re-rounds the logged step', r.est === 11 && r.n === 5 && !r.names.includes('') && r.doneKept === 2, r);
 
+  // 4b. Review fixes: the estimate floor holds on hand-off math and inline edits; a milestone tick keeps existing steps visible.
+  r = await page.evaluate(() => {
+    const t = tasks.find(x => x.id === '_t1');            // est 11, steps sum 11
+    const stepH = t.blocks.reduce((a, b) => a + (b.hours || 0), 0);
+    const cell = document.createElement('div'); cell.textContent = '11h'; document.body.appendChild(cell);
+    inlineEditEst(cell, 'task', '_t1');
+    const inp = cell.querySelector('input'); inp.value = 4;
+    inp.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); inp.blur();
+    const afterInline = tasks.find(x => x.id === '_t1').est; cell.remove();
+    openEditModal('_t1');
+    document.getElementById('editMilestone').checked = true; _syncMilestoneUi();
+    const stepsStillVisible = document.getElementById('editStepsGroup').style.display !== 'none';
+    document.getElementById('editMilestone').checked = false; _syncMilestoneUi();
+    closeEditModal();
+    return { stepH, afterInline, stepsStillVisible };
+  });
+  step('an inline estimate edit can never go below the hours its steps claim (4h typed, stays 11h)', r.stepH === 11 && r.afterInline === 11, r);
+  step('ticking ◆ on a task that has steps keeps them visible so they can be removed', r.stepsStillVisible, r);
+
   // 5. Milestone rules: refuses steps, saves at 0h, completes at 0h with no hours billed.
   r = await page.evaluate(() => {
     openEditModal('_m1');

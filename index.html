@@ -8402,7 +8402,8 @@ function _syncMilestoneUi() {
   const on = !!document.getElementById('editMilestone')?.checked;
   const est = document.getElementById('editEst'); if (est) est.disabled = on;
   const st = document.getElementById('editStart'); if (st) st.disabled = on;
-  const grp = document.getElementById('editStepsGroup'); if (grp) grp.style.display = on ? 'none' : '';
+  // Steps stay visible while any exist, so "remove its steps" can be acted on.
+  const grp = document.getElementById('editStepsGroup'); if (grp) grp.style.display = (on && !_blockDraft.length) ? 'none' : '';
   _syncEditSecButtons();
 }
 // The strip under the dates: exactly what the timeline will draw for this task.
@@ -8764,10 +8765,15 @@ function inlineEditEst(el, type, id1, id2, id3) {
   input.style.cssText = 'width:50px;font-size:12px;padding:2px 4px;border:1px solid var(--accent);border-radius:3px;background:var(--bg);color:var(--text);text-align:center;';
 
   function commit() {
-    const val = enforceQuarter(parseFloat(input.value) || 0, 'estimate');
+    let val = enforceQuarter(parseFloat(input.value) || 0, 'estimate');
     if (type === 'task') {
       const t = tasks.find(t => t.id === id1);
-      if (t) { t.est = val; save('wt_tasks', tasks); }
+      if (t) {
+        // Never below the hours the task's steps claim (same rule as the form).
+        const stepH = (t.blocks || []).reduce((a, b) => a + (b.hours || 0), 0);
+        if (stepH > val + 0.001) { val = stepH; showSyncToast(`Estimate kept at ${fmtQ(stepH)}h — its steps add up to that.`, 'warn'); }
+        t.est = val; save('wt_tasks', tasks);
+      }
     } else if (type === 'session') {
       const bp = bigProjs.find(p => p.id === id1);
       if (bp) { const s = bp.sessions.find(s => s.id === id2); if (s) { s.hours = val; save('wt_bigprojs', bigProjs); } }
@@ -9063,7 +9069,8 @@ function openCompletionModal(taskId) {
     const open = blks.filter(x => !x.done);
     const openH = open.reduce((a, x) => a + (x.hours || 0), 0);
     if (open.length) {
-      _compSetHint(`<strong style="color:var(--warn);">⚠ ${open.length} open step${open.length > 1 ? 's' : ''}${openH ? ` (${fmtQ(openH)}h)` : ''} not done yet</strong> — completing the task cancels them <strong>without billing</strong>. If that time was worked, cancel and log each block first (✓ on its row). This field bills only the un-blocked remainder; <strong>0h</strong> bills nothing more.`);
+      const datedOpenH = open.reduce((a, x) => a + (x.date ? (x.hours || 0) : 0), 0);
+      _compSetHint(`<strong style="color:var(--warn);">⚠ ${open.length} open step${open.length > 1 ? 's' : ''} not done yet</strong> — completing the task closes them.${datedOpenH ? ` The <strong>${fmtQ(datedOpenH)}h</strong> on dated steps is cancelled <strong>without billing</strong>; if that time was worked, cancel and log each step first (☑ on the task row).` : ''} This field bills the remainder, which already includes any undated step hours; <strong>0h</strong> bills nothing more.`);
     } else {
       _compSetHint(`${doneN} of ${blks.length} block${blks.length > 1 ? 's' : ''} already logged — those entries are kept; this bills only the final remainder. <strong>0h</strong> closes the task without billing anything more.`);
     }
@@ -9311,8 +9318,9 @@ function confirmComplete() {
     // Open blocks die with the task — say so out loud (they bill nothing).
     const openBlks = (task.blocks || []).filter(b => !b.done);
     if (openBlks.length) {
-      const openH = openBlks.reduce((a, b) => a + (b.hours || 0), 0);
-      _confirmCancelledNote = `${openBlks.length} open step${openBlks.length > 1 ? 's' : ''}${openH ? ` (${fmtQ(openH)}h)` : ''} closed with the task — not billed.`;
+      // Only DATED open steps carried their own hours; undated ones were in the remainder just billed.
+      const openH = openBlks.reduce((a, b) => a + (b.date ? (b.hours || 0) : 0), 0);
+      _confirmCancelledNote = `${openBlks.length} open step${openBlks.length > 1 ? 's' : ''} closed with the task${openH ? ` — ${fmtQ(openH)}h on dated steps not billed` : ''}.`;
     }
 
     const entry = {
@@ -10876,8 +10884,8 @@ function _tlPinchHtml(pinch) {
     return `<div class="tl-pinch-card ${pw.level}">
       <div class="tl-pinch-wk"><strong>Week of ${fmtDate(pw.ws)}</strong><span>${fmtQ(pw.due)}h due${pw.pinned ? ` + ${fmtQ(pw.pinned)}h pinned` : ''} against ${fmtQ(pw.room)}h room · ${why}</span></div>
       <div class="tl-pinch-items">${pw.items.slice(0, 6).map(r => {
-        const fn = openFn(r);
-        const btn = r.teamId ? _batonBtn(r.teamId) : _assignBtnFor({ type: r.src, id: r.id, projId: r.projId, sessionId: r.sessionId });
+        const fn = r.synthetic ? '' : openFn(r);
+        const btn = r.synthetic ? '' : r.teamId ? _batonBtn(r.teamId) : _assignBtnFor({ type: r.src, id: r.id, projId: r.projId, sessionId: r.sessionId });
         return `<span class="tl-pinch-item${r.atRisk ? ' late' : ''}"><span class="proj-code-dot" style="background:${escHtml(projColor(r.project))};"></span><span class="tl-pinch-name" ${fn ? `onclick="${fn}"` : ''} title="${escHtml(projLabel(r.project))}">${escHtml(r.name)}</span><span class="tl-pinch-h">${fmtQ(r.hours)}h · ${r.overdue ? 'overdue' : fmtDate(r.deadline)}${r.atRisk && r.late ? ` · ${r.late}d late` : ''}</span>${btn}</span>`;
       }).join('')}${pw.items.length > 6 ? `<span class="tl-pinch-more">+${pw.items.length - 6} more</span>` : ''}</div>
       ${room.length ? `<div class="tl-pinch-room" title="Weekly cap minus what the tracker already has them holding that week — tracked load only">Room that week: ${room.map(x => { const c = personColor(x.p); return `<span class="delegate-tag" style="background:${c.bg};color:${c.text};border-color:${c.border};">${escHtml(x.p)} ${fmtQ(Math.round(x.free * 4) / 4)}h</span>`; }).join('')}</div>` : ''}
@@ -15038,6 +15046,7 @@ function forwardFill(opts = {}) {
     const base = { key: p.id, id: p.id, name: p.name, hours: _ffR4(p.hours || 0), src: p._src, project: p.project, subCode: p.subCode || '',
       projId: p._projId, sessionId: p._sessionId, teamId: p._teamId, earliest: t0, deadline: p.date, overdue: !!over, hold: false, relay: !!p._relayFuture };
     if (p._allocHold) {
+      if (p._recur) base.synthetic = true;   // id is <itemId>_<YYYY-MM>: nothing to open or assign
       const ym = p.date.slice(0, 7), ms = ym + '-01', me = _ffMonthEnd(ym);
       base.name = p.name.replace(/ \(hold\)$/, ''); base.hold = true;
       base.earliest = ms > t0 ? ms : t0; base.deadline = me < t0 ? t0 : me; base.overdue = me < t0;
@@ -20676,6 +20685,9 @@ function handoffTaskAsDeliverable(person) {
   // Snapshot the open modal — what you see is what hands off. Done work blocks
   // were already billed when ticked, so they don't ride into the estimate.
   let est = enforceQuarter(parseFloat(document.getElementById('editEst').value) || 0, 'estimate');
+  // Same rule as saveEditTask: the estimate is never smaller than the hours
+  // its steps claim — otherwise un-saved step hours would vanish in transit.
+  est = Math.max(est, _blockDraft.reduce((a, b) => a + (parseFloat(b.hours) || 0), 0));
   const doneBlockH = (task.blocks || []).filter(b => b.done).reduce((a, b) => a + (b.hours || 0), 0);
   est = Math.max(0, est - doneBlockH);
   const item = _handoffCreateDeliverable({

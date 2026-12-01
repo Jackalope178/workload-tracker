@@ -56,7 +56,10 @@ const { launch, step, done } = require('./_lib');
     { pref: r.pref, synced: r.synced });
 
   await page.reload({ waitUntil: 'domcontentloaded' });
-  await page.waitForTimeout(2200);
+  // Wait for the app to finish booting rather than a fixed sleep — under a
+  // full-suite run the fixed wait raced the boot (same fix as scenario 22).
+  await page.waitForFunction(() => typeof _projShowCompleted !== 'undefined' && typeof _projView !== 'undefined' && document.querySelector('.tab.active') && document.getElementById('projCodeContent'), null, { timeout: 15000 });
+  await page.waitForTimeout(800);
   r = await readProj();
   step('hidden state persists across reload', !r.text.includes('DoneSess') && r.counts.includes('2 open / 4 total'), r.counts);
 
