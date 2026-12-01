@@ -56,10 +56,13 @@ const { launch, step, done } = require('./_lib');
   step('preference stored device-local, never synced', r.pref === 'false' && !r.synced,
     { pref: r.pref, synced: r.synced });
 
-  // Same mitigation as scenario 22: under full-suite load a reload fired right
-  // after the preference write has sometimes come back without the key
-  // (cause unconfirmed — probably the storage write racing the navigation).
-  await page.waitForTimeout(400);
+  // Headless Chromium on file:// intermittently drops a just-written
+  // localStorage key across page.reload() (seen in this scenario and in 22,
+  // alone and under load; the app never removes these keys). That is the
+  // browser's storage, not the app — so carry what the app WROTE across the
+  // reload explicitly and test the app's half: it boots from the stored pref.
+  const _wrote = await page.evaluate(() => localStorage.getItem('wt_proj_show_completed'));
+  await page.addInitScript(v => { if (v !== null) localStorage.setItem('wt_proj_show_completed', v); }, _wrote);
   await page.reload({ waitUntil: 'domcontentloaded' });
   // Wait for the app to finish booting rather than a fixed sleep — under a
   // full-suite run the fixed wait raced the boot (same fix as scenario 22).

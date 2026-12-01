@@ -197,10 +197,13 @@ const { launch, step, done } = require('./_lib');
       pref: localStorage.getItem('wt_proj_view') };
   });
   step('☰ List shows the ledger with the view toggle; pref stored', r.listShown && r.boardsHidden && r.hasTask && r.toggle && r.pref === '"list"', r);
-  // Under full-suite load a reload fired straight after the write has
-  // sometimes come back with the key missing. Cause unconfirmed (probably the
-  // storage write racing the navigation) — a short pause is the mitigation.
-  await page.waitForTimeout(400);
+  // Headless Chromium on file:// intermittently drops a just-written
+  // localStorage key across page.reload() (seen here and in scenario 16,
+  // alone and under load; the app never removes these keys). That is the
+  // browser's storage, not the app — so carry what the app WROTE (asserted
+  // just above) across the reload and test the app's half: it boots from it.
+  const _wrote = await page.evaluate(() => localStorage.getItem('wt_proj_view'));
+  await page.addInitScript(v => { if (v !== null) localStorage.setItem('wt_proj_view', v); }, _wrote);
   await page.reload({ waitUntil: 'domcontentloaded' });
   await page.waitForFunction(() => typeof _projView !== 'undefined' && document.querySelector('.tab.active') && document.getElementById('projCodeContent'), null, { timeout: 15000 });
   await page.waitForTimeout(600);

@@ -3088,6 +3088,19 @@
   .tl-ms.mini { top:3px; margin-left:-6px; }
   .tl-ms.mini .tl-ms-shape { width:11px; height:11px; }
   .tl-item.ms .tl-label { font-weight:700; }
+  /* Meetings: a round bubble on the day (milestones are the diamond, work is the bar) */
+  .tl-mtg { position:absolute; top:3px; display:flex; align-items:center; gap:6px; margin-left:-9px; white-space:nowrap; z-index:1; }
+  .tl-mtg-shape { width:18px; height:18px; border-radius:50%; background:var(--pc, var(--accent2)); border:2px solid #fff; box-shadow:0 0 0 1.5px var(--pc, var(--accent2)); box-sizing:border-box; flex-shrink:0; color:#fff; font-size:10px; font-weight:700; line-height:14px; text-align:center; }
+  .tl-mtg-lbl { font-size:10.5px; font-weight:600; color:var(--text); background:var(--bg2); border-radius:8px; padding:0 6px; line-height:15px; }
+  .tl-mtg.overdue .tl-mtg-shape { background:var(--danger); box-shadow:0 0 0 1.5px var(--danger); }
+  .tl-mtg.overdue .tl-mtg-lbl { color:var(--danger); }
+  .tl-mtg.done { opacity:.45; }
+  .tl-mtg.mini { top:4px; margin-left:-6px; }
+  .tl-mtg.mini .tl-mtg-shape { width:12px; height:12px; border-width:1.5px; }
+  .tl-lg.mtg { display:inline-block; width:10px; height:10px; border-radius:50%; background:var(--accent2); vertical-align:-1px; }
+  .tl-step .tl-label .tl-name { min-width:70px; }
+  .tl-step .tl-label .delegate-tag { max-width:92px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .tl-step .tl-label .step-wait { margin-left:0; padding:0 3px; flex-shrink:0; }
   .tl-add { font-size:12px; opacity:.55; flex-shrink:0; } .tl-add:hover { opacity:1; color:var(--accent); }
   .tl-pinchband { position:absolute; top:40px; bottom:0; z-index:1; pointer-events:none; }
   .tl-pinchband.over { background:color-mix(in srgb, var(--danger) 9%, transparent); border-left:1px dashed color-mix(in srgb, var(--danger) 45%, transparent); border-right:1px dashed color-mix(in srgb, var(--danger) 45%, transparent); }
@@ -11055,6 +11068,7 @@ function _tlItems() {
     out.push({ key: 'task:' + t.id, type: 'task', id: t.id, projKey: t.project, scId: t.subCode || '', name: t.name, done: !!t.completed,
       start: t.recurrence ? null : (t.start || t.createdAt || null), end, workDate: t.recurrence ? null : (t.workDate || null),
       hold: !end && t.allocMonth ? t.allocMonth : null, milestone: !!t.milestone,
+      meeting: t.priority === 'meeting' && !t.milestone,   // a point in time → drawn as a bubble, never a bar
       steps: t.recurrence ? [] : (t.blocks || []).map(b => ({ id: b.id, desc: b.desc || '', date: b.date || '', hours: b.hours || 0, done: !!b.done, who: _stepWho(b), wait: _stepWaitingOn(t, b.id) })),
       who: who.length ? who : ['Me'], mine: mine(t.delegatedTo), hours: t.est || 0, dependsOn: t.dependsOn || null, recur: !!t.recurrence, inbox: !!t.inbox,
       open: `openEditModal('${t.id}')`, move: t.recurrence ? '' : `capMoveItem('task','${t.id}')` });
@@ -11171,7 +11185,7 @@ function renderProjTimeline() {
       ${_projViewToggleHtml('timeline')}
     </div>
   </div>
-  <div class="tl-legend"><span><span class="tl-lg bar"></span> start → ◆ deadline</span><span>▲ work date</span><span><span class="tl-lg blk"></span> step</span><span><span class="tl-lg ms"></span> milestone</span><span><span class="tl-lg seg"></span> relay stage (outlined = current, dashed = derived start)</span><span><span class="tl-lg load"></span> my load (forward fill)</span><span class="tl-lg-today">│ today</span></div>
+  <div class="tl-legend"><span><span class="tl-lg bar"></span> start → ◆ deadline</span><span>▲ work date</span><span><span class="tl-lg blk"></span> step</span><span><span class="tl-lg ms"></span> milestone</span><span><span class="tl-lg mtg"></span> meeting</span><span><span class="tl-lg seg"></span> relay stage (outlined = current, dashed = derived start)</span><span><span class="tl-lg load"></span> my load (forward fill)</span><span class="tl-lg-today">│ today</span></div>
   ${_tlPinchHtml(pinch)}
   <div class="tl-scroll"><div class="tl-inner" style="min-width:${TL_LABEL_W + W}px;">
     <div class="tl-row tl-head"><div class="tl-label">Program › sub-code › item</div><div class="tl-track" style="width:${W}px;">${months}${ticks}</div></div>`;
@@ -11211,7 +11225,9 @@ function renderProjTimeline() {
   if (sc) sc.scrollLeft = Math.max(0, x(t0) - sc.clientWidth / 3 + TL_LABEL_W / 2);
 }
 function _tlCollapsedSummary(rows, x, t0) {
-  return rows.filter(r => r.end && !r.done).map(r => `<div class="tl-dl mini${r.end < t0 ? ' overdue' : ''}" style="left:${x(r.end)}px;" title="${escHtml(r.name)} · ${fmtDate(r.end)}">◆</div>`).join('');
+  return rows.filter(r => r.end && !r.done).map(r => r.meeting
+    ? `<div class="tl-mtg mini${(r.workDate || r.end) < t0 ? ' overdue' : ''}" style="left:${x(r.workDate || r.end)}px;--pc:${escHtml(projColor(r.projKey))};" title="Meeting · ${escHtml(r.name)} · ${fmtDate(r.workDate || r.end)}"><span class="tl-mtg-shape"></span></div>`
+    : `<div class="tl-dl mini${r.end < t0 ? ' overdue' : ''}" style="left:${x(r.end)}px;" title="${escHtml(r.name)} · ${fmtDate(r.end)}">◆</div>`).join('');
 }
 function _tlRowHtml(it, x, W, t0) {
   const icon = it.type === 'team' ? '👥 ' : it.type === 'task' ? '' : '▣ ';
@@ -11229,6 +11245,10 @@ function _tlRowHtml(it, x, W, t0) {
     if (undatedSegs) track += `<div class="tl-undated" style="left:${x(it.end || t0) + 10}px;">${undatedSegs} stage${undatedSegs > 1 ? 's' : ''} undated</div>`;
   } else if (it.milestone && it.end) {
     track += `<div class="tl-ms${!it.done && it.end < t0 ? ' overdue' : ''}${it.done ? ' done' : ''}" style="left:${x(it.end)}px;--pc:${escHtml(projColor(it.projKey))};" title="Milestone · ${fmtDate(it.end)}"><span class="tl-ms-shape"></span><span class="tl-ms-lbl">${escHtml(it.name)} · ${fmtDate(it.end)}</span></div>`;
+  } else if (it.meeting && (it.workDate || it.end)) {
+    // A meeting happens on a day — a round bubble on that day, no bar.
+    const md = it.workDate || it.end;
+    track += `<div class="tl-mtg${!it.done && md < t0 ? ' overdue' : ''}${it.done ? ' done' : ''}" style="left:${x(md)}px;--pc:${escHtml(projColor(it.projKey))};" title="Meeting · ${it.recur ? 'next ' : ''}${fmtDate(md)}${it.hours ? ` · ${fmtQ(it.hours)}h` : ''}"><span class="tl-mtg-shape">${it.recur ? '↻' : ''}</span><span class="tl-mtg-lbl">${escHtml(it.name)} · ${fmtDate(md)}${it.hours ? ` · ${fmtQ(it.hours)}h` : ''}</span></div>`;
   } else if (it.end) {
     if (it.depFrom && it.start) {
       // Lead-in from where the task would have started (its own start/entry date, else a short stub) to the predecessor's deadline.
@@ -11250,13 +11270,13 @@ function _tlRowHtml(it, x, W, t0) {
   const stepChip = steps.length ? `<span class="recur-badge" title="${steps.filter(st => st.done).length} of ${steps.length} steps done">☑ ${steps.filter(st => st.done).length}/${steps.length}</span>` : '';
   // The steps to get to the end, one row each, in the order they were written.
   const stepRows = (_tlSteps && !it.done) ? steps.map((st, i) => `<div class="tl-row tl-step${st.done ? ' done' : ''}" data-step="${it.id}_${st.id}">
-    <div class="tl-label"><span class="task-check${st.done ? ' done' : ''}" onclick="openBlockCompletionModal('${it.id}','${st.id}')" title="${st.done ? 'Re-open this step' : (st.hours >= 0.25 ? 'Log this step' : 'Tick this step')}"></span><span class="tl-name" onclick="${it.open}" title="Open the task">${escHtml(st.desc || 'step ' + (i + 1))}</span>${delegateTagsHtml(st.who || [])}${_stepWaitChip(st.wait || [])}${it.type === 'task' ? _stepAssignBtn(it.id, st) : ''}</div>
+    <div class="tl-label"><span class="task-check${st.done ? ' done' : ''}" onclick="openBlockCompletionModal('${it.id}','${st.id}')" title="${st.done ? 'Re-open this step' : (st.hours >= 0.25 ? 'Log this step' : 'Tick this step')}"></span><span class="tl-name" onclick="${it.open}" title="Open the task">${escHtml(st.desc || 'step ' + (i + 1))}</span>${_stepWhoCompact(st.who || [])}${(st.wait || []).length ? `<span class="step-wait" title="The step before this one is with ${escHtml(st.wait.join(', '))} and still open">⏳</span>` : ''}${it.type === 'task' ? _stepAssignBtn(it.id, st) : ''}</div>
     <div class="tl-track" style="width:${W}px;">${st.date
       ? `<div class="tl-stepmark${st.done ? ' done' : (st.date < t0 ? ' overdue' : '')}" style="left:${x(st.date)}px;" title="${escHtml(st.desc || 'step')} · ${fmtDate(st.date)}${st.hours ? ` · ${fmtQ(st.hours)}h` : ''}${st.done ? ' · done' : ''}">${st.done ? '✓' : ''}${st.hours ? fmtQ(st.hours) + 'h' : ''}</div>`
       : `<div class="tl-undated" style="left:${x(t0) + 8}px;">${st.done ? 'done' : 'no date'}</div>`}</div>
   </div>`).join('') : '';
   return `<div class="tl-row tl-item${it.done ? ' done' : ''}${it.milestone ? ' ms' : ''}" data-key="${it.key}">
-    <div class="tl-label"><span class="tl-name" onclick="${it.open}" title="Open">${it.milestone ? '◆ ' : icon}${escHtml(it.name)}</span>${stepChip}${whoHtml}${it.done ? '' : (it.type === 'team' ? _batonBtn(it.id) : _assignBtnFor({ type: it.type, id: it.id, projId: it.projId, sessionId: it.sessionId }))}${it.move && !it.done ? `<button class="row-edit-btn tl-move" onclick="event.stopPropagation();${it.move}" title="Move to another month">⇄</button>` : ''}</div>
+    <div class="tl-label"><span class="tl-name" onclick="${it.open}" title="Open">${it.milestone ? '◆ ' : it.meeting ? '📅 ' : icon}${escHtml(it.name)}</span>${stepChip}${whoHtml}${it.done ? '' : (it.type === 'team' ? _batonBtn(it.id) : _assignBtnFor({ type: it.type, id: it.id, projId: it.projId, sessionId: it.sessionId }))}${it.move && !it.done ? `<button class="row-edit-btn tl-move" onclick="event.stopPropagation();${it.move}" title="Move to another month">⇄</button>` : ''}</div>
     <div class="tl-track" style="width:${W}px;">${track}</div>
   </div>${stepRows}`;
 }
@@ -14126,6 +14146,14 @@ function _stepWaitingOn(task, stepId) {
 function _taskWaitingOn(task) {
   const first = ((task && task.blocks) || []).find(b => !b.done);
   return first && _stepTheirs(first) ? _stepWho(first) : [];
+}
+// One short chip for a narrow label column (the timeline): "Josh", "Me + Jordan".
+function _stepWhoCompact(who) {
+  if (!who.length) return '';
+  const lead = who.find(w => w !== 'Me') || 'Me';
+  const c = personColor(lead);
+  const txt = who.map(w => w === 'Me' ? 'Me' : w.split(' ')[0]).join(' + ');
+  return `<span class="delegate-tag" style="background:${c.bg};color:${c.text};border-color:${c.border};" title="${escHtml(who.map(w => w === 'Me' ? 'Me' : w).join(', '))}">${escHtml(txt)}</span>`;
 }
 function _stepWaitChip(names) {
   return names.length ? `<span class="step-wait" title="The step before this one is with ${escHtml(names.join(', '))} and still open">⏳ after ${escHtml(names.join(', '))}</span>` : '';
@@ -20324,7 +20352,7 @@ const INFO_COPY = {
   },
   timeline: {
     title: 'Timeline — where the flow is, who is on it, how programs cross over',
-    body: 'One row per open item under its program and sub-code. A bar runs from the item\'s <strong>start</strong> (a Start you set, else the day it was entered) to its <strong>◆ deadline</strong>; older items with no entry date draw the deadline alone, recurring tasks show their next occurrence ↻. ▲ marks a work date. <strong>Steps</strong> are the bites inside a task: each one is a row under its task (☑ Steps folds them into ticks on the bar) with its date marked, so the rows step down toward the deadline — tick one right on the row. A <strong>◆ milestone</strong> is a date with no hours: it draws as a bold diamond with its name, and repeats on the program line so the big dates read even when a program is collapsed. <strong>＋</strong> on a program or sub-code row adds a task or milestone there. <strong>Relay deliverables</strong> draw one segment per stage in the assignee\'s colour — the outlined one is current, ✓ ones are done, a dashed left edge means the first stage\'s start was derived from its estimate. <strong>After</strong> (in the task form\'s 📅 section) pulls a task\'s start to the task it waits on and draws a dotted lead-in. Undated items and month holds keep their rows as chips — nothing is hidden. The header\'s shaded band is your <strong>forward-fill load</strong> per day (darker = fuller, red = over, hatched = off), with a red today line. Read-only: click a name to open it, ⇄ to move it through the normal month-move.'
+    body: 'One row per open item under its program and sub-code. A bar runs from the item\'s <strong>start</strong> (a Start you set, else the day it was entered) to its <strong>◆ deadline</strong>; older items with no entry date draw the deadline alone, recurring tasks show their next occurrence ↻. ▲ marks a work date. <strong>Steps</strong> are the bites inside a task: each one is a row under its task (☑ Steps folds them into ticks on the bar) with its date marked, so the rows step down toward the deadline — tick one right on the row. A <strong>◆ milestone</strong> is a date with no hours: it draws as a bold diamond with its name, and repeats on the program line so the big dates read even when a program is collapsed. A <strong>meeting</strong> (any task with Meeting priority) is a point in time too: it draws as a <strong>round bubble</strong> on its day with its name, never a bar — a repeating meeting shows its next occurrence with ↻ in the bubble. <strong>＋</strong> on a program or sub-code row adds a task or milestone there. <strong>Relay deliverables</strong> draw one segment per stage in the assignee\'s colour — the outlined one is current, ✓ ones are done, a dashed left edge means the first stage\'s start was derived from its estimate. <strong>After</strong> (in the task form\'s 📅 section) pulls a task\'s start to the task it waits on and draws a dotted lead-in. Undated items and month holds keep their rows as chips — nothing is hidden. The header\'s shaded band is your <strong>forward-fill load</strong> per day (darker = fuller, red = over, hatched = off), with a red today line. Read-only: click a name to open it, ⇄ to move it through the normal month-move.'
   },
   forwardFill: {
     title: 'Forward fill — how booked am I, and when could X land?',
@@ -20444,7 +20472,7 @@ const _TAB_TIPS = {
     title: 'Projects — Tips',
     tips: [
       '<strong>⌂ Dash</strong> is where the tab lands: one tile per program, worst first, each saying burn vs plan for the month, your next deadline (or why it needs attention), and who holds a baton. Click a tile to drill in; the same signals sit on each sub-code tile above the board (▴ shrinks them to chips).',
-      '<strong>▬ Timeline</strong> draws every open item as a bar from its start (or entry date) to its ◆ deadline, grouped program → sub-code, with each task\'s <strong>steps</strong> as rows beneath it, <strong>◆ milestones</strong> as bold diamonds, relay stages as coloured segments per person and your forward-fill load shaded in the header. ＋ on a row adds a task there.',
+      '<strong>▬ Timeline</strong> draws every open item as a bar from its start (or entry date) to its ◆ deadline, grouped program → sub-code, with each task\'s <strong>steps</strong> as rows beneath it, <strong>◆ milestones</strong> as bold diamonds, <strong>meetings</strong> as round bubbles on their day, relay stages as coloured segments per person and your forward-fill load shaded in the header. ＋ on a row adds a task there.',
       '<strong>⚠ Pinch points</strong> above the timeline lists the weeks where what is due outruns your room (red = cannot fit, amber = only if you start early), what is due in each, ↗ to hand one off, and who has room that week. The same weeks are shaded on the timeline.',
       '<strong>▦ Boards</strong> is the thinking view: one sticky-note board per sub-code plus 💭 Loose thoughts. Press <strong>N</strong> or click the capture box, type, <strong>Enter</strong> — the thought lands as a sticky. Drag to arrange, tap to edit, <strong>⋯</strong> for colour, heading or delete.',
       '<strong>⊞ Sort 2×2</strong> drops the same stickies into Do now / Up next / Steady / Park boxes; tasks sit by priority (urgent / high / med / low) and dragging one between boxes changes it. 💭 Ideas holds unsorted thoughts and <strong>👥 Delegate</strong> is the hand-off bin: drop a task to pick who takes it, a sticky to flag it. Nothing is ever hidden. Stickies carry <strong>no hours</strong> and never touch Capacity or the Timesheet.',

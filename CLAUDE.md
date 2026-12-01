@@ -322,6 +322,15 @@ These look like inconsistencies or bugs but are intentional. Violating them is a
    A **◆ milestone** draws a bold diamond + label instead of a bar and
    repeats on its program's header line, expanded or collapsed. ＋ on a
    program or sub-code row opens the add-task form prefilled.
+   **A meeting is a bubble** (Dec 2026): a task with Meeting priority (and
+   not a milestone) draws as a round `.tl-mtg` bubble with its name on
+   its day (`workDate || due`; a recurring one on its next occurrence,
+   with ↻ inside) — **never a bar and never the ◆**, even when it has a
+   start or entry date, because a meeting is a point in time. Collapsed
+   programs show meetings as mini bubbles. Three shapes, three meanings:
+   bar = work over time, ◆ = milestone, ● = meeting. Timeline step rows
+   show people as one compact chip (`_stepWhoCompact`) so the step name
+   keeps its room. Scenario 33 enforces the bubble.
    **Pinch points are forward-fill numbers grouped by deadline week**
    (`_tlPinch`): room vs pinned load + the hours of flexible items whose
    deadline falls in that Sun–Sat week. Red = the fill says something due
@@ -733,7 +742,7 @@ allocations, weekend 15th in `capMoveItem`) were subsequently fixed.
 | Assign / baton from anywhere | `showBatonMenu`, `_batonBtn`, `_assignBtnFor`, `showHandoffDropdown`, `showTaskAssignDropdown`, `showAssignDropdown`, `relayAdvance`, `relayBack` |
 | Linked cards / promote / pin / meeting cards / heading rollups | `boardPromoteCard`, `_boardTaskFromSelection`, `boardPinItem`, `_boardPinBtn`, `_boardRefResolve`, `_boardRefOpen`, `_boardHeadingRollup`, `boardAddMeeting`, `_boardSafeUrl`, `boardRevealCard`, `_boardOriginChip`, `_boardCard`, `createdAt` |
 | ⌂ Dash / command-panel tiles / program signals | `renderProjDash`, `_projSignals`, `_SIG_RANK`, `_sigBurnHtml`, `_sigNextHtml`, `_sigBatonHtml`, `_scTileHtml`, `boardTogglePanel`, `wt_board_panel` |
-| ▬ Timeline / bars / relay segments / Start & After fields | `renderProjTimeline`, `_tlItems`, `_tlRowHtml`, `_tlDerivedStart`, `_tlToggleProj`, `_tlToggleDone`, `_populateDependsOn`, `editStart`, `editDependsOn`, `dependsOn`, `createdAt` |
+| ▬ Timeline / bars / relay segments / meeting bubbles / Start & After fields | `renderProjTimeline`, `_tlItems`, `_tlRowHtml`, `tl-mtg`, `_tlCollapsedSummary`, `_stepWhoCompact`, `_tlDerivedStart`, `_tlToggleProj`, `_tlToggleDone`, `_populateDependsOn`, `editStart`, `editDependsOn`, `dependsOn`, `createdAt` |
 | Cloud sync / auth | `SYNC_KEYS`, `cloudSave`, `loadFromSupabase` |
 | In-app orientation / ⓘ help | `INFO_COPY`, `infoIcon`, `showWelcome`, `_TAB_TIPS` |
 | Tabs / navigation | `_switchTab`, `data-tab` |
