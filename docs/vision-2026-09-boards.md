@@ -333,3 +333,12 @@ This is the answer to Q9 and is deliberately ahead of ink and timeline.
   converts to tasks with steps at load. Plan, as-built notes and known
   limits: `docs/session-retirement-plan-2026-12.md`. The code that still
   renders un-converted rows is deleted in a later pass (Stage C there).
+- **Step people and the ☰ List as a holder of steps (Dec 2026).** The
+  owner asked to "hand off tasks and watch my capacity open up" at the
+  step level, and reported that the Projects list let steps drift away
+  from their task and that dragging re-shuffled the section. Steps now
+  carry people (Math invariant #13 in CLAUDE.md) and the list keeps every
+  step under its task with drag-to-reorder inside the task (invariant
+  #14). Not built: reordering steps inside the task form itself, and a
+  "waiting" signal on the ⌂ Dash for tasks whose next step is someone
+  else's.

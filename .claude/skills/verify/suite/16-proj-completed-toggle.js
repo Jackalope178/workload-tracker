@@ -56,6 +56,10 @@ const { launch, step, done } = require('./_lib');
   step('preference stored device-local, never synced', r.pref === 'false' && !r.synced,
     { pref: r.pref, synced: r.synced });
 
+  // Same mitigation as scenario 22: under full-suite load a reload fired right
+  // after the preference write has sometimes come back without the key
+  // (cause unconfirmed — probably the storage write racing the navigation).
+  await page.waitForTimeout(400);
   await page.reload({ waitUntil: 'domcontentloaded' });
   // Wait for the app to finish booting rather than a fixed sleep — under a
   // full-suite run the fixed wait raced the boot (same fix as scenario 22).

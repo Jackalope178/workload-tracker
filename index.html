@@ -3042,6 +3042,12 @@
   .step-row .step-date { flex:0 0 128px; }
   .step-row .step-h { flex:0 0 56px; }
   .step-x { padding:2px 8px; flex-shrink:0; }
+  .step-who { padding:2px 6px; flex:0 1 auto; max-width:150px; min-width:30px; overflow:hidden; white-space:nowrap; display:inline-flex; gap:3px; align-items:center; }
+  .step-who .delegate-tag { font-size:9.5px; padding:0 5px; }
+  .step-who-empty { opacity:.55; font-size:12px; }
+  .step-wait { display:inline-block; margin-left:5px; padding:0 6px; border-radius:8px; font-size:9.5px; font-weight:600; white-space:nowrap; background:var(--warn-bg, rgba(217,119,6,.12)); color:var(--warn); border:1px solid var(--warn); vertical-align:middle; }
+  .step-assign { font-size:11px; opacity:.6; }
+  .step-assign:hover { opacity:1; }
   .step-done-lbl { font-size:9px; color:var(--success); white-space:nowrap; flex:0 0 30px; text-align:center; }
   .step-add-row { display:flex; gap:6px; margin-top:4px; align-items:center; flex-wrap:wrap; }
   .step-add-row input { flex:1; min-width:140px; }
@@ -3863,7 +3869,7 @@ if (typeof XLSX === 'undefined') {
         <div class="tlp-text" id="editTlPreviewText"></div>
       </div>
       <div class="edit-form-group full" id="editStepsGroup">
-        <label class="edit-label">Steps <span style="font-weight:400;font-size:9px;color:var(--text3);">(the bites that get this done — a step with a date and hours lands on that day; everything else rides the due date)</span></label>
+        <label class="edit-label">Steps <span style="font-weight:400;font-size:9px;color:var(--text3);">(the bites that get this done — a step with a date and hours lands on that day; everything else rides the due date; 👤 gives a step to someone — entirely theirs, and its hours leave your Capacity)</span></label>
         <div id="editBlocksList"></div>
         <div class="step-add-row">
           <input class="edit-input" type="text" id="editStepNew" placeholder="Add a step… (Enter)" maxlength="160" onkeydown="if(event.key==='Enter'){event.preventDefault();event.stopPropagation();stepAddFromInput();}">
@@ -4724,7 +4730,7 @@ if (typeof XLSX === 'undefined') {
       <h3>Projects: Dash, Boards & List</h3>
       <p>The <strong>Projects</strong> tab lands on <strong>⌂ Dash</strong> — one tile per program, worst first, with burn vs plan for the month, your next deadline, and who holds a baton. Click a tile for <strong>▦ Boards</strong> — one whiteboard per sub-code (plus 💭 Loose thoughts) where a typed thought lands as a sticky with no other decisions. Drag to arrange, or <strong>⊞ Sort 2×2</strong> into Do now / Up next / Steady / Park (plus a 👥 Delegate bin for hand-offs). Stickies carry no hours until <strong>⋯ → Make this a task</strong> turns one into an Inbox task and a live linked card; <strong>+ Meeting</strong> cards hold dated notes you can pull tasks out of.</p>
       <div class="welcome-tip"><span class="welcome-tip-icon">☰</span><span><strong>☰ List</strong> is the ledger: every task with its <strong>steps</strong>, and every deliverable, organized by sub-code.</span></div>
-      <div class="welcome-tip"><span class="welcome-tip-icon">☑</span><span>Break a task into <strong>steps</strong> in its form — each one can carry a date and hours, and ticks off on its own.</span></div>
+      <div class="welcome-tip"><span class="welcome-tip-icon">☑</span><span>Break a task into <strong>steps</strong> in its form — each one can carry a date, hours and <strong>people</strong>, and ticks off on its own. A step handed entirely to someone else leaves your Capacity.</span></div>
       <div class="welcome-tip"><span class="welcome-tip-icon">◷</span><span>The <strong>Capacity split</strong> (◷ button) shows the month's free hours beside your project — drag any row onto a day to schedule it.</span></div>
       <!-- Brain Dump tip hidden while feature is disabled -->
       <!-- <div class="welcome-tip"><span class="welcome-tip-icon">💡</span><span>Use the <strong>Brain Dump</strong> button (in settings) to paste messy notes — AI turns them into organized tasks.</span></div> -->
@@ -6072,9 +6078,16 @@ function _personCompletedHoursByCode(person, ym) {
   });
 
   tasks.forEach(t => {
+    // Steps with their own people are their own rows: a done one counts for
+    // the people on it, and its hours come out of the task's own figure.
+    (t.blocks || []).forEach(b => {
+      if (!b.done || !_stepWho(b).includes(person)) return;
+      const bat = (b.ownerStatusAt && b.ownerStatusAt[person]) || b.completedAt;
+      if (inMonth(bat)) add(t.project, t.subCode, Number(b.hours) || 0);
+    });
     if (!normDelegated(t.delegatedTo).includes(person)) return;
     const at = (t.ownerStatusAt && t.ownerStatusAt[person]) || t.completedAt;
-    if (t.completed && inMonth(at)) add(t.project, t.subCode, Number(t.est) || 0);
+    if (t.completed && inMonth(at)) add(t.project, t.subCode, Math.max(0, (Number(t.est) || 0) - _stepsOwnPeopleHours(t)));
   });
 
   bigProjs.forEach(proj => {
@@ -7270,6 +7283,21 @@ function renderTasks() {
 
   // ── build a flat list of all items (tasks + sessions + subtasks) ──
   const allItems = [];
+  // My steps inside tasks handed entirely to someone else: the task lives on
+  // the Team tab, but a step that names Me is my work and needs a row here.
+  tasks.forEach(t => {
+    if (t.completed || t.recurrence) return;
+    const del = normDelegated(t.delegatedTo);
+    if (!del.length || del.includes('Me')) return;
+    if (fProj !== 'all' && t.project !== fProj) return;
+    if (fPri !== 'all' && t.priority !== fPri) return;
+    (t.blocks || []).forEach(b => {
+      if (b.done || !_stepWho(b).includes('Me')) return;
+      if (search && !((b.desc || '').toLowerCase().includes(search) || t.name.toLowerCase().includes(search))) return;
+      const d = b.date || t.workDate || t.due || null;
+      allItems.push({ _type: 'block', task: t, block: b, _date: d, _occurrenceDate: d, _deadline: (t.due && d && t.due !== d) ? t.due : null });
+    });
+  });
   const _8weeksOut = addDays(today(), 56);
   // Expand an item's occurrences the same way plannedItems() does, so My Tasks
   // and Capacity agree. Recurring → one row per occurrence (honoring skips/
@@ -7327,7 +7355,9 @@ function renderTasks() {
         (t.blocks || []).forEach(b => {
           // Only DATED open steps get their own row (in their day's bucket);
           // undated ones live in the parent's ☑ checklist, never as stray rows.
-          if (b.done || !b.date) return;
+          // A step handed entirely to someone else is not a row in MY day —
+          // it stays visible in the parent's ☑ checklist with their name.
+          if (b.done || !b.date || _stepTheirs(b)) return;
           allItems.push({ _type: 'block', task: t, block: b, _date: b.date || null, _occurrenceDate: b.date || null,
             _deadline: (t.due && b.date && t.due !== b.date) ? t.due : null });
         });
@@ -7569,7 +7599,7 @@ function renderTasks() {
       row.innerHTML = `
         <div class="task-check" onclick="openBlockCompletionModal('${bt.id}','${b.id}')" title="${b.hours >= 0.25 ? 'Log this step as done' : 'Tick this step'}"></div>
         <div class="project-dot" style="background:${escHtml(projColor(bt.project))};" title="${escHtml(projLabel(bt.project))}"></div>
-        <div class="task-name" onclick="openEditModal('${bt.id}')" style="font-size:11px;">╰ ${b.desc ? `${escHtml(b.desc)} <span style="color:var(--text3);">· ${escHtml(bt.name)}</span>` : escHtml(bt.name)} <span class="recur-badge" title="A step of ${escHtml(bt.name)} (${fmtQ(bt.est || 0)}h total)">☑ step</span></div>
+        <div class="task-name" onclick="openEditModal('${bt.id}')" style="font-size:11px;">╰ ${b.desc ? `${escHtml(b.desc)} <span style="color:var(--text3);">· ${escHtml(bt.name)}</span>` : escHtml(bt.name)} <span class="recur-badge" title="A step of ${escHtml(bt.name)} (${fmtQ(bt.est || 0)}h total)">☑ step</span>${delegateTagsHtml(_stepWho(b))}${_stepWaitChip(_stepWaitingOn(bt, b.id))}</div>
         <div class="task-recur-actions"></div>
         <span class="task-category">${escHtml(projLabel(bt.project))}</span>
         <div>${priorityBadge(bt.priority)}</div>
@@ -8304,6 +8334,8 @@ let _blockDraft = [];
 function _renderBlockEditor() {
   const list = document.getElementById('editBlocksList');
   if (!list) return;
+  // rows are addressed by position — a picker left open would point at the wrong step
+  if (_stepWhoCtx && _stepWhoCtx.draft != null) { _stepWhoCtx = null; document.getElementById('assignDropdown')?.classList.remove('open'); }
   list.innerHTML = _blockDraft.map((b, i) => {
     const dis = b.done ? 'disabled' : '';
     return `<div class="step-row${b.done ? ' done' : ''}">
@@ -8311,11 +8343,78 @@ function _renderBlockEditor() {
       <input class="edit-input step-name" type="text" value="${escHtml(b.desc || '')}" onchange="_blkUpd(${i},'desc',this.value)" placeholder="step" maxlength="160" ${dis}>
       <input class="edit-input step-date" type="date" value="${escHtml(b.date || '')}" onchange="_blkUpd(${i},'date',this.value)" title="When (optional)" ${dis}>
       <input class="edit-input step-h" type="number" step="0.25" min="0" value="${b.hours ? b.hours : ''}" onchange="_blkUpd(${i},'hours',this.value)" placeholder="h" title="Hours (optional)" ${dis}>
+      <button type="button" class="btn step-who" id="stepWho${i}" data-assign-btn onclick="stepWhoMenu(event,${i})" title="${b.done ? 'Done steps are locked' : 'Who does this step? Hand it entirely to someone else and its hours leave your Capacity.'}" ${dis}>${_stepWhoBtnHtml(b)}</button>
       ${b.done ? '<span class="step-done-lbl">done</span>' : `<button type="button" class="btn step-x" onclick="_blkDel(${i})" title="Remove this step">×</button>`}
     </div>`;
   }).join('');
   _syncStepsSummary();
   _syncEditSecButtons();
+}
+// The people button on a step row: pills when someone is on it, a quiet 👤 otherwise.
+function _stepWhoBtnHtml(b) {
+  const w = _stepWho(b);
+  return w.length ? delegateTagsHtml(w) : '<span class="step-who-empty">👤</span>';
+}
+// One picker for step people, two modes: a row of the open task form (edits
+// the DRAFT — saved with the form) or a saved step on a list row (writes
+// straight through, like the task assignment dropdown). Reuses the shared
+// assign dropdown, so names ride the same dual-escaped handler as tasks.
+let _stepWhoCtx = null;   // { draft: i } | { taskId, stepId }
+function _stepWhoTarget() {
+  if (!_stepWhoCtx) return null;
+  if (_stepWhoCtx.draft != null) return _blockDraft[_stepWhoCtx.draft] || null;
+  const t = tasks.find(x => x.id === _stepWhoCtx.taskId);
+  return t ? ((t.blocks || []).find(b => b.id === _stepWhoCtx.stepId) || null) : null;
+}
+function _stepWhoOpen(e, ctx) {
+  e.stopPropagation();
+  _stepWhoCtx = ctx;
+  const b = _stepWhoTarget();
+  if (!b) return;
+  if (b.done) { showSyncToast('That step is done — its people are locked. Re-open it first.', 'warn'); return; }
+  _assignTaskId = null; _assignProjId = null; _assignSessionId = null; _assignSubtaskId = null;
+  const menu = document.getElementById('assignDropdown');
+  const rect = e.currentTarget.getBoundingClientRect();
+  menu.style.top = (rect.bottom + 4) + 'px';
+  menu.style.left = rect.left + 'px';
+  _renderAssignOptions(menu, _stepWho(b), PERSONS, 'stepWhoToggle');
+  menu.classList.add('open');
+  _clampPopupToViewport(menu);
+}
+function stepWhoMenu(e, i) { _stepWhoOpen(e, { draft: i }); }
+// ↗ on a saved, open step row (checklist / ☰ List / ▬ Timeline).
+function _stepAssignBtn(taskId, b) {
+  if (b.done) return '';
+  return `<button class="row-edit-btn step-assign" data-assign-btn onclick="event.stopPropagation();showStepAssignDropdown(event,'${taskId}','${b.id}')" title="Who does this step? Hand it entirely to someone else and its hours leave your Capacity.">↗</button>`;
+}
+function showStepAssignDropdown(e, taskId, stepId) { _stepWhoOpen(e, { taskId, stepId }); }
+function stepWhoToggle(name) {
+  const b = _stepWhoTarget();
+  if (!b || b.done) return;
+  let cur = _stepWho(b);
+  cur = cur.includes(name) ? cur.filter(n => n !== name) : cur.concat(name);
+  if (cur.length) b.delegatedTo = cur; else delete b.delegatedTo;
+  _renderAssignOptions(document.getElementById('assignDropdown'), cur, PERSONS, 'stepWhoToggle');
+  if (_stepWhoCtx.draft != null) {
+    // Draft row: update just this button — never re-render the list (the
+    // _blkUpd rule: a re-render destroys the input being typed into).
+    const btn = document.getElementById('stepWho' + _stepWhoCtx.draft);
+    if (btn) btn.innerHTML = _stepWhoBtnHtml(b);
+    _syncStepsSummary(); _syncEditSecButtons();
+    return;
+  }
+  const t = tasks.find(x => x.id === _stepWhoCtx.taskId);
+  save('wt_tasks', tasks);
+  _stepAssignToast(t, b);
+  renderTasks(); renderProjects(); renderTeam(); renderCapacity();
+}
+// Name the outcome of a step assignment (same reason as _assignToast: the
+// dropdown stays open, so the toast is the feedback).
+function _stepAssignToast(task, b) {
+  const w = _stepWho(b), nm = b.desc || 'Step', h = Number(b.hours) || 0;
+  if (!w.length) showSyncToast(`${nm}: nobody tagged — it's yours again${h ? ` (${fmtQ(h)}h back in your Capacity)` : ''}.`, 'success');
+  else if (w.includes('Me')) showSyncToast(`${nm}: shared with ${w.filter(x => x !== 'Me').join(', ') || 'you'} — stays in your Capacity. Un-tag 📌 Me to hand it fully off.`, 'success');
+  else showSyncToast(`${nm} → ${w.join(', ')}${h ? ` — ${fmtQ(h)}h off your Capacity` : ''}, now on their board.`, 'success');
 }
 function _syncStepsSummary() {
   const sum = document.getElementById('editBlocksSummary'); if (!sum) return;
@@ -8324,11 +8423,15 @@ function _syncStepsSummary() {
   const est = parseFloat(document.getElementById('editEst')?.value) || 0;
   const h = b => parseFloat(b.hours) || 0;
   const all = _blockDraft.reduce((a, b) => a + h(b), 0);
-  const placed = _blockDraft.reduce((a, b) => a + ((b.done || b.date) ? h(b) : 0), 0);
+  const placed = _blockDraft.reduce((a, b) => a + ((b.done || b.date || _stepTheirs(b)) ? h(b) : 0), 0);
   const doneN = _blockDraft.filter(b => b.done).length;
   const parts = [`${n} step${n > 1 ? 's' : ''}${doneN ? ` · ${doneN} done` : ''}`];
   if (all > 0) parts.push(all > est + 0.001 ? `${fmtQ(all)}h in steps — the estimate rises to ${fmtQ(all)}h on save` : `${fmtQ(all)}h of ${fmtQ(est)}h in steps`);
   const total = Math.max(est, all);
+  // Hours on open steps handed entirely to others: not yours to do.
+  const theirs = _blockDraft.filter(b => !b.done && _stepTheirs(b));
+  const theirsH = theirs.reduce((a, b) => a + h(b), 0);
+  if (theirs.length) parts.push(`${theirsH > 0 ? fmtQ(theirsH) + 'h' : `${theirs.length} step${theirs.length > 1 ? 's' : ''}`} with ${[...new Set(theirs.flatMap(_stepWho))].join(', ')} — off your Capacity`);
   if (total > 0) parts.push(`${fmtQ(Math.max(0, total - placed))}h rides the due date`);
   sum.textContent = parts.join(' · ');
 }
@@ -8512,8 +8615,21 @@ function saveEditTask() {
     // never re-rounded. Open steps snap to quarters and may be 0h (a
     // checklist step) — snapQuarter, NOT roundToQuarter, whose 0.25 floor
     // would invent hours (Math invariant #4).
-    task.blocks = kept.map(b => b.done ? { ...b } : ({ ...b, desc: (b.desc || '').trim(), date: b.date || '', hours: Math.max(0, snapQuarter(parseFloat(b.hours) || 0)) }));
+    const _theirs0 = isNew ? 0 : _stepsTheirsOpenHours(task);
+    task.blocks = kept.map(b => {
+      if (b.done) return { ...b };
+      const nb = { ...b, desc: (b.desc || '').trim(), date: b.date || '', hours: Math.max(0, snapQuarter(parseFloat(b.hours) || 0)) };
+      const who = _stepWho(b);
+      if (who.length) nb.delegatedTo = who; else delete nb.delegatedTo;
+      return nb;
+    });
+    const _theirs1 = _stepsTheirsOpenHours(task);
     if (!task.blocks.length) delete task.blocks;
+    if (Math.abs(_theirs1 - _theirs0) >= 0.25) {
+      _stepHandoffNote = _theirs1 > _theirs0
+        ? `${fmtQ(_theirs1 - _theirs0)}h of steps handed off — off your Capacity, on their board.`
+        : `${fmtQ(_theirs0 - _theirs1)}h of steps came back to you — back in your Capacity.`;
+    }
     if (dropped > 0) showSyncToast(recurPicked
       ? 'Recurring tasks can\'t have steps — steps removed.'
       : `${dropped} empty step${dropped > 1 ? 's' : ''} dropped.`, 'warn');
@@ -8578,7 +8694,9 @@ function saveEditTask() {
   renderTimesheet();
   renderCapacity();
   updateHeaderMeta();
+  if (_stepHandoffNote) { showSyncToast(_stepHandoffNote, 'success'); _stepHandoffNote = ''; }
 }
+let _stepHandoffNote = '';
 
 // ── undo stack ──
 const recurUndoStack = [];
@@ -8915,22 +9033,34 @@ function openBlockCompletionModal(taskId, blockId) {
       const snap = JSON.parse(JSON.stringify(entry));
       _performDelete(`Step re-opened — its ${fmtQ(entry.actualHours || 0)}h entry was removed`, () => {
         completed = completed.filter(c => c.id !== entry.id);
-        b.done = false; delete b.entryId;
+        b.done = false; delete b.entryId; delete b.completedAt;
         save('wt_completed', completed); save('wt_tasks', tasks);
         renderTasks(); renderProjects(); renderTimesheet(); renderCapacity();
       }, () => {
         completed.unshift(snap);
         b.done = true; b.entryId = snap.id;
+        if (_stepWho(b).length) b.completedAt = snap.dateCompleted;
         save('wt_completed', completed); save('wt_tasks', tasks);
         renderTasks(); renderProjects(); renderTimesheet(); renderCapacity();
       });
     } else {
-      b.done = false;
+      b.done = false; delete b.completedAt;
       save('wt_tasks', tasks);
-      if (b.hours >= 0.25) showSyncToast('Step re-opened — its hours are back in your plan. If its time was logged before, that Timesheet entry still stands.', 'warn');
+      if (_stepTheirs(b)) showSyncToast(`Step re-opened — back with ${_stepWho(b).join(', ')}.`, 'success');
+      else if (b.hours >= 0.25) showSyncToast('Step re-opened — its hours are back in your plan. If its time was logged before, that Timesheet entry still stands.', 'warn');
       else showSyncToast('Step re-opened.', 'success');
-      renderTasks(); renderProjects(); renderTimesheet(); renderCapacity();
+      renderTasks(); renderProjects(); renderTeam(); renderTimesheet(); renderCapacity();
     }
+    return;
+  }
+  if (_stepTheirs(b)) {
+    // Someone else's step: their time is not mine to bill, so it ticks on
+    // the spot — no modal, no ledger entry. completedAt feeds their meter.
+    b.done = true; b.completedAt = today(); delete b.entryId;
+    save('wt_tasks', tasks);
+    const wait = (task.blocks.find(x => !x.done) || null);
+    showSyncToast(`✓ ${_stepWho(b).join(', ')}'s step done — nothing logged on your timesheet.${wait && !_stepTheirs(wait) ? ' Next step is yours.' : ''}`, 'success');
+    renderTasks(); renderProjects(); renderTeam(); renderCapacity();
     return;
   }
   if (!(b.hours >= 0.25)) {
@@ -9072,8 +9202,9 @@ function openCompletionModal(taskId) {
     const open = blks.filter(x => !x.done);
     const openH = open.reduce((a, x) => a + (x.hours || 0), 0);
     if (open.length) {
-      const datedOpenH = open.reduce((a, x) => a + (x.date ? (x.hours || 0) : 0), 0);
-      _compSetHint(`<strong style="color:var(--warn);">⚠ ${open.length} open step${open.length > 1 ? 's' : ''} not done yet</strong> — completing the task closes them.${datedOpenH ? ` The <strong>${fmtQ(datedOpenH)}h</strong> on dated steps is cancelled <strong>without billing</strong>; if that time was worked, cancel and log each step first (☑ on the task row).` : ''} This field bills the remainder, which already includes any undated step hours; <strong>0h</strong> bills nothing more.`);
+      const datedOpenH = open.reduce((a, x) => a + (x.date && !_stepTheirs(x) ? (x.hours || 0) : 0), 0);
+      const othersOpen = [...new Set(open.filter(_stepTheirs).flatMap(_stepWho))];
+      _compSetHint(`<strong style="color:var(--warn);">⚠ ${open.length} open step${open.length > 1 ? 's' : ''} not done yet</strong> — completing the task closes them.${datedOpenH ? ` The <strong>${fmtQ(datedOpenH)}h</strong> on dated steps is cancelled <strong>without billing</strong>; if that time was worked, cancel and log each step first (☑ on the task row).` : ''}${othersOpen.length ? ` Steps still with <strong>${escHtml(othersOpen.join(', '))}</strong> close too and leave their board.` : ''} This field bills the remainder, which already includes the hours of your own undated steps; <strong>0h</strong> bills nothing more.`);
     } else {
       _compSetHint(`${doneN} of ${blks.length} block${blks.length > 1 ? 's' : ''} already logged — those entries are kept; this bills only the final remainder. <strong>0h</strong> closes the task without billing anything more.`);
     }
@@ -9227,6 +9358,7 @@ function confirmComplete() {
         delete b.entryId; // cancelled block — no entry to point at
       }
       b.done = true;
+      if (_stepWho(b).length) b.completedAt = dateCompleted; else delete b.completedAt;
       save('wt_tasks', tasks);
       closeCompletionModal();
       const allDone = (task.blocks || []).every(x => x.done) && _ownPlannedHours(task) <= 0;
@@ -9321,9 +9453,11 @@ function confirmComplete() {
     // Open blocks die with the task — say so out loud (they bill nothing).
     const openBlks = (task.blocks || []).filter(b => !b.done);
     if (openBlks.length) {
-      // Only DATED open steps carried their own hours; undated ones were in the remainder just billed.
-      const openH = openBlks.reduce((a, b) => a + (b.date ? (b.hours || 0) : 0), 0);
-      _confirmCancelledNote = `${openBlks.length} open step${openBlks.length > 1 ? 's' : ''} closed with the task${openH ? ` — ${fmtQ(openH)}h on dated steps not billed` : ''}.`;
+      // Only MY DATED open steps carried their own hours; my undated ones were
+      // in the remainder just billed; other people's were never mine to bill.
+      const openH = openBlks.reduce((a, b) => a + (b.date && !_stepTheirs(b) ? (b.hours || 0) : 0), 0);
+      const others = [...new Set(openBlks.filter(_stepTheirs).flatMap(_stepWho))];
+      _confirmCancelledNote = `${openBlks.length} open step${openBlks.length > 1 ? 's' : ''} closed with the task${openH ? ` — ${fmtQ(openH)}h on dated steps not billed` : ''}${others.length ? ` (including ${others.join(', ')}'s — they leave the Team board)` : ''}.`;
     }
 
     const entry = {
@@ -9384,7 +9518,14 @@ function confirmComplete() {
         save('wt_tasks', tasks);
       }
     } else {
-      tasks = tasks.filter(t => t.id !== completingTaskId);
+      // A task whose steps were done by other people stays in the array as
+      // completed (it plans nothing): those steps' completedAt is what the
+      // person meters and the Team tab read. Removing it erased their history.
+      if ((task.blocks || []).some(b => b.done && _stepWho(b).some(w => w !== 'Me'))) {
+        task.completed = true; task.completedAt = dateCompleted; task.timerStart = null;
+      } else {
+        tasks = tasks.filter(t => t.id !== completingTaskId);
+      }
       save('wt_tasks', tasks);
     }
   }
@@ -9396,6 +9537,7 @@ function confirmComplete() {
   _celebrateWin();
   renderTasks();
   renderProjects();
+  renderTeam();
   renderTimesheet();
   renderCapacity();
 }
@@ -10872,7 +11014,12 @@ function _teamRoomWeek(ws, we) {
     tasks.forEach(t => {
       if (t.completed || t.recurrence || t._deliverableId) return;
       const del = normDelegated(t.delegatedTo);
-      if (del.includes(p) && inWk(t.workDate || t.due)) load += (t.est || 0) / del.length;
+      if (del.includes(p) && inWk(t.workDate || t.due)) load += Math.max(0, (t.est || 0) - _stepsOwnPeopleHours(t)) / del.length;
+      // open steps with their own people land on those people, on the step's day
+      (t.blocks || []).forEach(b => {
+        const w = _stepWho(b);
+        if (!b.done && w.includes(p) && inWk(b.date || t.workDate || t.due)) load += (Number(b.hours) || 0) / w.length;
+      });
     });
     const cap = personWeeklyCap(p);
     return { p, cap, load, free: cap - load };
@@ -10908,7 +11055,7 @@ function _tlItems() {
     out.push({ key: 'task:' + t.id, type: 'task', id: t.id, projKey: t.project, scId: t.subCode || '', name: t.name, done: !!t.completed,
       start: t.recurrence ? null : (t.start || t.createdAt || null), end, workDate: t.recurrence ? null : (t.workDate || null),
       hold: !end && t.allocMonth ? t.allocMonth : null, milestone: !!t.milestone,
-      steps: t.recurrence ? [] : (t.blocks || []).map(b => ({ id: b.id, desc: b.desc || '', date: b.date || '', hours: b.hours || 0, done: !!b.done })),
+      steps: t.recurrence ? [] : (t.blocks || []).map(b => ({ id: b.id, desc: b.desc || '', date: b.date || '', hours: b.hours || 0, done: !!b.done, who: _stepWho(b), wait: _stepWaitingOn(t, b.id) })),
       who: who.length ? who : ['Me'], mine: mine(t.delegatedTo), hours: t.est || 0, dependsOn: t.dependsOn || null, recur: !!t.recurrence, inbox: !!t.inbox,
       open: `openEditModal('${t.id}')`, move: t.recurrence ? '' : `capMoveItem('task','${t.id}')` });
   });
@@ -11103,7 +11250,7 @@ function _tlRowHtml(it, x, W, t0) {
   const stepChip = steps.length ? `<span class="recur-badge" title="${steps.filter(st => st.done).length} of ${steps.length} steps done">☑ ${steps.filter(st => st.done).length}/${steps.length}</span>` : '';
   // The steps to get to the end, one row each, in the order they were written.
   const stepRows = (_tlSteps && !it.done) ? steps.map((st, i) => `<div class="tl-row tl-step${st.done ? ' done' : ''}" data-step="${it.id}_${st.id}">
-    <div class="tl-label"><span class="task-check${st.done ? ' done' : ''}" onclick="openBlockCompletionModal('${it.id}','${st.id}')" title="${st.done ? 'Re-open this step' : (st.hours >= 0.25 ? 'Log this step' : 'Tick this step')}"></span><span class="tl-name" onclick="${it.open}" title="Open the task">${escHtml(st.desc || 'step ' + (i + 1))}</span></div>
+    <div class="tl-label"><span class="task-check${st.done ? ' done' : ''}" onclick="openBlockCompletionModal('${it.id}','${st.id}')" title="${st.done ? 'Re-open this step' : (st.hours >= 0.25 ? 'Log this step' : 'Tick this step')}"></span><span class="tl-name" onclick="${it.open}" title="Open the task">${escHtml(st.desc || 'step ' + (i + 1))}</span>${delegateTagsHtml(st.who || [])}${_stepWaitChip(st.wait || [])}${it.type === 'task' ? _stepAssignBtn(it.id, st) : ''}</div>
     <div class="tl-track" style="width:${W}px;">${st.date
       ? `<div class="tl-stepmark${st.done ? ' done' : (st.date < t0 ? ' overdue' : '')}" style="left:${x(st.date)}px;" title="${escHtml(st.desc || 'step')} · ${fmtDate(st.date)}${st.hours ? ` · ${fmtQ(st.hours)}h` : ''}${st.done ? ' · done' : ''}">${st.done ? '✓' : ''}${st.hours ? fmtQ(st.hours) + 'h' : ''}</div>`
       : `<div class="tl-undated" style="left:${x(t0) + 8}px;">${st.done ? 'done' : 'no date'}</div>`}</div>
@@ -11323,6 +11470,14 @@ function _projCapDropAssign(dateStr) {
     _capAssignOne(st, 'date', dateStr);
     save('wt_bigprojs', bigProjs);
     name = st.desc;
+  } else if (d.type === 'block') {
+    // A step dragged onto a day: that day becomes the step's date.
+    const t = tasks.find(x => x.id === d.taskId);
+    const b = t && (t.blocks || []).find(x => x.id === d.id);
+    if (!b || b.done) return;
+    b.date = dateStr;
+    save('wt_tasks', tasks);
+    name = b.desc || t.name;
   } else {
     return;
   }
@@ -11384,10 +11539,6 @@ function renderProjCodeContent(projKey) {
       const tsc = t.subCode || '';
       if (tsc === (scId || '')) {
         items.push({ _type: 'task', task: t, _date: t.due || (t.allocMonth ? t.allocMonth + '-01' : null), _src: 'task' });
-        (t.blocks || []).forEach(b => {
-          if (b.done) return;
-          items.push({ _type: 'block', task: t, block: b, _date: b.date || null, _src: 'task' });
-        });
       }
     });
     // Sessions & subtasks from big projects
@@ -11424,25 +11575,27 @@ function renderProjCodeContent(projKey) {
         const d = it._date;
         const isDone = it._type === 'task' ? !!it.task.completed : it._type === 'session' ? !!it.s.done : it._type === 'team' ? (it.team.status === 'complete') : !!it.st?.done;
         if (isDone) { items.splice(i, 1); continue; }
-        // Keep overdue, undated, and within 30 days
+        // Keep overdue, undated, and within 30 days. A task also stays while
+        // any of its open steps falls inside the horizon — the task holds its steps.
+        if (it._type === 'task' && (it.task.blocks || []).some(b => !b.done && b.date && b.date <= horizon)) continue;
         if (d && d > horizon) items.splice(i, 1);
       }
     }
     // Sort: incomplete first, then by manual order if set, then date, then
-    // priority. Block rows sort by their PARENT task's keys so they stay
-    // glued beneath it (stable sort keeps their push order within the tie).
-    const po = { urgent: 0, high: 1, med: 2, low: 3 };
-    const pri = i => (i._type === 'task' || i._type === 'block') ? (po[i.task.priority] ?? 2) : i._type === 'session' ? (po[i.s.priority] ?? 2) : i._type === 'team' ? 2 : (po[i.st.priority] ?? 2);
-    const done = i => (i._type === 'task' || i._type === 'block') ? !!i.task.completed : i._type === 'session' ? !!i.s.done : i._type === 'team' ? (i.team.status === 'complete') : !!i.st?.done;
-    const ord = i => {
-      const obj = (i._type === 'task' || i._type === 'block') ? i.task : i._type === 'session' ? i.s : i._type === 'team' ? i.team : i.st;
-      return obj?.projSortOrder ?? 999999;
-    };
-    const sd = i => i._type === 'block'
-      ? (i.task.due || (i.task.allocMonth ? i.task.allocMonth + '-01' : null) || i._date)
-      : i._date;
-    items.sort((a, b) => (done(a) - done(b)) || (ord(a) - ord(b)) || (sd(a) || 'zzz').localeCompare(sd(b) || 'zzz') || pri(a) - pri(b));
-    return items;
+    // priority (_projRowCmp — the SAME order reorderItemInSection moves
+    // within, so a drag lands where it was dropped).
+    const keyOf = i => i._type === 'task' ? _projRowKeys('task', i.task) : i._type === 'session' ? _projRowKeys('session', i.s) : i._type === 'team' ? _projRowKeys('team', i.team) : _projRowKeys('subtask', i.st);
+    items.sort((a, b) => _projRowCmp(keyOf(a), keyOf(b)));
+    // A task HOLDS its steps: every open step renders directly under its
+    // task, in the order the steps are written — never sorted on its own
+    // date, so a step can't drift away from (or above) its task.
+    const out = [];
+    items.forEach(it => {
+      out.push(it);
+      if (it._type !== 'task') return;
+      (it.task.blocks || []).forEach(b => { if (!b.done) out.push({ _type: 'block', task: it.task, block: b, _date: b.date || null, _src: 'task' }); });
+    });
+    return out;
   }
 
   // Header
@@ -11582,7 +11735,7 @@ function renderProjCodeContent(projKey) {
         // Group by source (Big Project name or "My Tasks")
         let lastSrc = null;
         visibleItems.forEach(item => {
-          const src = (item._type === 'task' || item._type === 'team') ? null : item._src;
+          const src = (item._type === 'task' || item._type === 'team' || item._type === 'block') ? null : item._src;
           if (src && src !== lastSrc) {
             html += `<div class="proj-group-label">${escHtml(src)}</div>`;
             lastSrc = src;
@@ -11636,12 +11789,15 @@ function blocksBadgeHtml(t, toggle) {
   const doneN = blocks.filter(b => b.done).length;
   const planned = _childPlannedHours(t);
   const rem = _ownPlannedHours(t);
-  const tip = `${blocks.length} step${blocks.length > 1 ? 's' : ''}, ${doneN} done · ${fmtQ(planned)}h of ${fmtQ(t.est || 0)}h placed on days${rem > 0 ? ' · ' + fmtQ(rem) + 'h rides the due date' : ''}${toggle ? ' — click to show the steps' : ''}`;
-  return `<span class="recur-badge steps-badge${toggle ? ' click' : ''}" ${toggle ? `onclick="event.stopPropagation();_toggleStepsOpen('${t.id}')"` : ''} title="${escHtml(tip)}">☑ ${doneN}/${blocks.length}${toggle ? (_stepsOpen.has(t.id) ? ' ▴' : ' ▾') : ''}</span>`;
+  const theirsH = _stepsTheirsOpenHours(t);
+  const tip = `${blocks.length} step${blocks.length > 1 ? 's' : ''}, ${doneN} done · ${fmtQ(planned - theirsH)}h of ${fmtQ(t.est || 0)}h placed on days${theirsH > 0 ? ' · ' + fmtQ(theirsH) + 'h with others (not your hours)' : ''}${rem > 0 ? ' · ' + fmtQ(rem) + 'h rides the due date' : ''}${toggle ? ' — click to show the steps' : ''}`;
+  const wait = _taskWaitingOn(t);
+  const waitChip = wait.length ? `<span class="step-wait" title="The next open step is with ${escHtml(wait.join(', '))}">⏳ ${escHtml(wait.join(', '))}</span>` : '';
+  return `<span class="recur-badge steps-badge${toggle ? ' click' : ''}" ${toggle ? `onclick="event.stopPropagation();_toggleStepsOpen('${t.id}')"` : ''} title="${escHtml(tip)}">☑ ${doneN}/${blocks.length}${toggle ? (_stepsOpen.has(t.id) ? ' ▴' : ' ▾') : ''}</span>${waitChip}`;
 }
 function _stepsChecklistHtml(task) {
   return `<div class="task-steps" onclick="event.stopPropagation()">${(task.blocks || []).map(b =>
-    `<div class="task-step${b.done ? ' done' : ''}"><span class="task-check${b.done ? ' done' : ''}" onclick="openBlockCompletionModal('${task.id}','${b.id}')" title="${b.done ? 'Re-open this step' : (b.hours >= 0.25 ? 'Log this step' : 'Tick this step')}"></span><span class="task-step-name">${escHtml(b.desc || 'step')}</span><span class="task-step-meta">${b.date ? fmtDate(b.date) : 'no date'}${b.hours ? ' · ' + fmtQ(b.hours) + 'h' : ''}</span></div>`).join('')}</div>`;
+    `<div class="task-step${b.done ? ' done' : ''}"><span class="task-check${b.done ? ' done' : ''}" onclick="openBlockCompletionModal('${task.id}','${b.id}')" title="${b.done ? 'Re-open this step' : (b.hours >= 0.25 ? 'Log this step' : 'Tick this step')}"></span><span class="task-step-name">${escHtml(b.desc || 'step')}</span>${delegateTagsHtml(_stepWho(b))}${_stepWaitChip(_stepWaitingOn(task, b.id))}<span class="task-step-meta">${b.date ? fmtDate(b.date) : 'no date'}${b.hours ? ' · ' + fmtQ(b.hours) + 'h' : ''}${!b.done && _stepTheirs(b) ? ' · not your hours' : ''}</span>${_stepAssignBtn(task.id, b)}</div>`).join('')}</div>`;
 }
 
 function fmtMonthLabel(ym) {
@@ -11693,15 +11849,21 @@ function renderProjItemRow(item, projKey, scId) {
 
   if (item._type === 'block') {
     const bt = item.task, b = item.block;
-    return `<div class="proj-item-row" style="padding-left:44px;font-size:11px;">
+    return `<div class="proj-item-row proj-step-row" style="padding-left:44px;font-size:11px;" draggable="true" data-reorder-type="block" data-reorder-id="${b.id}" title="Drag to reorder this step inside its task"
+      ondragstart="_dragItemData={type:'block',taskId:'${bt.id}',id:'${b.id}',fromSc:'${scId}',fromProj:'${projKey}'};event.dataTransfer.effectAllowed='move';this.classList.add('dragging');"
+      ondragend="this.classList.remove('dragging');_dragItemData=null;"
+      ondragover="event.preventDefault();if(_dragItemData&&_dragItemData.fromSc==='${scId}')this.classList.add('drag-over-row');"
+      ondragleave="this.classList.remove('drag-over-row');"
+      ondrop="event.preventDefault();event.stopPropagation();this.classList.remove('drag-over-row');_projDropOnStep('${projKey}','${scId}','${bt.id}','${b.id}');">
       <div></div>
       <div class="session-check" onclick="openBlockCompletionModal('${bt.id}','${b.id}')" title="${b.hours >= 0.25 ? 'Log this step as done' : 'Tick this step'}" style="cursor:pointer;"></div>
-      <div class="session-desc" onclick="openEditModal('${bt.id}')">╰ ${b.desc ? `${escHtml(b.desc)} <span style="color:var(--text3);">· ${escHtml(bt.name)}</span>` : escHtml(bt.name)} <span class="recur-badge" title="A step of this task">☑ step</span></div>
+      <div class="session-desc" onclick="openEditModal('${bt.id}')">╰ ${b.desc ? `${escHtml(b.desc)} <span style="color:var(--text3);">· ${escHtml(bt.name)}</span>` : escHtml(bt.name)} <span class="recur-badge" title="A step of this task">☑ step</span>${delegateTagsHtml(_stepWho(b))}${_stepWaitChip(_stepWaitingOn(bt, b.id))}</div>
       <div>${priorityBadge(bt.priority || 'med')}</div>
       <div class="session-date" style="cursor:pointer;" onclick="event.stopPropagation();openBlockDatePicker(this,'${bt.id}','${b.id}')" title="Click to move this block">${fmtDate(b.date)}</div>
-      <div class="session-hours">${b.hours ? fmtQ(b.hours) + 'h' : '—'}</div>
+      <div class="session-hours"${_stepTheirs(b) ? ' style="color:var(--text3);" title="Not your hours — this step is with someone else"' : ''}>${b.hours ? fmtQ(b.hours) + 'h' : '—'}</div>
       <div></div>
       <div class="session-row-actions" onclick="event.stopPropagation()">
+        ${_stepAssignBtn(bt.id, b)}
         <button class="row-edit-btn" onclick="deleteTaskBlock('${bt.id}','${b.id}')" title="Delete block" style="color:var(--danger);">×</button>
       </div>
     </div>`;
@@ -12045,6 +12207,10 @@ function dropItemToSubCode(projKey, newScId) {
   if (!_dragItemData) return;
   const d = _dragItemData;
   _dragItemData = null;
+  if (d.type === 'block') {   // a step has no sub-code of its own — it goes where its task goes
+    if (d.fromSc !== newScId || d.fromProj !== projKey) showSyncToast('A step moves with its task — drag the task to change its sub-code.', 'warn');
+    return;
+  }
 
   if (d.type === 'task') {
     const t = tasks.find(t => t.id === d.id);
@@ -12070,9 +12236,53 @@ function dropItemToSubCode(projKey, newScId) {
 }
 
 // ── Reorder items within a sub-code section via drag-drop ──
+// Sort keys of a ☰ List row, shared by the list and by the drag-reorder so
+// "where it is on screen" and "where the reorder thinks it is" never differ.
+function _projRowKeys(type, obj) {
+  const po = { urgent: 0, high: 1, med: 2, low: 3 };
+  const ord = obj.projSortOrder ?? 999999;
+  if (type === 'task') return { done: !!obj.completed, ord, date: obj.due || (obj.allocMonth ? obj.allocMonth + '-01' : null), pri: po[obj.priority] ?? 2 };
+  if (type === 'team') return { done: obj.status === 'complete', ord, date: obj.due || null, pri: 2 };
+  return { done: !!obj.done, ord, date: obj.date || (obj.allocMonth ? obj.allocMonth + '-01' : null), pri: po[obj.priority] ?? 2 };
+}
+function _projRowCmp(a, b) {
+  return (a.done - b.done) || (a.ord - b.ord) || (a.date || 'zzz').localeCompare(b.date || 'zzz') || (a.pri - b.pri);
+}
+// Steps shift WITHIN their task: the dragged step takes the target's place.
+function reorderStepInTask(taskId, srcId, targetId, toFirst) {
+  const t = tasks.find(x => x.id === taskId);
+  if (!t || !(t.blocks || []).length) return false;
+  const si = t.blocks.findIndex(b => b.id === srcId);
+  const ti = toFirst ? 0 : t.blocks.findIndex(b => b.id === targetId);
+  if (si < 0 || ti < 0 || si === ti) return false;
+  const [m] = t.blocks.splice(si, 1);
+  t.blocks.splice(ti, 0, m);
+  save('wt_tasks', tasks);
+  renderProjects(); renderTasks();
+  return true;
+}
+// Something was dropped on a step row.
+function _projDropOnStep(projKey, scId, taskId, stepId) {
+  const d = _dragItemData;
+  if (!d) return;
+  if (d.type === 'block') {
+    if (d.taskId === taskId) reorderStepInTask(taskId, d.id, stepId);
+    else showSyncToast('Steps stay inside their own task — drag the task to move them together.', 'warn');
+    return;
+  }
+  // a task / deliverable dropped on a step lands at that step's task
+  reorderItemInSection(projKey, scId, 'task', taskId);
+}
+
 function reorderItemInSection(projKey, scId, targetType, targetId) {
   if (!_dragItemData) return;
   const d = _dragItemData;
+  if (d.type === 'block') {
+    // A step dropped on its own task's row goes to the top of that task.
+    if (targetType === 'task' && d.taskId === targetId) reorderStepInTask(d.taskId, d.id, null, true);
+    else showSyncToast('Steps stay inside their own task — drag the task to move them together.', 'warn');
+    return;
+  }
   // Only reorder if staying in the same sub-code section
   if (d.fromSc !== scId || d.fromProj !== projKey) {
     // Different section — fall through to sub-code reassignment
@@ -12101,6 +12311,10 @@ function reorderItemInSection(projKey, scId, targetType, targetId) {
     });
   });
   projTeamItems.forEach(ti => { if ((ti.subCode || '') === (scId || '')) sectionItems.push({ type: 'team', id: ti.id, obj: ti }); });
+  // Start from the order ON SCREEN (stable sort, same comparator as the
+  // list). Moving within raw array order re-shuffled the whole section on
+  // the first drag.
+  sectionItems.sort((a, b) => _projRowCmp(_projRowKeys(a.type, a.obj), _projRowKeys(b.type, b.obj)));
 
   // Find source and target indices
   const srcIdx = sectionItems.findIndex(i => i.type === d.type && i.id === d.id);
@@ -12385,6 +12599,7 @@ function teamPersonStatus(item, person) {
 }
 function _teamRowKey(item) {
   if (item._delegated) return 'del:' + item._projId + ':' + item._sessionId + ':' + (item._subtaskId || '');
+  if (item._stepId) return 'stepdel:' + item._taskId + ':' + item._stepId;
   if (item._taskDelegated) return 'taskdel:' + item._taskId;
   return 'team:' + item.id;
 }
@@ -12401,6 +12616,18 @@ function _teamObjFromKey(key) {
       obj, owners: normDelegated(obj.delegatedTo), save: () => save('wt_bigprojs', bigProjs),
       overall: () => obj.done ? 'complete' : (obj.status || (subtaskId ? 'not-started' : 'need-delegate')),
       applyOverall: (allDone) => { obj.done = allDone; obj.status = allDone ? 'complete' : (obj.status === 'complete' ? 'in-progress' : obj.status); }
+    };
+  }
+  if (key.startsWith('stepdel:')) {
+    // ids are uid()s ('_' + base36) — never contain ':'
+    const [, taskId, stepId] = key.split(':');
+    const t = tasks.find(x => x.id === taskId);
+    const obj = t ? (t.blocks || []).find(b => b.id === stepId) : null;
+    if (!obj) return null;
+    return {
+      obj, owners: _stepWho(obj), save: () => save('wt_tasks', tasks),
+      overall: () => obj.done ? 'complete' : (obj.status || 'in-progress'),
+      applyOverall: (allDone) => _stepSetDoneFromTeam(obj, allDone, taskId)
     };
   }
   if (key.startsWith('taskdel:')) {
@@ -12425,6 +12652,43 @@ function _teamObjFromKey(key) {
     }
   };
 }
+// Team-tab status for a step with people. Marking it complete here never
+// touches the ledger (their time is not mine to bill); a step that was
+// LOGGED through my completion modal stays locked — re-open it at source so
+// its entry is retracted (Math invariant #8).
+function _stepSetDoneFromTeam(b, allDone, taskId) {
+  if (allDone) {
+    if (b.done) { b.status = 'complete'; return; }
+    if (_stepWho(b).includes('Me') && b.hours >= 0.25) {
+      // My time is on this step: it must be logged, so it goes through the
+      // completion modal like every other tick of a step of mine.
+      showSyncToast('This step is shared with you — log your time to finish it.', 'warn');
+      if (taskId) setTimeout(() => openBlockCompletionModal(taskId, b.id), 0);
+      return;
+    }
+    b.done = true; b.completedAt = b.completedAt || today(); b.status = 'complete';
+    return;
+  }
+  if (b.done && b.entryId) return;   // billed = frozen
+  b.done = false; delete b.completedAt;
+  if (b.status === 'complete') b.status = 'in-progress';
+}
+function showDelegatedStepStatusDropdown(e, taskId, stepId) {
+  e.stopPropagation();
+  const t = tasks.find(x => x.id === taskId);
+  const b = t ? (t.blocks || []).find(x => x.id === stepId) : null;
+  if (!b) return;
+  showDropdown(e.currentTarget, STATUS_OPTS, b.done ? 'complete' : (b.status || 'in-progress'), val => {
+    if (b.done && b.entryId && val !== 'complete') {
+      showSyncToast('That step\'s time is logged — re-open it from the task so its entry is removed too.', 'warn');
+      return;
+    }
+    if (val === 'complete') _stepSetDoneFromTeam(b, true, taskId);
+    else { _stepSetDoneFromTeam(b, false, taskId); b.status = val; }
+    save('wt_tasks', tasks);
+    renderTeam(); renderTasks(); renderProjects(); renderCapacity();
+  });
+}
 function showPersonStatusDropdown(e, key, person) {
   e.stopPropagation();
   const ref = _teamObjFromKey(key);
@@ -12440,7 +12704,7 @@ function showPersonStatusDropdown(e, key, person) {
     const resolved = o => ref.obj.ownerStatus[o] || ref.overall();
     const allDone = ref.owners.length > 0 && ref.owners.every(o => resolved(o) === 'complete');
     ref.applyOverall(allDone);
-    if (allDone) ref.obj.completedAt = ref.obj.completedAt || today();
+    if (allDone && ref.overall() === 'complete') ref.obj.completedAt = ref.obj.completedAt || today();
     ref.save();
     renderTeam();
     if (typeof renderTasks === 'function') renderTasks();
@@ -12499,11 +12763,32 @@ function renderTeam() {
     if (!people.length) return;
     delegatedTasks.push({
       id: t.id + '_taskdel',
-      name: t.name, owners: people, owner: people.join(', '), project: t.project,
+      name: t.name, owners: people, owner: people.join(', '), project: t.project, subCode: t.subCode || '',
       due: t.due, status: t.completed ? 'complete' : (t.status || 'need-delegate'), ownerStatus: t.ownerStatus,
-      priority: t.priority || 'med', est: t.est || 0, waiting: t.waiting || '',
+      // steps with their own people show as their own rows below — their
+      // hours come out of the task's row so no board counts them twice
+      priority: t.priority || 'med', est: Math.max(0, (t.est || 0) - _stepsOwnPeopleHours(t)), waiting: t.waiting || '',
       notes: t.notes || '',
       _taskDelegated: true, _taskId: t.id
+    });
+  });
+  // Steps with their own people (Dec 2026): one row per step, on each of
+  // those people's boards. _taskDelegated keeps every existing "this row is a
+  // task of mine" branch (open the task form, the ◼ task toggle); _stepId
+  // switches the status / date handlers to the step.
+  tasks.forEach(t => {
+    if (t.recurrence || (t.completed && !(t.blocks || []).some(b => b.done && _stepWho(b).length))) return;
+    (t.blocks || []).forEach(b => {
+      const people = _stepWho(b);
+      if (!people.length) return;
+      if (t.completed && !b.done) return;   // closed with the task — no longer anyone's open work
+      delegatedTasks.push({
+        id: t.id + '_' + b.id + '_stepdel',
+        name: (b.desc || 'Step') + ' · ' + t.name, owners: people, owner: people.join(', '), project: t.project, subCode: t.subCode || '',
+        due: b.date || t.due || '', status: b.done ? 'complete' : (b.status || 'in-progress'), ownerStatus: b.ownerStatus,
+        priority: t.priority || 'med', est: Number(b.hours) || 0, waiting: '', notes: '',
+        _taskDelegated: true, _taskId: t.id, _stepId: b.id
+      });
     });
   });
 
@@ -12623,6 +12908,7 @@ function renderTeam() {
     let _statusFn;
     if (forPerson) _statusFn = `showPersonStatusDropdown(event,'${_teamRowKey(item)}','${(forPerson || '').replace(/'/g, "\\'").replace(/"/g,'&quot;')}')`;
     else if (item._delegated) _statusFn = item._isSubtask ? `showDelegatedStatusDropdown(event,'${item._projId}','${item._sessionId}','${item._subtaskId}')` : `showDelegatedStatusDropdown(event,'${item._projId}','${item._sessionId}')`;
+    else if (item._stepId) _statusFn = `showDelegatedStepStatusDropdown(event,'${item._taskId}','${item._stepId}')`;
     else if (item._taskDelegated) _statusFn = `showDelegatedTaskStatusDropdown(event,'${item._taskId}')`;
     else _statusFn = `showStatusDropdown(event,'${item.id}')`;
     let _relayBadgeStyle = '';
@@ -12669,7 +12955,7 @@ function renderTeam() {
         ${ownerHtml}
         <span style="font-size:10px;color:var(--text3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escHtml(projLabel(item.project))}</span>
         <div class="project-dot" style="background:${escHtml(projColor(item.project))};"></div>
-        <span class="team-due ${dc}" style="cursor:pointer;" onclick="openDueDatePicker(this,'${item._taskId}')">${fmtDate(item.due)}</span>
+        <span class="team-due ${dc}" style="cursor:pointer;" onclick="${item._stepId ? `openEditModal('${item._taskId}')` : `openDueDatePicker(this,'${item._taskId}')`}"${item._stepId ? ' title="A step — open the task to change its date"' : ''}>${fmtDate(item.due)}</span>
         ${statusBadge}
         `;
     } else {
@@ -13013,6 +13299,7 @@ function teamBoardCard(item, forPerson, showProj) {
   let statusFn;
   if (forPerson) statusFn = `showPersonStatusDropdown(event,'${rowKey}','${forPerson.replace(/'/g, "\\'").replace(/"/g,'&quot;')}')`;
   else if (item._delegated) statusFn = item._isSubtask ? `showDelegatedStatusDropdown(event,'${item._projId}','${item._sessionId}','${item._subtaskId}')` : `showDelegatedStatusDropdown(event,'${item._projId}','${item._sessionId}')`;
+  else if (item._stepId) statusFn = `showDelegatedStepStatusDropdown(event,'${item._taskId}','${item._stepId}')`;
   else if (item._taskDelegated) statusFn = `showDelegatedTaskStatusDropdown(event,'${item._taskId}')`;
   else statusFn = `showStatusDropdown(event,'${item.id}')`;
 
@@ -13100,6 +13387,10 @@ function reassignTeamItem(key, fromPerson, toPerson) {
   const ref = _teamObjFromKey(key);
   if (!ref || !toPerson) return;
   const obj = ref.obj;
+  if (key.startsWith('stepdel:') && obj.done) {
+    showSyncToast('That step is done — its people are locked. Re-open it first.', 'warn');
+    return;
+  }
   // Carry the person's per-person status to the new assignee, then drop the old key.
   if (obj.ownerStatus && fromPerson) {
     if (obj.ownerStatus[fromPerson] != null && obj.ownerStatus[toPerson] == null) obj.ownerStatus[toPerson] = obj.ownerStatus[fromPerson];
@@ -13798,8 +14089,46 @@ function _childPlannedHours(obj) {
   // resolved (done) leave the parent. An undated open step's hours stay in
   // the parent's remainder, so capacity never loses them while a step waits
   // for a date.
-  if (obj.blocks) return obj.blocks.reduce((a, k) => a + ((k.done || k.date) ? (k.hours || 0) : 0), 0);
+  // A step handed ENTIRELY to someone else is not my work at all: its hours
+  // leave the remainder whether or not it has a date (Dec 2026 — step people).
+  if (obj.blocks) return obj.blocks.reduce((a, k) => a + ((k.done || k.date || _stepTheirs(k)) ? (k.hours || 0) : 0), 0);
   return (obj.subtasks || []).reduce((a, k) => a + (k.hours || 0), 0);
+}
+
+// ── Step people (Dec 2026) ──────────────────────────────────────────────────
+// A step may carry delegatedTo[] like a task. Same rule as invariant #11: a
+// step handed entirely to others leaves my Capacity (its hours come out of the
+// parent's remainder and it plans no row of its own); co-assigned with 'Me' it
+// stays mine. A step with people shows as its own row on the Team tab, so its
+// hours are taken out of the parent task's Team-tab estimate — never both.
+function _stepWho(b) { return normDelegated(b && b.delegatedTo); }
+function _stepTheirs(b) { const w = _stepWho(b); return w.length > 0 && !w.includes('Me'); }
+function _stepsOwnPeopleHours(t) {
+  return ((t && t.blocks) || []).reduce((a, b) => a + (_stepWho(b).length ? (Number(b.hours) || 0) : 0), 0);
+}
+function _stepsTheirsOpenHours(t) {
+  return ((t && t.blocks) || []).reduce((a, b) => a + (!b.done && _stepTheirs(b) ? (Number(b.hours) || 0) : 0), 0);
+}
+// Steps run in the order written. An open step of mine is "waiting on" the
+// people of the nearest earlier OPEN step when that step is entirely theirs.
+// Display only — it never moves a date or an hour.
+function _stepWaitingOn(task, stepId) {
+  const blocks = (task && task.blocks) || [];
+  const i = blocks.findIndex(b => b.id === stepId);
+  if (i < 0 || blocks[i].done || _stepTheirs(blocks[i])) return [];
+  for (let k = i - 1; k >= 0; k--) {
+    if (blocks[k].done) continue;
+    return _stepTheirs(blocks[k]) ? _stepWho(blocks[k]) : [];
+  }
+  return [];
+}
+// The task as a whole is waiting when its first open step is someone else's.
+function _taskWaitingOn(task) {
+  const first = ((task && task.blocks) || []).find(b => !b.done);
+  return first && _stepTheirs(first) ? _stepWho(first) : [];
+}
+function _stepWaitChip(names) {
+  return names.length ? `<span class="step-wait" title="The step before this one is with ${escHtml(names.join(', '))} and still open">⏳ after ${escHtml(names.join(', '))}</span>` : '';
 }
 
 function _ownPlannedHours(obj) {
@@ -13885,7 +14214,17 @@ function plannedItems(fromDate, toDate) {
     if (t.completed) return;
     // Skip tasks delegated to someone else — they aren't my personal workload
     const tDel = normDelegated(t.delegatedTo);
-    if (tDel.length && !tDel.includes('Me')) return;
+    if (tDel.length && !tDel.includes('Me')) {
+      // …except a step inside it that names Me: that step is my work. It
+      // plans on its own date, or on the task's date when it has none.
+      if (!t.recurrence && !isProjArchived(t.project)) (t.blocks || []).forEach(b => {
+        if (b.done || !_stepWho(b).includes('Me') || !(b.hours >= 0.25)) return;
+        const d = b.date || t.workDate || t.due;
+        if (!d || d < fromDate || d > toDate) return;
+        items.push({ id: t.id + '_' + b.id, name: t.name + (b.desc ? ' — ' + b.desc : ''), project: t.project, date: d, hours: b.hours || 0, subCode: t.subCode || '', _planned: true, _src: 'task', _block: true });
+      });
+      return;
+    }
     // Skip work attached to archived projects — closed-out projects don't generate
     // forward-looking workload. Their items remain in the task list (per archive
     // option "Keep") but stop counting toward Capacity / Allocations planning.
@@ -13903,7 +14242,7 @@ function plannedItems(fromDate, toDate) {
       }
       // Each block lands on its own day
       (t.blocks || []).forEach(b => {
-        if (b.done || !b.date || !(b.hours >= 0.25) || b.date < fromDate || b.date > toDate) return;
+        if (b.done || _stepTheirs(b) || !b.date || !(b.hours >= 0.25) || b.date < fromDate || b.date > toDate) return;
         items.push({ id: t.id + '_' + b.id, name: t.name + (b.desc ? ' — ' + b.desc : ''), project: t.project, date: b.date, hours: b.hours || 0, subCode: t.subCode || '', _planned: true, _src: 'task', _block: true });
       });
     } else {
@@ -20090,6 +20429,7 @@ const _TAB_TIPS = {
       '<strong>Work date vs deadline:</strong> pick a day other than the due date and it becomes your work date — the ⚑ chip keeps the deadline (red = at risk). Capacity and allocations follow the work date.',
       '<strong>⇶ Spread</strong> (in the edit modal) splits a big task\'s hours evenly across weekdays from work date to deadline.',
       '<strong>Steps</strong> (task form) break a task into the bites that get it done: type a step and press Enter. A step with a <strong>date and hours</strong> lands on that day and logs on its own; a bare step is a checklist line that rides the due date. <strong>📅 Space evenly</strong> dates the undated ones from the start to the deadline; <strong>⚡ Auto-plan rest</strong> packs unclaimed hours into free days. The <strong>☑ n/m</strong> badge on a row opens the checklist so you can tick steps without opening the form. <strong>0h always means "bill nothing"</strong>: log a step at 0h to cancel it, and close the task itself at 0h to keep what its steps already logged.',
+      '<strong>Steps can have people.</strong> The 👤 button on a step row (or ↗ on a step in the checklist) tags who does it. Hand a step <strong>entirely to someone else</strong> and its hours leave your Capacity and show on their Team board; tag <strong>📌 Me</strong> as well and it stays yours. Ticking someone else\'s step logs nothing on your timesheet. Steps run in the order written, so the step after one that is still with someone else shows <strong>⏳ after Name</strong>, and the task row shows <strong>⏳ Name</strong> while its next step is theirs.',
       'Tick <strong>◆ milestone</strong> (next to Est. Hours) for a date that is not work — an approval, a submission. It carries no hours, shows a ◆ on its row, and draws as its own bold diamond on the timeline. The strip under the dates previews exactly what the timeline will draw.',
       'Set up <strong>recurring tasks</strong> (weekly, monthly) in the edit modal. Each row is one occurrence: click its <strong>date</strong> (or 📅) to move just that one — the series stays on schedule — and <strong>⏭</strong> to skip it. Missed a few? <strong>⏩ Catch up</strong> on an overdue row (or in the edit modal) skips everything missed and resumes from the next date — recorded and undoable, never a silent reset.',
       '<strong>📅 Week view:</strong> hover any card and hit <strong>✓</strong> to log time on the spot. <strong>Meetings render grey</strong> with the project color only on their left edge — fixed anchors, not work you can shuffle; ◖ marks upcoming relay legs (open the deliverable to move those).',
@@ -20112,7 +20452,7 @@ const _TAB_TIPS = {
       '<strong>⋯ → Make this a task</strong> turns a sticky into an Inbox task and the card into a <strong>live linked card</strong> (due, status, who holds it — tap to open). From the Delegate box it opens the task\'s Team section first. <strong>📌</strong> on any row pins an existing item to its board; <strong>💭</strong> on a task jumps back to the sticky it came from.',
       '<strong>📅 Meetings</strong> (beside the sub-code tiles) lists this program\'s meeting-priority tasks by date; click one to open that meeting\'s own board for notes to bring and notes taken. Past meetings fold behind "Past (n)". From My Tasks, the 📅💭 chip on a meeting row jumps straight to its board. <strong>📋 On the docket</strong> above a board shows everything open on that code as dashed live cards — drag one onto the board to place it; in <strong>⊞ Sort 2×2</strong> tasks sit by priority and dragging between boxes changes it; <strong>💭 Ideas</strong> holds unsorted thoughts and <strong>👥 Delegate</strong> is the hand-off bin. ↗ assigns, ◖ passes a baton — from cards, ☰ List rows and ▬ Timeline rows alike.',
       '<strong>+ Meeting</strong> adds a dated notes card (paste from Loop, keep the link). Highlight words, click <strong>✂ Task from selection</strong> — the task is created and the note keeps its text. A <strong>heading</strong> rolls up the linked cards stacked under it: open count, next deadline, baton holders.',
-      '<strong>☰ List</strong> is the full ledger: every task with its steps, and every deliverable, grouped by sub-code.',
+      '<strong>☰ List</strong> is the full ledger: every task with its steps, and every deliverable, grouped by sub-code. A task <strong>holds its steps</strong>: they sit directly under it in the order written. <strong>Drag a step</strong> onto another step of the same task to reorder it; <strong>drag a task</strong> and its steps move with it. With the ◷ Capacity split open, drop a step on a day to give it that date.',
       'Use <strong>+ Add Task</strong> to add work to a program, and break it into <strong>steps</strong> in the task form — each step can carry its own date and hours.',
       '<strong>Work sessions and subtasks were retired</strong> (Dec 2026). Any that existed were converted to tasks with steps the first time the app loaded afterwards; a finished session that still has open subtasks is left in the list as it was until you tick or delete them.',
       'Un-ticking a completed item <strong>retracts its logged time entry</strong> (undo toast) so hours never count twice — and a logged step must be un-ticked before it can be deleted.',
@@ -20132,6 +20472,7 @@ const _TAB_TIPS = {
       'Delegating your own task? <strong>⇄ Hand off as deliverable</strong> in its edit modal moves it here as a relay — their work leg, then your review — and removes it from My Tasks.',
       'The board\'s <strong>Sort toggle</strong> orders each column by 🗂 <strong>Project</strong> (grouped under headers) or 📅 <strong>Due date</strong> (flat, nearest first — each card keeps its project name and color dot).',
       'The board is always a <strong>person\'s board</strong> — pick who from the dropdown to see their cockpit and allocation meters: hours you\'ve budgeted them per billing code for the month, drained by completed work with planned overlaid. <strong>+ Allocation</strong> adds a code; click a bar to edit it. A no-sub-code bar is a <strong>catch-all</strong> for the whole project. <strong>+ Add Deliverable</strong> from someone\'s board pre-selects them as owner.',
+      'A <strong>step</strong> of one of your tasks that you gave to someone shows on their board as its own card ("step · task"), with its own hours — the task\'s own card carries only what is left. Marking it complete here never logs time on your timesheet.',
       '<strong>Meetings</strong> have their own board column — tag teammates on a meeting task and it (and its hours) shows on their board.',
       'Hover a relay stage row in the editor to add a <strong>📝 note</strong> — it shows on the card in yellow while that leg is active, so "Work" can say what the work actually is.',
       'Click a deliverable to <strong>edit</strong> its stages, owner, status, and notes.',
@@ -20871,6 +21212,13 @@ function handoffTaskAsDeliverable(person) {
   const task = editingTaskId && editingTaskId !== '__new__' ? tasks.find(t => t.id === editingTaskId) : null;
   if (!task || !person) return;
   if (!_handoffTimerOk(task, 'task')) return;
+  // Steps do not survive the conversion, so an open step that belongs to
+  // someone would either vanish or have its hours handed to the new person.
+  const _heldBy = [...new Set(_blockDraft.filter(b => !b.done && _stepWho(b).some(w => w !== 'Me')).flatMap(b => _stepWho(b).filter(w => w !== 'Me')))];
+  if (_heldBy.length) {
+    showSyncToast(`${_heldBy.join(', ')} still ${_heldBy.length > 1 ? 'have' : 'has'} open steps on this task — finish or un-tag them before handing the whole task off.`, 'warn');
+    return;
+  }
 
   // Snapshot the open modal — what you see is what hands off. Done work blocks
   // were already billed when ticked, so they don't ride into the estimate.

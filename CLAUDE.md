@@ -86,7 +86,7 @@ Tab switching: `_switchTab(tab)`; active tab persists in `wt_active_tab`.
 
 | Key | Contents |
 |---|---|
-| `wt_tasks` | Personal tasks: `{ id, name, project, subCode, priority, due, est, category, notes, recurrence, timer, timerStart, completed }`. **`waiting` retired (Sep 2026)** — `_migrateTaskWaitingNotes` folds any legacy value into `notes` at every init (`⏳ `-prefixed), and notes render **inline on the task row** in the old waiting-chip yellow (`task-note-inline`); sessions/subtasks/deliverables keep their own `waiting` field. Quick-captured tasks additionally carry `inbox: true` (awaiting triage in the 📥 Inbox section; cleared by saving the edit modal or setting a date inline). Delegation fields: `delegatedTo[]` (lightweight tag — task stays here but renders on the Team tab and leaves your Capacity) and `_deliverableId` (this task IS a relay-mirror leg of that `wt_team` item). Timeline-only fields (Sep 2026): `createdAt` (entry date, stamped on user-facing create paths — the bar's default start), `start` (explicit bar start) and `dependsOn` (a task id — the bar starts no earlier than that task's `due`); nothing in hours or placement math reads them. `milestone: true` (Dec 2026) marks a date with no hours — est is forced 0, it refuses steps and recurrence, completes at 0h, and draws as its own ◆ shape on the timeline. **Steps** (Dec 2026 — the old "work blocks", same store): `blocks[]` = `{ id, desc, date, hours, done, entryId? }` — the bites that get the task done. A step may be a bare checklist line (no date, no hours) or a dated/houred bite; only a step that is **dated or done** takes its hours out of the parent's remainder (`_childPlannedHours`), so an undated step's hours keep riding the due date. A logged block's `wt_completed` entry carries `_blockRef` (`taskId_blockId`) and the block stores `entryId` — the linkage that lets un-ticking retract the entry (see Math invariant #8). |
+| `wt_tasks` | Personal tasks: `{ id, name, project, subCode, priority, due, est, category, notes, recurrence, timer, timerStart, completed }`. **`waiting` retired (Sep 2026)** — `_migrateTaskWaitingNotes` folds any legacy value into `notes` at every init (`⏳ `-prefixed), and notes render **inline on the task row** in the old waiting-chip yellow (`task-note-inline`); sessions/subtasks/deliverables keep their own `waiting` field. Quick-captured tasks additionally carry `inbox: true` (awaiting triage in the 📥 Inbox section; cleared by saving the edit modal or setting a date inline). Delegation fields: `delegatedTo[]` (lightweight tag — task stays here but renders on the Team tab and leaves your Capacity) and `_deliverableId` (this task IS a relay-mirror leg of that `wt_team` item). Timeline-only fields (Sep 2026): `createdAt` (entry date, stamped on user-facing create paths — the bar's default start), `start` (explicit bar start) and `dependsOn` (a task id — the bar starts no earlier than that task's `due`); nothing in hours or placement math reads them. `milestone: true` (Dec 2026) marks a date with no hours — est is forced 0, it refuses steps and recurrence, completes at 0h, and draws as its own ◆ shape on the timeline. **Steps** (Dec 2026 — the old "work blocks", same store): `blocks[]` = `{ id, desc, date, hours, done, entryId? }` — the bites that get the task done. A step may be a bare checklist line (no date, no hours) or a dated/houred bite; only a step that is **dated or done** takes its hours out of the parent's remainder (`_childPlannedHours`), so an undated step's hours keep riding the due date. A logged block's `wt_completed` entry carries `_blockRef` (`taskId_blockId`) and the block stores `entryId` — the linkage that lets un-ticking retract the entry (see Math invariant #8). **Step people** (Dec 2026): a step may carry `delegatedTo[]` (same `'Me'` rule as tasks), plus `completedAt` (stamped when a step with people is done — feeds the person meters) and the Team-tab fields `status` / `ownerStatus` / `ownerStatusAt`; see Math invariant #13. The ORDER of `blocks[]` is meaningful — it is the order steps render everywhere and what "waiting on" reads. |
 | `wt_team` | Team deliverables: `{ id, name, owner, owners[], project, subCode, due, status, waiting, notes }` + relay fields (`relay[]`, `relayStage`, `activeOwner`, `reviewTaskId`, `relayLog[]`) |
 | `wt_bigprojs` | **Retired Dec 2026** — "big projects" (sessions and their subtasks). Normally `[]`: `_migrateBigProjsToTasks` converts anything left into tasks with steps at every init (Math invariant #12) and nothing in the UI creates them any more. The key **stays in `SYNC_KEYS`** so the emptied value reaches other devices. The only thing that can remain is a done session that still has open subtasks (the owner resolves it in ☰ List). The session/subtask code paths still exist for those rows until the dead-code removal (Stage C of `docs/session-retirement-plan-2026-12.md`). |
 | `wt_completed` | Archive of completed items — also the **billing ledger** (Timesheet/Allocations actuals read from here). Entry shape: `{ id, name, project, subCode, dateCompleted, estHours, actualHours, category }`. Provenance markers link an entry back to what billed it: `_blockRef` (work block), `_srcRef` (session/subtask), `_tsaRef` (created by a timesheet audit import) — the first two make an entry **locked** (see Math invariants #8 and #10) |
@@ -114,7 +114,7 @@ toggle).
 - **Statuses:** `need-delegate`, `in-progress`, `ready-review`, `in-review`, `blocked`, `complete`
 - **Priorities:** `urgent`, `high`, `med`, `low` (+ `meeting` in My Tasks)
 - **Billing codes:** `T-21-010`, `W-24-022` style; sub-codes live under projects
-- **Internal composite objects** (used by planners): `_type` (`task` | `session` | `team` — `session`/`subtask` only for un-converted legacy rows, see `wt_bigprojs`) with `_date`, `_src`, `_delegated`, `_taskDelegated`. The Team tab builds composite rows for delegated tasks/sessions/subtasks — any field the board/list/chips read (e.g. `notes`, `est`, `priority`) must be copied into those composites in `renderTeam()` or it silently vanishes from the Team tab.
+- **Internal composite objects** (used by planners): `_type` (`task` | `session` | `team` — `session`/`subtask` only for un-converted legacy rows, see `wt_bigprojs`) with `_date`, `_src`, `_delegated`, `_taskDelegated`. The Team tab builds composite rows for delegated tasks/sessions/subtasks **and for steps with people** (`_taskDelegated` + `_stepId`, row key `stepdel:<taskId>:<stepId>`) — any field the board/list/chips read (e.g. `notes`, `est`, `priority`) must be copied into those composites in `renderTeam()` or it silently vanishes from the Team tab.
 - **The `'Me'` sentinel:** the app owner is stored as `'Me'` everywhere, displayed as **"KME"** on the Team tab
 - **Render pattern:** after mutating state, call the owning tab's `render*()`; don't patch DOM incrementally
 
@@ -236,7 +236,9 @@ These look like inconsistencies or bugs but are intentional. Violating them is a
    My Tasks and in Capacity.** Only items delegated entirely to others
    leave. Every assignment toggle (dropdown or pills) fires `_assignToast`
    naming the outcome — the dropdown stays open for multi-select, so the
-   toast is the primary feedback; don't remove it.
+   toast is the primary feedback; don't remove it. The same rule and the
+   same toast convention (`_stepAssignToast`) apply to **steps** (Math
+   invariant #13).
 12. **The task modal is timeline-shaped and still compact** (Sep 2026,
    reshaped Dec 2026). The core form is what the timeline draws: name,
    project/sub-code, priority, est (+ the ◆ milestone tick), **Start → Due**
@@ -372,6 +374,24 @@ These look like inconsistencies or bugs but are intentional. Violating them is a
    deliverable rows and ▬ Timeline rows, all routing to the existing
    dropdowns — never a second assignment path.
 
+14. **In ☰ List a task holds its steps, and a drag moves what you dropped**
+   (Dec 2026 — user report: steps drifting away from their task, drag
+   re-shuffling the section). `getItemsForSubCode` sorts tasks /
+   deliverables only (`_projRowCmp` over `_projRowKeys`) and then places
+   every open step **directly under its own task in `blocks[]` order** —
+   a step is never sorted on its own date (a dateless task used to lose
+   its dated step to the top of the section), and step rows get **no
+   group label** (a "TASK" header used to wedge in between). Step rows
+   are draggable: dropped on a sibling it takes that place, dropped on its
+   own task's row it goes first (`reorderStepInTask`), and it never leaves
+   its task or sub-code (toast). `reorderItemInSection` starts from the
+   **on-screen order** — the same comparator as the list — before moving;
+   working in raw array order re-shuffled the whole section on the first
+   drag. A task dropped on a step row lands at that step's task. The
+   30-day view keeps a far-off task while any of its open steps is inside
+   the window. A step dropped on a Capacity-split day takes that date.
+   Scenario 32 enforces this.
+
 ## Math Invariants (July 2026 audit)
 
 `docs/math-audit-2026-07.md` is the full audit record — 11 verified findings,
@@ -440,7 +460,8 @@ preserve:
    (otherwise the parent's un-subtasked remainder grows back and the hours
    count twice); **done work blocks / done subtasks are excluded** from the
    deliverable's est (they were billed at completion); a session with
-   **open subtasks refuses** to convert. Recurring items never convert —
+   **open subtasks refuses** to convert, and so does a task while
+   **someone else still has an open step** on it (Math invariant #13). Recurring items never convert —
    recurring involvement is the `delegatedTo` tag, which keeps the person
    on every occurrence.
 8. **Work blocks bill exactly once and stay locked** (July 2026). A logged
@@ -603,6 +624,47 @@ preserve:
    whose converted task was since completed re-creates that task as open.
    Scenario 30 enforces all of this.
 
+13. **Step people: a step handed entirely to others is not my hours, and
+   is never billed to me** (Dec 2026). A step's `delegatedTo[]` follows
+   invariant #11: with `'Me'` on it (or nobody) it is mine; **entirely
+   someone else's (`_stepTheirs`) it leaves my Capacity** —
+   `_childPlannedHours` takes its hours out of the task's remainder
+   whether or not it is dated, `plannedItems` emits no row for it, and My
+   Tasks draws no day row for it (it stays in the task's ☑ checklist with
+   the name). The task's `est` is **not** reduced — it stays the total for
+   the whole task, and the completion modal's remainder prefill (already
+   `_ownPlannedHours`) is what excludes their hours. **Ticking their step
+   never opens the completion modal and never writes to `wt_completed`**
+   (their time is not mine to bill) — it stamps `completedAt`; a
+   co-assigned step still logs through the modal (Math invariant #8
+   lock-in unchanged) and also stamps `completedAt`. `completedAt` (or
+   `ownerStatusAt[person]`) is what `_personCompletedHoursByCode` reads for
+   a done step. **A step with people is its own Team-tab row, and its
+   hours sit on one row only**: `_stepsOwnPeopleHours` comes out of the
+   parent task's Team composite est, its completed-meter figure and its
+   `_teamRoomWeek` load. From the Team tab a step can be completed or
+   re-opened without touching the ledger, but a **logged** step
+   (`entryId`) cannot be re-opened there — billed = frozen, un-tick at
+   source. Done steps' people are locked. **"Waiting on" is display
+   only** (`_stepWaitingOn` / `_taskWaitingOn`): steps run in the order
+   written, and a step of mine waits on the people of the nearest earlier
+   open step when that step is entirely theirs — it never moves a date or
+   an hour. Cross-assignment rules (from the review of the first cut):
+   **a step that names `'Me'` inside a task delegated away entirely is
+   still my work** — `plannedItems` emits it (on its own date, else the
+   task's) and My Tasks draws its row, even though the task itself lives
+   on the Team tab; **completing a task keeps it in `wt_tasks` as
+   `completed: true` when it carries a step someone else finished**
+   (removing it erased their meter history) — its open people-steps close
+   with it and leave the Team board, and the completion hint says whose;
+   **a step that names `'Me'` can never be completed from the Team tab
+   without logging my time** (`_stepSetDoneFromTeam` opens the completion
+   modal instead); Team ⇄ reassign refuses a done step; and
+   `handoffTaskAsDeliverable` **refuses while someone else has an open
+   step** on the task (steps do not survive the conversion, so their
+   hours would vanish or be handed to the new person). Scenario 31
+   enforces all of this.
+
 Known-open minor item (deliberate — see the audit's Minor section): `fmtQ`
 snaps legacy non-quarter values for display only (sums use raw values). The
 audit's other minor items (rounded color thresholds, negative import
@@ -646,6 +708,8 @@ allocations, weekend 15th in `capMoveItem`) were subsequently fixed.
 | Task modal sections / inline notes / retired waiting | `_editSecToggle`, `_syncEditSecButtons`, `_migrateTaskWaitingNotes`, `task-note-inline` |
 | Per-occurrence recurrence actions (skip/move/catch-up) | `skipRecurOccurrence`, `openRescheduleModal`, `catchUpRecurrence`, `_recurMissedDates`, `_occDate` |
 | Steps (task `blocks[]`): editor, logging, lock-in, rows, checklist | `openBlockCompletionModal`, `_renderBlockEditor`, `_syncStepsSummary`, `stepAddFromInput`, `stepsSpaceEvenly`, `blkAutoFill`, `_blkUpd`, `_childPlannedHours`, `blocksBadgeHtml`, `_stepsChecklistHtml`, `_blockRef` |
+| Step people (assign a step, capacity, Team rows, waiting-on) | `_stepWho`, `_stepTheirs`, `_stepsOwnPeopleHours`, `_stepsTheirsOpenHours`, `_stepWaitingOn`, `_taskWaitingOn`, `stepWhoMenu`, `showStepAssignDropdown`, `stepWhoToggle`, `_stepAssignToast`, `_stepAssignBtn`, `_stepSetDoneFromTeam`, `showDelegatedStepStatusDropdown`, `_stepId` |
+| ☰ List order / drag-reorder (tasks and steps) | `_projRowKeys`, `_projRowCmp`, `reorderItemInSection`, `reorderStepInTask`, `_projDropOnStep`, `dropItemToSubCode`, `_projCapDropAssign`, `_dragItemData` |
 | Milestones / task-form preview | `editMilestone`, `_syncMilestoneUi`, `_syncEditPreview`, `milestone` |
 | Pinch points / team room | `_tlPinch`, `_tlPinchHtml`, `_teamRoomWeek`, `personWeeklyCap` |
 | ADHD ergonomics (capture/inbox, wins, focus, day-fit) | `quickCaptureAdd`, `_celebrateWin`, `_focusMode`, `_fitStatus`, `_startNextQueue` |
@@ -736,7 +800,8 @@ A change that "cleans up" or "simplifies" any of them reintroduces a real bug.
 2. **Person names inside inline `onclick`/`onchange` need dual escaping**, not
    `escHtml`. Use `.replace(/'/g,"\\'").replace(/"/g,'&quot;')` (see
    `showPersonStatusDropdown` / `setPersonWeeklyCap` / `showReassignDropdown`
-   call sites). A plain HTML-escape does NOT protect a JS-string-in-attribute
+   call sites; the step picker reuses `_renderAssignOptions`, which
+   dual-escapes the name into `stepWhoToggle('…')`). A plain HTML-escape does NOT protect a JS-string-in-attribute
    because the parser decodes entities before the JS runs. Never interpolate a
    free-text value into a handler that then assigns it to `innerHTML`.
 3. **`wt_api_key` stays out of `SYNC_KEYS`.** The Anthropic key is device-local
