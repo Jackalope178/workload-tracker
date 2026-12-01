@@ -66,7 +66,7 @@ const { launch, step, done } = require('./_lib');
   });
   step('Waiting On input removed from the task modal', !r.waitingInput, r.waitingInput);
   step('sections start collapsed', !r.schedOpen && !r.repeatOpen && !r.teamOpen, r);
-  step('collapsed Schedule button summarizes its contents', /work/.test(r.schedSum) && /1 block/.test(r.schedSum), r.schedSum);
+  step('collapsed Schedule button summarizes its contents (steps are core now, not behind it)', /work/.test(r.schedSum) && !/block|step/.test(r.schedSum), r.schedSum);
   step('hidden fields still hold their values', r.workDateVal === '2027-01-15', r.workDateVal);
 
   // 4. Toggling opens a section; saving an untouched modal preserves the

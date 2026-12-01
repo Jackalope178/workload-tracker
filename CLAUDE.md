@@ -86,7 +86,7 @@ Tab switching: `_switchTab(tab)`; active tab persists in `wt_active_tab`.
 
 | Key | Contents |
 |---|---|
-| `wt_tasks` | Personal tasks: `{ id, name, project, subCode, priority, due, est, category, notes, recurrence, timer, timerStart, completed }`. **`waiting` retired (Sep 2026)** — `_migrateTaskWaitingNotes` folds any legacy value into `notes` at every init (`⏳ `-prefixed), and notes render **inline on the task row** in the old waiting-chip yellow (`task-note-inline`); sessions/subtasks/deliverables keep their own `waiting` field. Quick-captured tasks additionally carry `inbox: true` (awaiting triage in the 📥 Inbox section; cleared by saving the edit modal or setting a date inline). Delegation fields: `delegatedTo[]` (lightweight tag — task stays here but renders on the Team tab and leaves your Capacity) and `_deliverableId` (this task IS a relay-mirror leg of that `wt_team` item). Timeline-only fields (Sep 2026): `createdAt` (entry date, stamped on user-facing create paths — the bar's default start), `start` (explicit bar start) and `dependsOn` (a task id — the bar starts no earlier than that task's `due`); nothing in hours or placement math reads them. Work blocks: `blocks[]` = `{ id, date, hours, desc, done, entryId? }` — dated sessions under the task's deadline; the parent plans only the un-blocked remainder. A logged block's `wt_completed` entry carries `_blockRef` (`taskId_blockId`) and the block stores `entryId` — the linkage that lets un-ticking retract the entry (see Math invariant #8). |
+| `wt_tasks` | Personal tasks: `{ id, name, project, subCode, priority, due, est, category, notes, recurrence, timer, timerStart, completed }`. **`waiting` retired (Sep 2026)** — `_migrateTaskWaitingNotes` folds any legacy value into `notes` at every init (`⏳ `-prefixed), and notes render **inline on the task row** in the old waiting-chip yellow (`task-note-inline`); sessions/subtasks/deliverables keep their own `waiting` field. Quick-captured tasks additionally carry `inbox: true` (awaiting triage in the 📥 Inbox section; cleared by saving the edit modal or setting a date inline). Delegation fields: `delegatedTo[]` (lightweight tag — task stays here but renders on the Team tab and leaves your Capacity) and `_deliverableId` (this task IS a relay-mirror leg of that `wt_team` item). Timeline-only fields (Sep 2026): `createdAt` (entry date, stamped on user-facing create paths — the bar's default start), `start` (explicit bar start) and `dependsOn` (a task id — the bar starts no earlier than that task's `due`); nothing in hours or placement math reads them. `milestone: true` (Dec 2026) marks a date with no hours — est is forced 0, it refuses steps and recurrence, completes at 0h, and draws as its own ◆ shape on the timeline. **Steps** (Dec 2026 — the old "work blocks", same store): `blocks[]` = `{ id, desc, date, hours, done, entryId? }` — the bites that get the task done. A step may be a bare checklist line (no date, no hours) or a dated/houred bite; only a step that is **dated or done** takes its hours out of the parent's remainder (`_childPlannedHours`), so an undated step's hours keep riding the due date. A logged block's `wt_completed` entry carries `_blockRef` (`taskId_blockId`) and the block stores `entryId` — the linkage that lets un-ticking retract the entry (see Math invariant #8). |
 | `wt_team` | Team deliverables: `{ id, name, owner, owners[], project, subCode, due, status, waiting, notes }` + relay fields (`relay[]`, `relayStage`, `activeOwner`, `reviewTaskId`, `relayLog[]`) |
 | `wt_bigprojs` | Big projects (multi-session/subtask structures). Completed sessions/subtasks carry `entryId`, and their ledger entries `_srcRef` — same un-tick-retracts-the-entry lock-in as work blocks (Math invariant #8). |
 | `wt_completed` | Archive of completed items — also the **billing ledger** (Timesheet/Allocations actuals read from here). Entry shape: `{ id, name, project, subCode, dateCompleted, estHours, actualHours, category }`. Provenance markers link an entry back to what billed it: `_blockRef` (work block), `_srcRef` (session/subtask), `_tsaRef` (created by a timesheet audit import) — the first two make an entry **locked** (see Math invariants #8 and #10) |
@@ -105,8 +105,9 @@ Board view state is device-local like `wt_focus_mode`: `wt_proj_view`
 (`dash` | `boards` | `list`, default `dash`), `wt_board_open` (`{projKey:
 boardId}`), `wt_board_view` (`{boardId: 'free' | 'grid'}`), `wt_board_panel`
 (`tiles` | `chips` — the command panel above a board), `wt_ff_open` (the
-forward-fill details toggle), `wt_tl_collapsed` / `wt_tl_show_done` (the
-timeline's collapsed programs and ✓ Done toggle).
+forward-fill details toggle), `wt_tl_collapsed` / `wt_tl_show_done` /
+`wt_tl_steps` (the timeline's collapsed programs, ✓ Done toggle and ☑ Steps
+toggle).
 
 ### Conventions
 - **IDs:** `uid()` = `'_' + Math.random().toString(36).slice(2, 11)`
@@ -236,11 +237,16 @@ These look like inconsistencies or bugs but are intentional. Violating them is a
    leave. Every assignment toggle (dropdown or pills) fires `_assignToast`
    naming the outcome — the dropdown stays open for multi-select, so the
    toast is the primary feedback; don't remove it.
-12. **The task modal is compact by design** (Sep 2026). Only core fields
-   (name, project/sub-code, priority, due, est, notes) show; scheduling
-   (work date / spread / work blocks / hold month), recurrence, and team
+12. **The task modal is timeline-shaped and still compact** (Sep 2026,
+   reshaped Dec 2026). The core form is what the timeline draws: name,
+   project/sub-code, priority, est (+ the ◆ milestone tick), **Start → Due**
+   side by side, a preview strip (`_syncEditPreview` — exactly what the
+   timeline will draw), the **Steps** list, and notes. Scheduling extras
+   (work date / spread / hold month / After), recurrence, and team
    (assign-to / hand-off) live behind the 📅 🔁 👥 toggle buttons
-   (`_editSecToggle`). Collapsing hides fields, **never clears them** —
+   (`_editSecToggle`). Step field edits update the draft **without
+   re-rendering the list** (`_blkUpd`) — a re-render on change destroyed
+   the input being tabbed into. Collapsing hides fields, **never clears them** —
    `saveEditTask` reads every field by id whether or not its section is
    open — and each button carries a live summary of anything set inside
    (`_syncEditSecButtons`), so collapsed state is never invisible. Tasks
@@ -305,6 +311,23 @@ These look like inconsistencies or bugs but are intentional. Violating them is a
    holds keep their rows as chips (never hidden); ⇄ routes through
    `capMoveItem`, so every recurrence/placement rule holds. Scenario 26
    enforces this.
+   **Steps and milestones on the timeline** (Dec 2026). Each task's steps
+   draw as rows beneath it in the order they were written (`☑ Steps`
+   toggle, device-local `wt_tl_steps`, folds them into ticks on the bar);
+   a dated step shows a mark at its date, an undated one a chip — never
+   hidden; the row's checkbox ticks the step through
+   `openBlockCompletionModal` like every other surface (Math invariant #8).
+   A **◆ milestone** draws a bold diamond + label instead of a bar and
+   repeats on its program's header line, expanded or collapsed. ＋ on a
+   program or sub-code row opens the add-task form prefilled.
+   **Pinch points are forward-fill numbers grouped by deadline week**
+   (`_tlPinch`): room vs pinned load + the hours of flexible items whose
+   deadline falls in that Sun–Sat week. Red = the fill says something due
+   that week cannot fit (or pinned alone exceeds room); amber = due that
+   week exceeds the week itself, so it only works by starting early.
+   `_teamRoomWeek` shows who has slack — weekly cap minus tracked dated
+   load, deliberately labelled "tracked load only". Read-only. Scenario 29
+   enforces all of this.
    **Meetings are doorways, not cards** (Sep 2026). Every meeting-priority
    task on a program appears in the 📅 Meetings list beside the sub-code
    tiles (`_projMeetings` — upcoming by date, undated last, past and
@@ -431,7 +454,18 @@ preserve:
    un-ticking retracts the entry (undo toast), and deleting a done
    block/subtask is refused (un-tick first) — deletion would re-grow the
    parent's remainder while the entry stays billed. Deleting a whole done
-   session/task re-grows nothing, so it stays allowed.
+   session/task re-grows nothing, so it stays allowed. **Steps extend
+   blocks without loosening any of this** (Dec 2026): a step with ≥ 0.25h
+   still logs through the completion modal and links `_blockRef`/`entryId`;
+   a **0h step ticks on the spot with no modal and no ledger entry**
+   (nothing to bill — Math invariant #4); `plannedItems` emits a row only
+   for a dated step with hours; `_childPlannedHours` counts only dated or
+   done steps, so an undated step's hours stay in the parent's remainder
+   and capacity never loses them; `saveEditTask` raises `est` to the sum
+   of step hours when smaller (otherwise the remainder clamps at 0 and the
+   task plans more than it says), snaps open steps with
+   `Math.max(0, snapQuarter())`, and drops only rows that are empty (no
+   name, not done, not dated-with-hours).
 9. **Recurring anchors only move along natural occurrence dates** (Aug 2026 —
    `docs/recurrence-audit-2026-08.md`). The stored anchor (`due`/`date`) is
    the earliest unresolved occurrence; rewriting it to an arbitrary date
@@ -565,7 +599,9 @@ allocations, weekend 15th in `capMoveItem`) were subsequently fixed.
 | Personal tasks, recurrence, timers | `function renderTasks`, `renderWeekPlanner`, `confirmComplete`, `nextRecurrenceAfter` |
 | Task modal sections / inline notes / retired waiting | `_editSecToggle`, `_syncEditSecButtons`, `_migrateTaskWaitingNotes`, `task-note-inline` |
 | Per-occurrence recurrence actions (skip/move/catch-up) | `skipRecurOccurrence`, `openRescheduleModal`, `catchUpRecurrence`, `_recurMissedDates`, `_occDate` |
-| Work blocks (▣): logging, lock-in, block rows | `openBlockCompletionModal`, `_renderBlockEditor`, `_blockRef`, `blkAutoFill` |
+| Steps (task `blocks[]`): editor, logging, lock-in, rows, checklist | `openBlockCompletionModal`, `_renderBlockEditor`, `_syncStepsSummary`, `stepAddFromInput`, `stepsSpaceEvenly`, `blkAutoFill`, `_blkUpd`, `_childPlannedHours`, `blocksBadgeHtml`, `_stepsChecklistHtml`, `_blockRef` |
+| Milestones / task-form preview | `editMilestone`, `_syncMilestoneUi`, `_syncEditPreview`, `milestone` |
+| Pinch points / team room | `_tlPinch`, `_tlPinchHtml`, `_teamRoomWeek`, `personWeeklyCap` |
 | ADHD ergonomics (capture/inbox, wins, focus, day-fit) | `quickCaptureAdd`, `_celebrateWin`, `_focusMode`, `_fitStatus`, `_startNextQueue` |
 | Team board, statuses, relay/hand-offs | `renderTeamBoard`, `relayStatusInfo`, `_relaySync`, `relayAdvance` |
 | Person-board allocation meters / meetings column | `personAllocKey`, `_personCompletedHoursByCode`, `openPersonAllocModal`, `BOARD_COLS` |

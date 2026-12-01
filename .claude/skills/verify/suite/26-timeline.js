@@ -91,15 +91,17 @@ const T0 = off(0), P10 = off(10), P20 = off(20), P30 = off(30), M5 = off(-5);
     sel.value = '_t1';
     _syncEditSecButtons();
     const summary = document.getElementById('editSecSumSchedule').textContent;
+    const startCore = !document.getElementById('editStart').closest('.edit-sec');
     saveEditTask();
     const t = tasks.find(x => x.id === '_t2');
     const stored = JSON.parse(localStorage.getItem('wt_tasks')).find(x => x.id === '_t2');
     // re-open and save untouched: fields survive
     openEditModal('_t2'); saveEditTask();
     const t2 = tasks.find(x => x.id === '_t2');
-    return { secOpen, hasT1, hasSelf, summary, start: t.start, dep: t.dependsOn, storedStart: stored.start, est: t.est, due: t.due, survived: t2.start === T0 && t2.dependsOn === '_t1' };
+    return { secOpen, hasT1, hasSelf, summary, startCore, start: t.start, dep: t.dependsOn, storedStart: stored.start, est: t.est, due: t.due, survived: t2.start === T0 && t2.dependsOn === '_t1' };
   }, [P10, T0]);
-  step('Start / After live in the collapsed 📅 section, list same-project open tasks (never itself), and summarise on the button', !r.secOpen && r.hasT1 && !r.hasSelf && r.summary.includes('start') && r.summary.includes('after'), r);
+  // (Dec 2026: Start moved into the core form beside Due; After stays behind 📅)
+  step('After lives in the collapsed 📅 section, lists same-project open tasks (never itself), and summarises on the button; Start is core', !r.secOpen && r.hasT1 && !r.hasSelf && r.summary.includes('after') && r.startCore, r);
   step('saving stores start + dependsOn without touching est/due; an untouched re-save keeps them', r.start === T0 && r.dep === '_t1' && r.storedStart === T0 && r.est === 2 && r.due === P10 && r.survived, r);
 
   await done(browser);

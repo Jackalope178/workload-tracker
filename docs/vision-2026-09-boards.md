@@ -33,6 +33,17 @@ same tick by the generic dropdown) plus two guards (no "clear
 urgent/important" on linked cards; a pinned meeting can never be demoted
 by dropping it in a 2×2 box, which would orphan its meeting board).
 
+**Follow-up 3 (Dec 1):** the owner asked for a project → main tasks →
+steps flow on the timeline, milestones with their own shape, and a way to
+see pinch points and delegate over time. Built: steps as a first-class
+list in the task form (the `blocks[]` store, now allowing bare checklist
+steps), ◆ milestones, a timeline-shaped form with Start beside Due and a
+live preview strip, step rows and milestone diamonds on the timeline, ＋
+on rows, and ⚠ Pinch points with per-person room (scenario 29). The owner
+also decided to **retire sessions and subtasks** in favour of tasks with
+steps; the audited plan is `docs/session-retirement-plan-2026-12.md` and
+is the next slice.
+
 **Phase 4 as built, where it differs from the plan below:** the timeline
 is a fourth segment of the Projects view toggle (⌂ Dash · ▬ Timeline · ▦
 Boards · ☰ List) rather than a separate tab; the scale is a fixed 4 px per

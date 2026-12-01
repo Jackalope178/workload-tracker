@@ -3031,6 +3031,80 @@
   .timeoff-empty { font-size:11.5px; color:var(--text3); padding:8px 0; font-style:italic; }
   .timeoff-add { display:flex; gap:6px; align-items:center; flex-wrap:wrap; margin-top:10px; }
   .timeoff-add input { font-size:12px; padding:4px 6px; border:1px solid var(--border2); border-radius:6px; background:var(--bg2); color:var(--text); font-family:inherit; }
+  /* ── Steps, milestones, form preview ── */
+  #editTaskModal .modal { width:min(560px, 94vw); max-width:none; }
+  .edit-ms-toggle { float:right; font-weight:500; font-size:10px; color:var(--text2); cursor:pointer; display:inline-flex; align-items:center; gap:3px; text-transform:none; letter-spacing:0; }
+  .edit-ms-toggle input { margin:0; }
+  .step-row { display:flex; gap:4px; margin-bottom:3px; align-items:center; }
+  .step-row.done { opacity:.55; }
+  .step-num { flex:0 0 16px; font-size:10px; color:var(--text3); text-align:center; }
+  .step-row .step-name { flex:1; min-width:0; }
+  .step-row .step-date { flex:0 0 128px; }
+  .step-row .step-h { flex:0 0 56px; }
+  .step-x { padding:2px 8px; flex-shrink:0; }
+  .step-done-lbl { font-size:9px; color:var(--success); white-space:nowrap; flex:0 0 30px; text-align:center; }
+  .step-add-row { display:flex; gap:6px; margin-top:4px; align-items:center; flex-wrap:wrap; }
+  .step-add-row input { flex:1; min-width:140px; }
+  .tlp-track { position:relative; height:16px; border-radius:8px; background:var(--bg3); border:1px solid var(--border); overflow:hidden; }
+  .tlp-track.empty { background:repeating-linear-gradient(90deg, var(--bg3) 0 6px, var(--bg2) 6px 12px); }
+  .tlp-bar { position:absolute; top:4px; height:8px; border-radius:4px; background:color-mix(in srgb, var(--accent) 40%, #fff); border:1px solid var(--accent); box-sizing:border-box; }
+  .tlp-today { position:absolute; top:0; bottom:0; width:2px; background:var(--danger); opacity:.6; }
+  .tlp-step { position:absolute; top:5px; width:6px; height:6px; margin-left:-3px; border-radius:1px; background:var(--accent2); }
+  .tlp-step.done { opacity:.4; }
+  .tlp-dl { position:absolute; top:-2px; margin-left:-5px; font-size:11px; line-height:18px; color:var(--text2); }
+  .tlp-dl.overdue, .tlp-ms.overdue { color:var(--danger); }
+  .tlp-ms { position:absolute; top:2px; width:10px; height:10px; margin-left:-5px; transform:rotate(45deg); background:var(--accent2); border:1px solid #fff; box-sizing:border-box; }
+  .tlp-text { font-size:10px; color:var(--text3); margin-top:3px; }
+  .ms-badge { color:var(--accent2); font-size:11px; margin-right:4px; }
+  .steps-badge.click { cursor:pointer; }
+  .steps-badge.click:hover { border-color:var(--accent); color:var(--accent); }
+  .task-steps { grid-column:1 / -1; padding:4px 0 4px 40px; display:flex; flex-direction:column; gap:2px; }
+  .task-step { display:flex; align-items:center; gap:8px; font-size:11.5px; color:var(--text2); }
+  .task-step.done .task-step-name { text-decoration:line-through; color:var(--text3); }
+  .task-step-name { flex:0 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .task-step-meta { font-size:10.5px; color:var(--text3); white-space:nowrap; }
+  /* Timeline: steps, milestones, pinch */
+  .tl-lg.ms { width:9px; height:9px; border-radius:0; transform:rotate(45deg); background:var(--accent2); margin:0 6px 0 2px; }
+  .tl-step .tl-label { padding-left:36px; font-size:11px; color:var(--text2); }
+  .tl-step .tl-label .task-check { flex:0 0 13px; width:13px; height:13px; }
+  .tl-step .tl-track { height:20px; }
+  .tl-step.done .tl-name { text-decoration:line-through; color:var(--text3); }
+  .tl-stepmark { position:absolute; top:4px; min-width:10px; height:12px; margin-left:-5px; border-radius:3px; background:var(--accent2); color:#fff; font-size:8.5px; font-weight:700; line-height:12px; padding:0 3px; white-space:nowrap; box-sizing:border-box; }
+  .tl-stepmark.done { background:var(--success); opacity:.6; }
+  .tl-stepmark.overdue { background:var(--danger); }
+  .tl-blk.done { opacity:.35; }
+  .tl-ms { position:absolute; top:4px; display:flex; align-items:center; gap:7px; margin-left:-8px; white-space:nowrap; z-index:1; }
+  .tl-ms-shape { width:14px; height:14px; transform:rotate(45deg); background:var(--pc, var(--accent2)); border:2px solid #fff; box-shadow:0 0 0 1.5px var(--pc, var(--accent2)); box-sizing:border-box; flex-shrink:0; margin:1px; }
+  .tl-ms-lbl { font-size:10.5px; font-weight:700; color:var(--text); background:var(--bg2); border-radius:4px; padding:0 4px; line-height:15px; }
+  .tl-ms.overdue .tl-ms-shape { background:var(--danger); box-shadow:0 0 0 1.5px var(--danger); }
+  .tl-ms.overdue .tl-ms-lbl { color:var(--danger); }
+  .tl-ms.done { opacity:.45; }
+  .tl-ms.mini { top:3px; margin-left:-6px; }
+  .tl-ms.mini .tl-ms-shape { width:11px; height:11px; }
+  .tl-item.ms .tl-label { font-weight:700; }
+  .tl-add { font-size:12px; opacity:.55; flex-shrink:0; } .tl-add:hover { opacity:1; color:var(--accent); }
+  .tl-pinchband { position:absolute; top:40px; bottom:0; z-index:1; pointer-events:none; }
+  .tl-pinchband.over { background:color-mix(in srgb, var(--danger) 9%, transparent); border-left:1px dashed color-mix(in srgb, var(--danger) 45%, transparent); border-right:1px dashed color-mix(in srgb, var(--danger) 45%, transparent); }
+  .tl-pinchband.tight { background:color-mix(in srgb, var(--warn) 9%, transparent); border-left:1px dashed color-mix(in srgb, var(--warn) 45%, transparent); border-right:1px dashed color-mix(in srgb, var(--warn) 45%, transparent); }
+  .tl-pinch { border:1px solid var(--border); border-radius:10px; background:var(--bg2); padding:8px 10px; margin-bottom:8px; }
+  .tl-pinch.ok { font-size:11.5px; color:var(--success); }
+  .tl-pinch-head { font-size:12px; font-weight:700; color:var(--text); display:flex; align-items:baseline; gap:6px; flex-wrap:wrap; }
+  .tl-pinch-head > span:last-child { font-size:10.5px; font-weight:400; color:var(--text3); }
+  .tl-pinch-cards { display:grid; grid-template-columns:repeat(auto-fill, minmax(320px, 1fr)); gap:8px; margin-top:6px; }
+  .tl-pinch-card { border:1px solid var(--border); border-left:4px solid var(--warn); border-radius:8px; padding:6px 8px; display:flex; flex-direction:column; gap:4px; min-width:0; }
+  .tl-pinch-card.over { border-left-color:var(--danger); }
+  .tl-pinch-wk { display:flex; flex-direction:column; font-size:12px; }
+  .tl-pinch-wk span { font-size:10.5px; color:var(--text3); }
+  .tl-pinch-items { display:flex; flex-direction:column; gap:1px; }
+  .tl-pinch-item { display:flex; align-items:center; gap:6px; font-size:11px; min-width:0; }
+  .tl-pinch-item .proj-code-dot { width:7px; height:7px; border-radius:50%; flex-shrink:0; }
+  .tl-pinch-name { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; cursor:pointer; }
+  .tl-pinch-name:hover { color:var(--accent); }
+  .tl-pinch-item.late .tl-pinch-name { color:var(--danger); font-weight:600; }
+  .tl-pinch-h { font-size:10px; color:var(--text3); white-space:nowrap; }
+  .tl-pinch-more { font-size:10px; color:var(--text3); }
+  .tl-pinch-room { font-size:10px; color:var(--text3); display:flex; align-items:center; gap:4px; flex-wrap:wrap; border-top:1px dashed var(--border); padding-top:4px; }
+  .tl-pinch-room .delegate-tag { font-size:9.5px; padding:0 5px; }
   /* ── ▬ Timeline ── */
   .tl-legend { display:flex; flex-wrap:wrap; gap:12px; font-size:10.5px; color:var(--text3); margin-bottom:8px; align-items:center; }
   .tl-lg { display:inline-block; vertical-align:middle; width:22px; height:10px; border-radius:5px; margin-right:4px; }
@@ -3767,8 +3841,16 @@ if (typeof XLSX === 'undefined') {
         </select>
       </div>
       <div class="edit-form-group">
+        <label class="edit-label">Est. Hours <label class="edit-ms-toggle" title="A milestone is a date with no hours — it draws as its own flag on the timeline"><input type="checkbox" id="editMilestone" onchange="_syncMilestoneUi()"> ◆ milestone</label></label>
+        <input class="edit-input" type="number" id="editEst" step="0.25" min="0" oninput="_syncStepsSummary();_syncEditPreview()">
+      </div>
+      <div class="edit-form-group">
+        <label class="edit-label">Start <span style="font-weight:400;font-size:9px;color:var(--text3);">(optional — where the timeline bar begins)</span></label>
+        <input class="edit-input" type="date" id="editStart" oninput="_syncEditSecButtons()">
+      </div>
+      <div class="edit-form-group">
         <label class="edit-label">Due Date</label>
-        <div style="display:flex;gap:4px;"><input class="edit-input" type="date" id="editDue" style="flex:1;min-width:0;"><button type="button" class="btn" onclick="capPickForInput(this,'editDue','editEst','Due date','editProject','editSubCode')" title="Pick a day with free capacity in view" style="padding:4px 8px;flex-shrink:0;">◷</button></div>
+        <div style="display:flex;gap:4px;"><input class="edit-input" type="date" id="editDue" style="flex:1;min-width:0;" oninput="_syncEditSecButtons()"><button type="button" class="btn" onclick="capPickForInput(this,'editDue','editEst','Due date','editProject','editSubCode')" title="Pick a day with free capacity in view" style="padding:4px 8px;flex-shrink:0;">◷</button></div>
       </div>
       <div class="edit-form-group full" id="editRecurMissedRow" style="display:none;">
         <div style="display:flex;align-items:center;gap:8px;padding:6px 10px;border:1px solid var(--warn);border-radius:6px;background:rgba(230,160,50,0.08);">
@@ -3776,9 +3858,19 @@ if (typeof XLSX === 'undefined') {
           <button type="button" class="btn" onclick="catchUpFromModal()" title="Skip all missed occurrences (recorded as skips, undoable) and resume from the next scheduled date" style="flex-shrink:0;font-size:11px;">⏩ Catch up</button>
         </div>
       </div>
-      <div class="edit-form-group">
-        <label class="edit-label">Est. Hours</label>
-        <input class="edit-input" type="number" id="editEst" step="0.25" min="0.25">
+      <div class="edit-form-group full" id="editTlPreviewWrap">
+        <div class="tlp-track" id="editTlPreview"></div>
+        <div class="tlp-text" id="editTlPreviewText"></div>
+      </div>
+      <div class="edit-form-group full" id="editStepsGroup">
+        <label class="edit-label">Steps <span style="font-weight:400;font-size:9px;color:var(--text3);">(the bites that get this done — a step with a date and hours lands on that day; everything else rides the due date)</span></label>
+        <div id="editBlocksList"></div>
+        <div class="step-add-row">
+          <input class="edit-input" type="text" id="editStepNew" placeholder="Add a step… (Enter)" maxlength="160" onkeydown="if(event.key==='Enter'){event.preventDefault();event.stopPropagation();stepAddFromInput();}">
+          <button type="button" class="btn" onclick="stepsSpaceEvenly()" style="font-size:10px;padding:3px 8px;" title="Give every undated step a date, spread across working days from the start (or today) to the due date">📅 Space evenly</button>
+          <button type="button" class="btn" onclick="blkAutoFill()" style="font-size:10px;padding:3px 8px;" title="Pack the hours no step has claimed into days with free capacity before the due date">⚡ Auto-plan rest</button>
+        </div>
+        <div id="editBlocksSummary" style="font-size:10px;color:var(--text3);margin-top:3px;"></div>
       </div>
       <div class="edit-form-group full">
         <label class="edit-label">Notes <span style="font-weight:400;color:var(--text3);">(shows inline on the task row)</span></label>
@@ -3796,7 +3888,7 @@ if (typeof XLSX === 'undefined') {
            or not a section is open: collapsing hides, never clears. -->
       <div class="edit-form-group full" style="margin-top:2px;padding-top:10px;border-top:1px solid var(--border);">
         <div class="edit-sec-btns">
-          <button type="button" class="edit-sec-btn" id="editSecBtnSchedule" onclick="_editSecToggle('Schedule')">📅 Schedule work<span class="edit-sec-sum" id="editSecSumSchedule"></span><span class="edit-sec-caret">▾</span></button>
+          <button type="button" class="edit-sec-btn" id="editSecBtnSchedule" onclick="_editSecToggle('Schedule')">📅 Schedule<span class="edit-sec-sum" id="editSecSumSchedule"></span><span class="edit-sec-caret">▾</span></button>
           <button type="button" class="edit-sec-btn" id="editSecBtnRepeat" onclick="_editSecToggle('Repeat')">🔁 Repeats<span class="edit-sec-sum" id="editSecSumRepeat"></span><span class="edit-sec-caret">▾</span></button>
           <button type="button" class="edit-sec-btn" id="editSecBtnTeam" onclick="_editSecToggle('Team')">👥 Team<span class="edit-sec-sum" id="editSecSumTeam"></span><span class="edit-sec-caret">▾</span></button>
         </div>
@@ -3812,10 +3904,6 @@ if (typeof XLSX === 'undefined') {
             <input class="edit-input" type="month" id="editAllocMonth" onchange="_syncEditSecButtons()">
           </div>
           <div class="edit-form-group">
-            <label class="edit-label">Start <span style="font-weight:400;font-size:9px;color:var(--text3);">(optional — timeline bar start; the entry date otherwise)</span></label>
-            <input class="edit-input" type="date" id="editStart" onchange="_syncEditSecButtons()">
-          </div>
-          <div class="edit-form-group">
             <label class="edit-label">After <span style="font-weight:400;font-size:9px;color:var(--text3);">(waits for this task — timeline only)</span></label>
             <select class="edit-input" id="editDependsOn" onchange="_syncEditSecButtons()"><option value="">— none —</option></select>
           </div>
@@ -3823,15 +3911,6 @@ if (typeof XLSX === 'undefined') {
             <label style="display:flex;align-items:center;gap:6px;cursor:pointer;font-size:12px;color:var(--text2);">
               <input type="checkbox" id="editWorkSpread" onchange="_syncEditSecButtons()"> Spread the estimated hours evenly across weekdays from work date through due date
             </label>
-          </div>
-          <div class="edit-form-group full">
-            <label class="edit-label">Work blocks <span style="font-weight:400;font-size:9px;color:var(--text3);">(bite-sized sessions under this deadline — each lands on capacity on its own day; the remainder rides the due date)</span></label>
-            <div id="editBlocksList"></div>
-            <div style="display:flex;gap:6px;margin-top:4px;align-items:center;flex-wrap:wrap;">
-              <button type="button" class="btn" onclick="blkAddRow()" style="font-size:10px;padding:3px 8px;">+ Block</button>
-              <button type="button" class="btn" onclick="blkAutoFill()" style="font-size:10px;padding:3px 8px;" title="Pack the un-blocked remainder into days with free capacity before the due date">⚡ Auto-fill remainder</button>
-              <span id="editBlocksSummary" style="font-size:10px;color:var(--text3);"></span>
-            </div>
           </div>
         </div>
       </div>
@@ -7243,7 +7322,9 @@ function renderTasks() {
           _deadline: (t.workDate && t.due && t.workDate !== t.due) ? t.due : null,
           _estShare: _spreadShare(t, t.due) ?? ((t.blocks || []).length ? _ownPlannedHours(t) : null) });
         (t.blocks || []).forEach(b => {
-          if (b.done) return;
+          // Only DATED open steps get their own row (in their day's bucket);
+          // undated ones live in the parent's ☑ checklist, never as stray rows.
+          if (b.done || !b.date) return;
           allItems.push({ _type: 'block', task: t, block: b, _date: b.date || null, _occurrenceDate: b.date || null,
             _deadline: (t.due && b.date && t.due !== b.date) ? t.due : null });
         });
@@ -7401,7 +7482,7 @@ function renderTasks() {
       row.innerHTML = `
         <div class="task-check" onclick="openCompletionModal('${task.id}')" title="Complete task"></div>
         <div class="project-dot" style="background:${escHtml(projColor(task.project))};" title="${escHtml(projLabel(task.project))}"></div>
-        <div class="task-name" onclick="openEditModal('${task.id}')"><span class="task-name-text">${escHtml(task.name)}</span>${_boardOriginChip(task)}${task._deliverableId ? '<span class="from-team-badge" title="Your turn on a team deliverable — handed to you via the board">↩ team</span>' : ''}${_taskRelayPassBtn(task)}${delegateTagsHtml(task.delegatedTo)}${task.notes ? `<span class="task-waiting task-note-inline" onclick="event.stopPropagation();openNotesFor('task','${task.id}')" title="${escHtml(task.notes)}">📝 ${escHtml(task.notes)}</span>` : ''}${task.recurrence ? `<span class="recur-badge" style="flex-shrink:0;">${recurLabel(task)}</span>` : ''}${spreadBadgeHtml(task, task.due)}${blocksBadgeHtml(task)}</div>
+        <div class="task-name" onclick="openEditModal('${task.id}')">${task.milestone ? '<span class="ms-badge" title="Milestone — a date, no hours">◆</span>' : ''}<span class="task-name-text">${escHtml(task.name)}</span>${_boardOriginChip(task)}${task._deliverableId ? '<span class="from-team-badge" title="Your turn on a team deliverable — handed to you via the board">↩ team</span>' : ''}${_taskRelayPassBtn(task)}${delegateTagsHtml(task.delegatedTo)}${task.notes ? `<span class="task-waiting task-note-inline" onclick="event.stopPropagation();openNotesFor('task','${task.id}')" title="${escHtml(task.notes)}">📝 ${escHtml(task.notes)}</span>` : ''}${task.recurrence ? `<span class="recur-badge" style="flex-shrink:0;">${recurLabel(task)}</span>` : ''}${spreadBadgeHtml(task, task.due)}${blocksBadgeHtml(task, true)}</div>
         <div class="task-recur-actions">${_boardPinBtn('task', task.id)}<button class="row-edit-btn" onclick="event.stopPropagation();showTaskAssignDropdown(event,'${task.id}')" title="Assign" style="font-size:11px;padding:2px 4px;">↗</button>${task.recurrence && task.due ? `<button class="row-edit-btn" onclick="event.stopPropagation();skipRecurOccurrence('${task.id}','${item._occurrenceDate || task.due}')" title="Skip this occurrence" style="font-size:11px;padding:2px 4px;">⏭</button><button class="row-edit-btn" onclick="event.stopPropagation();openRescheduleModal('${task.id}','${item._occurrenceDate || task.due}')" title="Reschedule this occurrence" style="font-size:11px;padding:2px 4px;">📅</button>${item._date && item._date < todayStr ? `<button class="row-edit-btn" onclick="event.stopPropagation();catchUpRecurrence('${task.id}')" title="Catch up — skip every missed occurrence (recorded, undoable) and resume from the next scheduled date" style="font-size:11px;padding:2px 4px;">⏩</button>` : ''}` : ''}</div>
         <span class="task-category">${escHtml(projLabel(task.project))}</span>
         <div onclick="showPriorityDropdown(event,'${task.id}')" style="cursor:pointer;" title="Change priority">${priorityBadge(task.priority)}</div>
@@ -7412,6 +7493,7 @@ function renderTasks() {
           <div class="timer-btn${isRunning ? ' running' : ''}" onclick="${isRunning ? `stopTimer('${task.id}')` : `startTimer('${task.id}')`}" title="${isRunning ? 'Stop' : 'Start'} timer">${isRunning ? '⏹' : '▶'}</div>
           <div class="row-del-btn" onclick="event.stopPropagation();deleteTaskInline('${task.id}','${item._occurrenceDate || task.due}')" title="Delete task">×</div>
         </div>`;
+      if (_stepsOpen.has(task.id) && (task.blocks || []).length) row.insertAdjacentHTML('beforeend', _stepsChecklistHtml(task));
     } else if (item._type === 'session') {
       const { s, proj } = item;
       const dc = dueCls(item._date || s.date);
@@ -7482,9 +7564,9 @@ function renderTasks() {
       row.style.paddingLeft = '20px';
       row.style.borderLeft = '2px solid var(--border)';
       row.innerHTML = `
-        <div class="task-check" onclick="openBlockCompletionModal('${bt.id}','${b.id}')" title="Log this block as done"></div>
+        <div class="task-check" onclick="openBlockCompletionModal('${bt.id}','${b.id}')" title="${b.hours >= 0.25 ? 'Log this step as done' : 'Tick this step'}"></div>
         <div class="project-dot" style="background:${escHtml(projColor(bt.project))};" title="${escHtml(projLabel(bt.project))}"></div>
-        <div class="task-name" onclick="openEditModal('${bt.id}')" style="font-size:11px;">╰ ${escHtml(bt.name)}${b.desc ? ` <span style="color:var(--text3);">· ${escHtml(b.desc)}</span>` : ''} <span class="recur-badge" title="Work block — part of ${fmtQ(bt.est || 0)}h total">▣ block</span></div>
+        <div class="task-name" onclick="openEditModal('${bt.id}')" style="font-size:11px;">╰ ${b.desc ? `${escHtml(b.desc)} <span style="color:var(--text3);">· ${escHtml(bt.name)}</span>` : escHtml(bt.name)} <span class="recur-badge" title="A step of ${escHtml(bt.name)} (${fmtQ(bt.est || 0)}h total)">☑ step</span></div>
         <div class="task-recur-actions"></div>
         <span class="task-category">${escHtml(projLabel(bt.project))}</span>
         <div>${priorityBadge(bt.priority)}</div>
@@ -8072,6 +8154,8 @@ function openEditModal(taskId) {
   _blockDraft = (task.blocks || []).map(b => ({ ...b }));
   _renderBlockEditor();
   document.getElementById('editAllocMonth').value = task.allocMonth || '';
+  document.getElementById('editMilestone').checked = !!task.milestone;
+  { const _sn = document.getElementById('editStepNew'); if (_sn) _sn.value = ''; }
   document.getElementById('editStart').value = task.start || '';
   _populateDependsOn(task.project, task.id, task.dependsOn || '');
   document.getElementById('editEst').value = task.est || '';
@@ -8095,7 +8179,7 @@ function openEditModal(taskId) {
   onRecurTypeChange();
   _syncEditTaskTimerRow(task);
   _editSecCollapseAll();
-  _syncEditSecButtons();
+  _syncMilestoneUi();
   document.getElementById('editDeleteBtn').style.display = '';
   document.getElementById('editTaskModal').classList.add('open');
 }
@@ -8140,14 +8224,8 @@ function _syncEditSecButtons() {
   const wd = document.getElementById('editWorkDate')?.value;
   if (wd) parts.push('work ' + fmtDate(wd));
   if (document.getElementById('editWorkSpread')?.checked) parts.push('spread');
-  if (_blockDraft.length) {
-    const doneN = _blockDraft.filter(b => b.done).length;
-    parts.push(`${_blockDraft.length} block${_blockDraft.length > 1 ? 's' : ''}${doneN ? ` (${doneN} ✓)` : ''}`);
-  }
   const hm = document.getElementById('editAllocMonth')?.value;
   if (hm) parts.push('hold ' + hm);
-  const st = document.getElementById('editStart')?.value;
-  if (st) parts.push('start ' + fmtDate(st));
   const depSel = document.getElementById('editDependsOn');
   if (depSel?.value) parts.push('after ' + (depSel.options[depSel.selectedIndex]?.text || '').slice(0, 24));
   sumEl('Schedule').textContent = parts.join(' · ');
@@ -8158,6 +8236,8 @@ function _syncEditSecButtons() {
   const people = getSelectedDelegatees('editTaskDelegateWrap');
   sumEl('Team').textContent = !people.length ? ''
     : people.length <= 2 ? people.join(', ') : people.length + ' assigned';
+  _syncStepsSummary();   // the estimate may have been set after the step list rendered
+  _syncEditPreview();
 }
 
 // Missed-backlog banner in the task edit modal: names how many occurrences
@@ -8221,28 +8301,42 @@ let _blockDraft = [];
 function _renderBlockEditor() {
   const list = document.getElementById('editBlocksList');
   if (!list) return;
-  list.innerHTML = _blockDraft.map((b, i) => `
-    <div style="display:flex;gap:4px;margin-bottom:3px;align-items:center;${b.done ? 'opacity:0.55;' : ''}">
-      <input class="edit-input" type="date" value="${b.date || ''}" onchange="_blkUpd(${i},'date',this.value)" style="flex:0 0 132px;" ${b.done ? 'disabled' : ''}>
-      <input class="edit-input" type="number" step="0.25" min="0.25" value="${b.hours ?? ''}" onchange="_blkUpd(${i},'hours',this.value)" placeholder="h" style="flex:0 0 64px;" ${b.done ? 'disabled' : ''}>
-      <input class="edit-input" type="text" value="${escHtml(b.desc || '')}" onchange="_blkUpd(${i},'desc',this.value)" placeholder="label (optional)" style="flex:1;min-width:0;" ${b.done ? 'disabled' : ''}>
-      ${b.done ? '<span style="font-size:9px;color:var(--success,#4ade80);white-space:nowrap;">✓ done</span>' : `<button type="button" class="btn" onclick="_blkDel(${i})" style="padding:2px 8px;flex-shrink:0;">×</button>`}
-    </div>`).join('');
-  const sum = document.getElementById('editBlocksSummary');
-  if (sum) {
-    const est = parseFloat(document.getElementById('editEst')?.value) || 0;
-    const blocked = _blockDraft.reduce((a, b) => a + (parseFloat(b.hours) || 0), 0);
-    sum.textContent = _blockDraft.length
-      ? `${fmtQ(blocked)}h of ${fmtQ(est)}h in blocks · ${fmtQ(Math.max(0, est - blocked))}h remainder`
-      : '';
-  }
+  list.innerHTML = _blockDraft.map((b, i) => {
+    const dis = b.done ? 'disabled' : '';
+    return `<div class="step-row${b.done ? ' done' : ''}">
+      <span class="step-num">${b.done ? '✓' : i + 1}</span>
+      <input class="edit-input step-name" type="text" value="${escHtml(b.desc || '')}" onchange="_blkUpd(${i},'desc',this.value)" placeholder="step" maxlength="160" ${dis}>
+      <input class="edit-input step-date" type="date" value="${escHtml(b.date || '')}" onchange="_blkUpd(${i},'date',this.value)" title="When (optional)" ${dis}>
+      <input class="edit-input step-h" type="number" step="0.25" min="0" value="${b.hours ? b.hours : ''}" onchange="_blkUpd(${i},'hours',this.value)" placeholder="h" title="Hours (optional)" ${dis}>
+      ${b.done ? '<span class="step-done-lbl">done</span>' : `<button type="button" class="btn step-x" onclick="_blkDel(${i})" title="Remove this step">×</button>`}
+    </div>`;
+  }).join('');
+  _syncStepsSummary();
   _syncEditSecButtons();
 }
+function _syncStepsSummary() {
+  const sum = document.getElementById('editBlocksSummary'); if (!sum) return;
+  const n = _blockDraft.length;
+  if (!n) { sum.textContent = ''; return; }
+  const est = parseFloat(document.getElementById('editEst')?.value) || 0;
+  const h = b => parseFloat(b.hours) || 0;
+  const all = _blockDraft.reduce((a, b) => a + h(b), 0);
+  const placed = _blockDraft.reduce((a, b) => a + ((b.done || b.date) ? h(b) : 0), 0);
+  const doneN = _blockDraft.filter(b => b.done).length;
+  const parts = [`${n} step${n > 1 ? 's' : ''}${doneN ? ` · ${doneN} done` : ''}`];
+  if (all > 0) parts.push(all > est + 0.001 ? `${fmtQ(all)}h in steps — the estimate rises to ${fmtQ(all)}h on save` : `${fmtQ(all)}h of ${fmtQ(est)}h in steps`);
+  const total = Math.max(est, all);
+  if (total > 0) parts.push(`${fmtQ(Math.max(0, total - placed))}h rides the due date`);
+  sum.textContent = parts.join(' · ');
+}
 
+// Field edits update the draft WITHOUT re-rendering the list — a re-render on
+// change destroyed the input the user had just tabbed into.
 function _blkUpd(i, field, val) {
   if (!_blockDraft[i]) return;
   _blockDraft[i][field] = field === 'hours' ? (parseFloat(val) || 0) : val;
-  _renderBlockEditor();
+  _syncStepsSummary();
+  _syncEditSecButtons();
 }
 
 function _blkDel(i) {
@@ -8251,15 +8345,43 @@ function _blkDel(i) {
 }
 
 function blkAddRow() {
-  _blockDraft.push({ id: uid(), date: '', hours: 1, desc: '', done: false });
+  _blockDraft.push({ id: uid(), date: '', hours: 0, desc: '', done: false });
   _renderBlockEditor();
+}
+// One field + Enter, like every other capture in the app.
+function stepAddFromInput() {
+  const inp = document.getElementById('editStepNew');
+  const name = (inp?.value || '').trim();
+  if (!name) return;
+  _blockDraft.push({ id: uid(), date: '', hours: 0, desc: name.slice(0, 160), done: false });
+  _renderBlockEditor();
+  const again = document.getElementById('editStepNew');
+  if (again) { again.value = ''; again.focus(); }
+}
+// Give every undated open step a date, spread over the working days between
+// the start (or today) and the due date — the last one lands on the due date.
+function stepsSpaceEvenly() {
+  const due = document.getElementById('editDue')?.value || '';
+  if (!due) { showSyncToast('Set a due date first — steps are spaced back from it.', 'warn'); return; }
+  // Empty rows (no name, no hours) are skipped — they drop on save anyway.
+  const open = _blockDraft.filter(b => !b.done && !b.date && ((b.desc || '').trim() || (parseFloat(b.hours) || 0) > 0));
+  if (!open.length) { showSyncToast('Every open step already has a date.', 'warn'); return; }
+  const t0 = today();
+  let from = document.getElementById('editStart')?.value || t0;
+  if (from < t0) from = t0;
+  const days = [];
+  for (let d = from; d <= due; d = addDays(d, 1)) { const dow = new Date(d + 'T00:00:00').getDay(); if (dow !== 0 && dow !== 6) days.push(d); }
+  if (!days.length) { showSyncToast('No working days left before the due date.', 'warn'); return; }
+  open.forEach((b, i) => { b.date = days[Math.max(0, Math.min(days.length - 1, Math.round((i + 1) * days.length / open.length) - 1))]; });
+  _renderBlockEditor();
+  showSyncToast(`Spaced ${open.length} step${open.length > 1 ? 's' : ''} from ${fmtDate(days[0])} to ${fmtDate(due)}.`, 'success');
 }
 
 function blkAutoFill() {
   const est = parseFloat(document.getElementById('editEst')?.value) || 0;
-  const blocked = _blockDraft.reduce((a, b) => a + (parseFloat(b.hours) || 0), 0);
-  const rem = Math.max(0, est - blocked);
-  if (rem < 0.25) { showSyncToast('Nothing left to plan — blocks already cover the estimate.', 'warn'); return; }
+  const claimed = _blockDraft.reduce((a, b) => a + (parseFloat(b.hours) || 0), 0);
+  const rem = Math.max(0, est - claimed);
+  if (rem < 0.25) { showSyncToast('Nothing left to plan — the steps already cover the estimate.', 'warn'); return; }
   const due = document.getElementById('editDue')?.value || null;
   const excludeId = editingTaskId && editingTaskId !== '__new__' ? editingTaskId : null;
   const packed = packIntoFreeDays(rem, { before: due, excludeId });
@@ -8268,10 +8390,55 @@ function blkAutoFill() {
   _renderBlockEditor();
   const placedH = packed.reduce((a, b) => a + b.hours, 0);
   if (placedH < rem - 0.001) {
-    showSyncToast(`Only ${fmtQ(placedH)}h of ${fmtQ(rem)}h fit${due ? ' before the deadline' : ''} — the rest stays as remainder.`, 'warn');
+    showSyncToast(`Only ${fmtQ(placedH)}h of ${fmtQ(rem)}h fit${due ? ' before the deadline' : ''} — the rest rides the due date.`, 'warn');
   } else {
-    showSyncToast(`Planned ${fmtQ(placedH)}h into ${packed.length} block${packed.length > 1 ? 's' : ''}.`, 'success');
+    showSyncToast(`Planned ${fmtQ(placedH)}h into ${packed.length} step${packed.length > 1 ? 's' : ''}.`, 'success');
   }
+}
+
+// ◆ Milestone: a date with no hours. The estimate and the steps make no
+// sense on one, so the form greys them rather than silently discarding them.
+function _syncMilestoneUi() {
+  const on = !!document.getElementById('editMilestone')?.checked;
+  const est = document.getElementById('editEst'); if (est) est.disabled = on;
+  const st = document.getElementById('editStart'); if (st) st.disabled = on;
+  const grp = document.getElementById('editStepsGroup'); if (grp) grp.style.display = on ? 'none' : '';
+  _syncEditSecButtons();
+}
+// The strip under the dates: exactly what the timeline will draw for this task.
+function _syncEditPreview() {
+  const tr = document.getElementById('editTlPreview'), tx = document.getElementById('editTlPreviewText');
+  if (!tr || !tx) return;
+  const val = id => document.getElementById(id)?.value || '';
+  const due = val('editDue'), startIn = val('editStart'), hold = val('editAllocMonth'), t0 = today();
+  const ms = !!document.getElementById('editMilestone')?.checked;
+  const recur = !!val('editRecurType');
+  const existing = editingTaskId && editingTaskId !== '__new__' ? tasks.find(t => t.id === editingTaskId) : null;
+  const start = (ms || recur) ? '' : (startIn || (existing ? (existing.createdAt || '') : t0));
+  const steps = ms ? [] : _blockDraft;
+  const dated = steps.filter(b => b.date);
+  if (!due) {
+    tr.innerHTML = ''; tr.classList.add('empty');
+    tx.textContent = hold ? `Timeline: held for ${hold} — a dashed chip in that month, no day yet.` : 'Timeline: no due date yet — it sits as an undated chip. Add a due date to place it.';
+    return;
+  }
+  tr.classList.remove('empty');
+  const pts = [t0, due].concat(start ? [start] : [], dated.map(b => b.date)).sort();
+  const lo = addDays(pts[0], -2), hi = addDays(pts[pts.length - 1], 3);
+  const span = Math.max(1, _tlDayDiff(lo, hi));
+  const pct = d => Math.max(0, Math.min(100, _tlDayDiff(lo, d) / span * 100)).toFixed(1);
+  let h = `<span class="tlp-today" style="left:${pct(t0)}%" title="today"></span>`;
+  if (start && start < due) h += `<span class="tlp-bar" style="left:${pct(start)}%;width:${(pct(due) - pct(start)).toFixed(1)}%"></span>`;
+  dated.forEach(b => { h += `<span class="tlp-step${b.done ? ' done' : ''}" style="left:${pct(b.date)}%" title="${escHtml(b.desc || 'step')} · ${fmtDate(b.date)}"></span>`; });
+  h += `<span class="${ms ? 'tlp-ms' : 'tlp-dl'}${due < t0 ? ' overdue' : ''}" style="left:${pct(due)}%" title="${ms ? 'milestone' : 'due'} ${fmtDate(due)}">${ms ? '' : '◆'}</span>`;
+  tr.innerHTML = h;
+  let txt;
+  if (ms) txt = `Timeline: ◆ milestone on ${fmtDate(due)} — its own flag on its row and on the program line.`;
+  else if (recur) txt = 'Timeline: repeating — only the next occurrence is drawn.';
+  else if (start && start < due) txt = `Timeline: bar ${fmtDate(start)} → ◆ ${fmtDate(due)}${startIn ? '' : ' (starts the day it was entered — set Start to change that)'}`;
+  else txt = `Timeline: ◆ ${fmtDate(due)} only — set a Start to draw a bar.`;
+  if (steps.length) txt += ` · ${dated.length} of ${steps.length} step${steps.length > 1 ? 's' : ''} dated${dated.length < steps.length ? ' (📅 Space evenly dates the rest)' : ''}`;
+  tx.textContent = txt;
 }
 
 function closeEditModal() {
@@ -8285,7 +8452,18 @@ function saveEditTask() {
   // a LOGGED block's hours are already billed — dropping it re-grows the est
   // into the plan and double-counts against the ledger.
   if (document.getElementById('editRecurType').value && _blockDraft.some(b => b.done)) {
-    showSyncToast('This task has logged work blocks — it can\'t become recurring. Finish it as-is, or clear the recurrence.', 'warn');
+    showSyncToast('This task has logged steps — it can\'t become recurring. Finish it as-is, or clear the recurrence.', 'warn');
+    return;
+  }
+  // A step typed but not yet added with Enter still counts.
+  if ((document.getElementById('editStepNew')?.value || '').trim()) stepAddFromInput();
+  const _isMs = !!document.getElementById('editMilestone')?.checked;
+  if (_isMs && _blockDraft.length) {
+    showSyncToast('A milestone is a date, not work — remove its steps or untick ◆ milestone.', 'warn');
+    return;
+  }
+  if (_isMs && document.getElementById('editRecurType').value) {
+    showSyncToast('A milestone can\'t repeat — clear the recurrence or untick ◆ milestone.', 'warn');
     return;
   }
   let task;
@@ -8322,16 +8500,19 @@ function saveEditTask() {
   task.workSpread = !!document.getElementById('editWorkSpread').checked;
   {
     const recurPicked = !!document.getElementById('editRecurType').value;
-    const kept = recurPicked ? [] : _blockDraft.filter(b => b.done || (b.date && (parseFloat(b.hours) || 0) >= 0.25));
+    // A step is kept when it says something: it is done, it has a name, or
+    // it places hours on a day. Only truly empty rows drop.
+    const kept = recurPicked ? [] : _blockDraft.filter(b => b.done || (b.desc || '').trim() || (b.date && (parseFloat(b.hours) || 0) >= 0.25));
     const dropped = (recurPicked ? _blockDraft.length : _blockDraft.length - kept.length);
-    // Done blocks are locked: their hours are already billed, so re-rounding
-    // them here (roundToQuarter floors 0 → 0.25) would silently shift the
-    // remainder after the fact. Only open blocks get quarter-snapped.
-    task.blocks = kept.map(b => b.done ? { ...b } : ({ ...b, hours: roundToQuarter(parseFloat(b.hours) || 0) }));
+    // Done steps are locked: their hours are already billed, so they are
+    // never re-rounded. Open steps snap to quarters and may be 0h (a
+    // checklist step) — snapQuarter, NOT roundToQuarter, whose 0.25 floor
+    // would invent hours (Math invariant #4).
+    task.blocks = kept.map(b => b.done ? { ...b } : ({ ...b, desc: (b.desc || '').trim(), date: b.date || '', hours: Math.max(0, snapQuarter(parseFloat(b.hours) || 0)) }));
     if (!task.blocks.length) delete task.blocks;
     if (dropped > 0) showSyncToast(recurPicked
-      ? 'Recurring tasks can\'t have work blocks — blocks removed.'
-      : `${dropped} block${dropped > 1 ? 's' : ''} without a date/hours dropped.`, 'warn');
+      ? 'Recurring tasks can\'t have steps — steps removed.'
+      : `${dropped} empty step${dropped > 1 ? 's' : ''} dropped.`, 'warn');
   }
   if (task.workDate && task.due && task.workDate > task.due) {
     showSyncToast('Work date is after the due date — ⚑ flagged red.', 'warn');
@@ -8341,7 +8522,15 @@ function saveEditTask() {
   task.start = document.getElementById('editStart').value || null;
   const _dep = document.getElementById('editDependsOn').value || null;
   task.dependsOn = _dep && _dep !== task.id ? _dep : null;
-  task.est      = enforceQuarter(parseFloat(document.getElementById('editEst').value) || 0, 'estimate');
+  task.est      = _isMs ? 0 : enforceQuarter(parseFloat(document.getElementById('editEst').value) || 0, 'estimate');
+  if (_isMs) task.milestone = true; else delete task.milestone;
+  // The estimate can never be smaller than the hours its steps claim —
+  // otherwise the remainder clamps at 0 and the task plans more than it says.
+  const _stepH = (task.blocks || []).reduce((a, b) => a + (b.hours || 0), 0);
+  if (_stepH > task.est + 0.001) {
+    task.est = _stepH;
+    showSyncToast(`Estimate raised to ${fmtQ(_stepH)}h to cover the steps.`, 'success');
+  }
   // category field preserved in data but removed from UI; task "waiting" is
   // retired (folded into notes at init) — the form no longer writes it
   task.notes    = document.getElementById('editNotes').value.trim();
@@ -8715,7 +8904,7 @@ function openBlockCompletionModal(taskId, blockId) {
     const entry = completed.find(c => c.id === b.entryId || c._blockRef === ref);
     if (entry) {
       const snap = JSON.parse(JSON.stringify(entry));
-      _performDelete(`Block re-opened — its ${fmtQ(entry.actualHours || 0)}h entry was removed`, () => {
+      _performDelete(`Step re-opened — its ${fmtQ(entry.actualHours || 0)}h entry was removed`, () => {
         completed = completed.filter(c => c.id !== entry.id);
         b.done = false; delete b.entryId;
         save('wt_completed', completed); save('wt_tasks', tasks);
@@ -8729,15 +8918,26 @@ function openBlockCompletionModal(taskId, blockId) {
     } else {
       b.done = false;
       save('wt_tasks', tasks);
-      showSyncToast('Block re-opened — its hours are back in your plan. If its time was logged before, that Timesheet entry still stands.', 'warn');
+      if (b.hours >= 0.25) showSyncToast('Step re-opened — its hours are back in your plan. If its time was logged before, that Timesheet entry still stands.', 'warn');
+      else showSyncToast('Step re-opened.', 'success');
       renderTasks(); renderProjects(); renderTimesheet(); renderCapacity();
     }
     return;
   }
+  if (!(b.hours >= 0.25)) {
+    // A checklist step carries no hours, so there is nothing to bill and no
+    // modal to answer: tick it on the spot.
+    b.done = true;
+    save('wt_tasks', tasks);
+    const n = task.blocks.length, d = task.blocks.filter(x => x.done).length;
+    showSyncToast(`✓ Step done — ${d} of ${n}${d === n ? '. Tick the task itself to close it out.' : ''}`, 'success');
+    renderTasks(); renderProjects();
+    return;
+  }
   completingTaskId = null;
   _completingCtx = { type: 'block', taskId, blockId };
-  document.getElementById('compModalTitle').textContent = 'Log Work Block';
-  document.getElementById('compModalSub').textContent = task.name + (b.desc ? ' — ' + b.desc : '') + ` (block of ${fmtQ(task.est || 0)}h total)`;
+  document.getElementById('compModalTitle').textContent = 'Log Step';
+  document.getElementById('compModalSub').textContent = task.name + (b.desc ? ' — ' + b.desc : '') + ` (a step of ${fmtQ(task.est || 0)}h total)`;
   document.getElementById('compEst').textContent = b.hours ? fmtQ(b.hours) + 'h' : '—';
   document.getElementById('compTimer').textContent = 'No timer data';
   document.getElementById('compBillable').value = b.hours || 0.25;
@@ -8745,7 +8945,7 @@ function openBlockCompletionModal(taskId, blockId) {
   varEl.textContent = '—'; varEl.className = 'modal-value';
   populateSubCodeSelect('compSubCode', task.project, task.subCode || '');
   document.getElementById('compDate').value = b.date || today();
-  _compSetHint('Logging bills these hours now and marks the block done. <strong>0h</strong> cancels the block instead — nothing is billed and its planned time is removed; blocks you already logged keep their entries.');
+  _compSetHint('Logging bills these hours now and marks the step done. <strong>0h</strong> cancels the step instead — nothing is billed and its planned time is removed; steps you already logged keep their entries.');
   document.getElementById('completionModal').classList.add('open');
 }
 
@@ -8821,7 +9021,7 @@ function openCompletionModal(taskId) {
   // Blocked tasks prefill the un-blocked remainder, which is legitimately 0
   // when blocks cover the estimate — snapQuarter, NOT roundToQuarter (its
   // 0.25 floor would invent a quarter-hour to bill; math invariant #4).
-  const billable = rawHours > 0 ? roundToQuarter(rawHours)
+  const billable = task.milestone ? 0 : rawHours > 0 ? roundToQuarter(rawHours)
     : (task.blocks || []).length ? Math.max(0, snapQuarter(_ownPlannedHours(task)))
     : roundToQuarter(task.est || 0);
 
@@ -8863,7 +9063,7 @@ function openCompletionModal(taskId) {
     const open = blks.filter(x => !x.done);
     const openH = open.reduce((a, x) => a + (x.hours || 0), 0);
     if (open.length) {
-      _compSetHint(`<strong style="color:var(--warn);">⚠ ${open.length} un-logged block${open.length > 1 ? 's' : ''} (${fmtQ(openH)}h) still open</strong> — completing the task cancels them <strong>without billing</strong>. If that time was worked, cancel and log each block first (✓ on its row). This field bills only the un-blocked remainder; <strong>0h</strong> bills nothing more.`);
+      _compSetHint(`<strong style="color:var(--warn);">⚠ ${open.length} open step${open.length > 1 ? 's' : ''}${openH ? ` (${fmtQ(openH)}h)` : ''} not done yet</strong> — completing the task cancels them <strong>without billing</strong>. If that time was worked, cancel and log each block first (✓ on its row). This field bills only the un-blocked remainder; <strong>0h</strong> bills nothing more.`);
     } else {
       _compSetHint(`${doneN} of ${blks.length} block${blks.length > 1 ? 's' : ''} already logged — those entries are kept; this bills only the final remainder. <strong>0h</strong> closes the task without billing anything more.`);
     }
@@ -9001,7 +9201,7 @@ function confirmComplete() {
         // the block can retract the entry instead of double-counting.
         const entry = {
           id: uid(),
-          name: task.name + (b.desc ? ' — ' + b.desc : ' — work block'),
+          name: task.name + (b.desc ? ' — ' + b.desc : ' — step'),
           project: task.project,
           subCode: subCode,
           dateCompleted: dateCompleted,
@@ -9021,9 +9221,9 @@ function confirmComplete() {
       closeCompletionModal();
       const allDone = (task.blocks || []).every(x => x.done) && _ownPlannedHours(task) <= 0;
       if (billable <= 0) {
-        showSyncToast('Block closed — nothing billed, planned time cancelled.' + (allDone ? ' Tick the task itself to close it out.' : ''), 'success');
+        showSyncToast('Step closed — nothing billed, planned time cancelled.' + (allDone ? ' Tick the task itself to close it out.' : ''), 'success');
       } else {
-        if (allDone) showSyncToast('All blocks logged — tick the task itself to close it out.', 'success');
+        if (allDone) showSyncToast('All steps logged — tick the task itself to close it out.', 'success');
         _celebrateWin();
       }
       renderTasks(); renderProjects(); renderTimesheet(); renderCapacity();
@@ -9112,7 +9312,7 @@ function confirmComplete() {
     const openBlks = (task.blocks || []).filter(b => !b.done);
     if (openBlks.length) {
       const openH = openBlks.reduce((a, b) => a + (b.hours || 0), 0);
-      _confirmCancelledNote = `${openBlks.length} un-logged block${openBlks.length > 1 ? 's' : ''} (${fmtQ(openH)}h) cancelled — not billed.`;
+      _confirmCancelledNote = `${openBlks.length} open step${openBlks.length > 1 ? 's' : ''}${openH ? ` (${fmtQ(openH)}h)` : ''} closed with the task — not billed.`;
     }
 
     const entry = {
@@ -9885,7 +10085,8 @@ function _boardRefResolve(ref) {
     if (t._deliverableId) { const d = teamItems.find(x => x.id === t._deliverableId); if (d) { const b = _boardBatonOf(d); out.who = b ? [b] : []; } }
     out.pri = t.priority || 'med';
     out.badge = t.inbox ? '📥 inbox — needs a date' : (t.priority === 'meeting' ? 'meeting' : t.priority || 'med');
-    out.icon = out.done ? '✓' : '☐';
+    out.icon = out.done ? '✓' : t.milestone ? '◆' : '☐';
+    if ((t.blocks || []).length) out.badge += ` · ☑ ${t.blocks.filter(b => b.done).length}/${t.blocks.length}`;
   } else if (ref.type === 'team') {
     const d = teamItems.find(x => x.id === ref.id); if (!d) return out;
     out.found = true; out.name = d.name; out.done = d.status === 'complete'; out.due = d.due || ''; out.est = d.est || 0;
@@ -10468,7 +10669,7 @@ function _projSignals(projKey, scId, ym) {
   tasks.forEach(t => {
     if (t.completed || t.project !== projKey || !scOk(t.subCode) || !mine(t.delegatedTo)) return;
     s.open++; if (t.inbox) s.inbox++;
-    consider(t.workDate || t.due, t.name, 'task');
+    consider(t.workDate || t.due, (t.milestone ? '◆ ' : '') + t.name, 'task');
   });
   bigProjs.forEach(bp => {
     if (bp.project !== projKey) return;
@@ -10619,6 +10820,71 @@ function _tlDayDiff(a, b) { return Math.round((new Date(b + 'T00:00:00') - new D
 function _tlDerivedStart(end, hours) { return addDays(end, -Math.max(1, Math.ceil((hours || 0) / Math.max(1, tsCapacity)))); }
 function _tlToggleProj(k) { if (_tlCollapsed.has(k)) _tlCollapsed.delete(k); else _tlCollapsed.add(k); save('wt_tl_collapsed', [..._tlCollapsed]); renderProjTimeline(); }
 function _tlToggleDone() { _tlShowDone = !_tlShowDone; save('wt_tl_show_done', _tlShowDone); renderProjTimeline(); }
+let _tlSteps = load('wt_tl_steps', true) !== false;        // device-local: draw each task's steps as rows
+function _tlToggleSteps() { _tlSteps = !_tlSteps; save('wt_tl_steps', _tlSteps); renderProjTimeline(); }
+// ── Pinch points: the weeks where what is due outruns the room ──
+// Per Sun–Sat week over the next 12: room (forward-fill room per day), pinned
+// load, and the hours of flexible items whose DEADLINE falls in that week.
+// "over" = the forward fill says something due that week cannot fit before
+// its deadline (or pinned load alone exceeds room); "tight" = what is due
+// that week is more than the week holds, so it only works by starting early.
+// Read-only; the same numbers as the forward fill, grouped by deadline week.
+function _tlPinch(ff) {
+  const t0 = ff.t0;
+  const start = new Date(t0 + 'T00:00:00'); start.setDate(start.getDate() - start.getDay());
+  const out = [];
+  for (let w = 0; w < 12; w++) {
+    const ws = localDateStr(new Date(start.getFullYear(), start.getMonth(), start.getDate() + w * 7)), we = addDays(ws, 6);
+    let room = 0, pinned = 0;
+    for (let i = 0; i < 7; i++) { const d = addDays(ws, i); if (d < t0) continue; room += _ffDayCap(d); pinned += ff.fixed[d] || 0; }
+    const items = ff.results.filter(r => r.key !== '__whatif' && r.hours >= 0.25 && r.deadline >= ws && r.deadline <= we).sort((a, b) => b.hours - a.hours);
+    const due = items.reduce((a, r) => a + r.hours, 0);
+    const late = items.filter(r => r.atRisk);
+    const level = (late.length || pinned > room + 0.001) ? 'over' : (pinned + due > room + 0.001 ? 'tight' : null);
+    if (level) out.push({ ws, we, room, pinned, due, level, items, late });
+  }
+  return out;
+}
+// Who could take something that week: weekly cap minus what the tracker
+// already has them holding with a date in that week (relay stages not yet
+// passed, non-relay deliverables in their court, tasks assigned to them).
+// Tracked load only — it cannot see work that lives outside the tracker.
+function _teamRoomWeek(ws, we) {
+  const inWk = d => d && d >= ws && d <= we;
+  return PERSONS.map(p => {
+    let load = 0;
+    teamItems.forEach(d => {
+      if (d.status === 'complete') return;
+      if (_isRelay(d)) { const idx = relayIdx(d); d.relay.forEach((st, i) => { if (i >= idx && st.who === p && inWk(st.due)) load += Number(st.est) || 0; }); }
+      else if (inWk(d.due) && _batonOwner(d) === p) load += Number(d.est) || 0;
+    });
+    tasks.forEach(t => {
+      if (t.completed || t.recurrence || t._deliverableId) return;
+      const del = normDelegated(t.delegatedTo);
+      if (del.includes(p) && inWk(t.workDate || t.due)) load += (t.est || 0) / del.length;
+    });
+    const cap = personWeeklyCap(p);
+    return { p, cap, load, free: cap - load };
+  }).sort((a, b) => b.free - a.free);
+}
+function _tlPinchHtml(pinch) {
+  if (!pinch.length) return '<div class="tl-pinch ok">✓ No pinch points in the next 12 weeks — what is due each week fits the room you have.</div>';
+  const openFn = r => r.src === 'task' ? `openEditModal('${r.id}')` : r.src === 'session' ? `openEditSessionModal('${r.projId}','${r.id}')` : r.src === 'subtask' ? `openEditSubtaskModal('${r.projId}','${r.sessionId}','${r.id}')` : r.teamId ? `openEditTeamModal('${r.teamId}')` : '';
+  const cards = pinch.slice(0, 6).map(pw => {
+    const room = _teamRoomWeek(pw.ws, pw.we).filter(x => x.free >= 1).slice(0, 4);
+    const why = pw.late.length ? `${pw.late.length} cannot fit before ${pw.late.length > 1 ? 'their deadlines' : 'its deadline'}` : pw.pinned > pw.room + 0.001 ? 'pinned work alone is over the room' : 'only works if you start before that week';
+    return `<div class="tl-pinch-card ${pw.level}">
+      <div class="tl-pinch-wk"><strong>Week of ${fmtDate(pw.ws)}</strong><span>${fmtQ(pw.due)}h due${pw.pinned ? ` + ${fmtQ(pw.pinned)}h pinned` : ''} against ${fmtQ(pw.room)}h room · ${why}</span></div>
+      <div class="tl-pinch-items">${pw.items.slice(0, 6).map(r => {
+        const fn = openFn(r);
+        const btn = r.teamId ? _batonBtn(r.teamId) : _assignBtnFor({ type: r.src, id: r.id, projId: r.projId, sessionId: r.sessionId });
+        return `<span class="tl-pinch-item${r.atRisk ? ' late' : ''}"><span class="proj-code-dot" style="background:${escHtml(projColor(r.project))};"></span><span class="tl-pinch-name" ${fn ? `onclick="${fn}"` : ''} title="${escHtml(projLabel(r.project))}">${escHtml(r.name)}</span><span class="tl-pinch-h">${fmtQ(r.hours)}h · ${r.overdue ? 'overdue' : fmtDate(r.deadline)}${r.atRisk && r.late ? ` · ${r.late}d late` : ''}</span>${btn}</span>`;
+      }).join('')}${pw.items.length > 6 ? `<span class="tl-pinch-more">+${pw.items.length - 6} more</span>` : ''}</div>
+      ${room.length ? `<div class="tl-pinch-room" title="Weekly cap minus what the tracker already has them holding that week — tracked load only">Room that week: ${room.map(x => { const c = personColor(x.p); return `<span class="delegate-tag" style="background:${c.bg};color:${c.text};border-color:${c.border};">${escHtml(x.p)} ${fmtQ(Math.round(x.free * 4) / 4)}h</span>`; }).join('')}</div>` : ''}
+    </div>`;
+  }).join('');
+  return `<div class="tl-pinch"><div class="tl-pinch-head">⚠ Pinch points<span class="info-i" onclick="showInfoPopover(event,'pinch')" title="How is a pinch point decided?">i</span><span>${pinch.length} week${pinch.length > 1 ? 's' : ''} in the next 12 where what is due outruns your room — ↗ hands one off</span></div><div class="tl-pinch-cards">${cards}</div>${pinch.length > 6 ? `<div class="tl-pinch-more">+${pinch.length - 6} more weeks</div>` : ''}</div>`;
+}
 
 function _tlItems() {
   const out = [];
@@ -10630,7 +10896,8 @@ function _tlItems() {
     const end = t.recurrence ? (_nextUpcomingRecurrence(t) || t.due || null) : (t.due || null);
     out.push({ key: 'task:' + t.id, type: 'task', id: t.id, projKey: t.project, scId: t.subCode || '', name: t.name, done: !!t.completed,
       start: t.recurrence ? null : (t.start || t.createdAt || null), end, workDate: t.recurrence ? null : (t.workDate || null),
-      hold: !end && t.allocMonth ? t.allocMonth : null, blocks: (t.blocks || []).filter(b => !b.done && b.date).map(b => b.date),
+      hold: !end && t.allocMonth ? t.allocMonth : null, milestone: !!t.milestone,
+      steps: t.recurrence ? [] : (t.blocks || []).map(b => ({ id: b.id, desc: b.desc || '', date: b.date || '', hours: b.hours || 0, done: !!b.done })),
       who: who.length ? who : ['Me'], mine: mine(t.delegatedTo), hours: t.est || 0, dependsOn: t.dependsOn || null, recur: !!t.recurrence, inbox: !!t.inbox,
       open: `openEditModal('${t.id}')`, move: t.recurrence ? '' : `capMoveItem('task','${t.id}')` });
   });
@@ -10701,7 +10968,7 @@ function renderProjTimeline() {
   // Range: two weeks back to three months ahead, stretched to cover every date drawn (clamped).
   let minD = addDays(t0, -14), maxD = addDays(t0, 90);
   const seen = d => { if (!d) return; if (d < minD) minD = d; if (d > maxD) maxD = d; };
-  items.forEach(it => { seen(it.start); seen(it.end); seen(it.workDate); (it.blocks || []).forEach(seen); (it.segments || []).forEach(s => { seen(s.start); seen(s.end); }); if (it.hold) { seen(it.hold + '-01'); seen(_ffMonthEnd(it.hold)); } });
+  items.forEach(it => { seen(it.start); seen(it.end); seen(it.workDate); (it.steps || []).forEach(st => seen(st.date)); (it.segments || []).forEach(s => { seen(s.start); seen(s.end); }); if (it.hold) { seen(it.hold + '-01'); seen(_ffMonthEnd(it.hold)); } });
   if (minD < addDays(t0, -60)) minD = addDays(t0, -60);
   if (maxD > addDays(t0, 400)) maxD = addDays(t0, 400);
   const from = minD, to = addDays(maxD, 10);
@@ -10734,17 +11001,20 @@ function renderProjTimeline() {
     }
   }
   const nOpen = items.filter(it => !it.done).length;
+  const pinch = _tlPinch(ff);
   let html = `<div class="proj-right-header" style="margin-bottom:10px;">
     <span class="proj-right-title">▬ Timeline</span>
     <span class="proj-right-code">${escHtml(fmtDate(from))} → ${escHtml(fmtDate(to))}</span>
     <span class="info-i" onclick="showInfoPopover(event,'timeline')" title="How to read this">i</span>
     <span class="dash-summary">${nOpen} open item${nOpen === 1 ? '' : 's'} across ${keys.length} program${keys.length === 1 ? '' : 's'}</span>
     <div style="margin-left:auto;display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+      <button class="btn${_tlSteps ? ' primary' : ''}" onclick="_tlToggleSteps()" style="font-size:11px;padding:3px 10px;" title="${_tlSteps ? 'Each task\'s steps are drawn as rows — click to fold them into the bar' : 'Steps are folded into each bar — click to draw them as rows'}">☑ Steps</button>
       <button class="btn${_tlShowDone ? ' primary' : ''}" onclick="_tlToggleDone()" style="font-size:11px;padding:3px 10px;" title="${_tlShowDone ? 'Completed items are shown' : 'Completed items are hidden'}">✓ Done</button>
       ${_projViewToggleHtml('timeline')}
     </div>
   </div>
-  <div class="tl-legend"><span><span class="tl-lg bar"></span> start → ◆ deadline</span><span>▲ work date</span><span><span class="tl-lg blk"></span> work block</span><span><span class="tl-lg seg"></span> relay stage (outlined = current, dashed = derived start)</span><span><span class="tl-lg load"></span> my load (forward fill)</span><span class="tl-lg-today">│ today</span></div>
+  <div class="tl-legend"><span><span class="tl-lg bar"></span> start → ◆ deadline</span><span>▲ work date</span><span><span class="tl-lg blk"></span> step</span><span><span class="tl-lg ms"></span> milestone</span><span><span class="tl-lg seg"></span> relay stage (outlined = current, dashed = derived start)</span><span><span class="tl-lg load"></span> my load (forward fill)</span><span class="tl-lg-today">│ today</span></div>
+  ${_tlPinchHtml(pinch)}
   <div class="tl-scroll"><div class="tl-inner" style="min-width:${TL_LABEL_W + W}px;">
     <div class="tl-row tl-head"><div class="tl-label">Program › sub-code › item</div><div class="tl-track" style="width:${W}px;">${months}${ticks}</div></div>`;
 
@@ -10757,8 +11027,8 @@ function renderProjTimeline() {
     const collapsed = _tlCollapsed.has(k);
     const late = rows.filter(r => !r.done && r.end && r.end < t0).length;
     html += `<div class="tl-row tl-proj${selectedProjCode === k ? ' sel' : ''}" onclick="_tlToggleProj('${k}')" title="${collapsed ? 'Expand' : 'Collapse'}">
-      <div class="tl-label"><span class="proj-code-dot" style="background:${escHtml(p.color || '#666')};"></span><span class="tl-name">${escHtml(p.label || k)}</span><span class="board-tab-n">${rows.length}</span>${late ? `<span class="tl-late">${late} late</span>` : ''}<span class="tl-chev">${collapsed ? '›' : '⌄'}</span></div>
-      <div class="tl-track" style="width:${W}px;">${collapsed ? _tlCollapsedSummary(rows, x, t0) : ''}</div></div>`;
+      <div class="tl-label"><span class="proj-code-dot" style="background:${escHtml(p.color || '#666')};"></span><span class="tl-name">${escHtml(p.label || k)}</span><span class="board-tab-n">${rows.length}</span>${late ? `<span class="tl-late">${late} late</span>` : ''}<button class="row-edit-btn tl-add" onclick="event.stopPropagation();openAddTaskForProject('${k}','')" title="Add a task or milestone to this program">＋</button><span class="tl-chev">${collapsed ? '›' : '⌄'}</span></div>
+      <div class="tl-track" style="width:${W}px;">${collapsed ? _tlCollapsedSummary(rows.filter(r => !r.milestone), x, t0) : ''}${rows.filter(r => r.milestone && r.end && !r.done).map(r => `<div class="tl-ms mini${r.end < t0 ? ' overdue' : ''}" style="left:${x(r.end)}px;--pc:${escHtml(p.color || '#666')};" title="◆ ${escHtml(r.name)} · ${fmtDate(r.end)}"><span class="tl-ms-shape"></span></div>`).join('')}</div></div>`;
     if (collapsed) return;
     const scOrder = [''].concat((p.subCodes || []).map(sc => sc.id));
     const extra = [...new Set(rows.map(r => r.scId).filter(id => !scOrder.includes(id)))];
@@ -10767,9 +11037,14 @@ function renderProjTimeline() {
       if (!scRows.length) return;
       const sc = (p.subCodes || []).find(s => s.id === scId);
       const scLabel = scId === '' ? 'Unassigned' : sc ? [sc.code, sc.label].filter(Boolean).join(' ') : 'Removed sub-code';
-      html += `<div class="tl-row tl-sc"><div class="tl-label">${escHtml(scLabel)}</div><div class="tl-track" style="width:${W}px;"></div></div>`;
+      html += `<div class="tl-row tl-sc"><div class="tl-label"><span class="tl-name" style="cursor:default;">${escHtml(scLabel)}</span><button class="row-edit-btn tl-add" onclick="openAddTaskForProject('${k}','${scId}')" title="Add a task or milestone here">＋</button></div><div class="tl-track" style="width:${W}px;"></div></div>`;
       scRows.forEach(it => { html += _tlRowHtml(it, x, W, t0); });
     });
+  });
+  pinch.forEach(pw => {
+    if (pw.we < from || pw.ws > to) return;
+    const l = x(pw.ws < t0 ? t0 : pw.ws), r = x(addDays(pw.we, 1));
+    if (r > l) html += `<div class="tl-pinchband ${pw.level}" style="left:${TL_LABEL_W + l}px;width:${r - l}px;" title="Pinch: week of ${fmtDate(pw.ws)}"></div>`;
   });
   html += `<div class="tl-today" style="left:${TL_LABEL_W + x(t0)}px;" title="Today"></div></div></div>`;
   wrap.innerHTML = html;
@@ -10794,6 +11069,8 @@ function _tlRowHtml(it, x, W, t0) {
       track += `<div class="tl-seg ${s.state}${s.derived ? ' derived' : ''}" style="left:${l}px;width:${w}px;background:${pc.bg};border-color:${pc.border};color:${pc.text};" title="${escHtml((RELAY_KINDS[s.kind] && RELAY_KINDS[s.kind].label) || s.kind)} — ${escHtml(_relayWho(s.who))}${s.est ? ` · ${fmtQ(s.est)}h` : ''} · due ${fmtDate(s.end)}${s.state === 'cur' ? ' · current' : s.state === 'done' ? ' · done' : ''}">${s.state === 'done' ? '✓ ' : ''}${escHtml(_personInitials(s.who))}</div>`;
     });
     if (undatedSegs) track += `<div class="tl-undated" style="left:${x(it.end || t0) + 10}px;">${undatedSegs} stage${undatedSegs > 1 ? 's' : ''} undated</div>`;
+  } else if (it.milestone && it.end) {
+    track += `<div class="tl-ms${!it.done && it.end < t0 ? ' overdue' : ''}${it.done ? ' done' : ''}" style="left:${x(it.end)}px;--pc:${escHtml(projColor(it.projKey))};" title="Milestone · ${fmtDate(it.end)}"><span class="tl-ms-shape"></span><span class="tl-ms-lbl">${escHtml(it.name)} · ${fmtDate(it.end)}</span></div>`;
   } else if (it.end) {
     if (it.depFrom && it.start) {
       // Lead-in from where the task would have started (its own start/entry date, else a short stub) to the predecessor's deadline.
@@ -10803,7 +11080,7 @@ function _tlRowHtml(it, x, W, t0) {
     if (it.start && it.start < it.end) track += `<div class="tl-bar${it.done ? ' done' : ''}${it.depFrom ? ' dep' : ''}" style="left:${x(it.start)}px;width:${Math.max(6, x(it.end) - x(it.start))}px;${barStyle}" title="${escHtml(it.name)} · ${fmtDate(it.start)} → ${fmtDate(it.end)}${it.hours ? ` · ${fmtQ(it.hours)}h` : ''}${it.depName ? ` · after ${escHtml(it.depName)}` : ''}"></div>`;
     track += `<div class="tl-dl${!it.done && it.end < t0 ? ' overdue' : ''}${it.recur ? ' recur' : ''}" style="left:${x(it.end)}px;" title="${it.recur ? 'next occurrence ' : 'due '}${fmtDate(it.end)}">◆${it.recur ? '<span class="tl-recur">↻</span>' : ''}</div>`;
     if (it.workDate) track += `<div class="tl-wd" style="left:${x(it.workDate)}px;" title="work date ${fmtDate(it.workDate)}">▲</div>`;
-    (it.blocks || []).forEach(b => { track += `<div class="tl-blk" style="left:${x(b)}px;" title="work block ${fmtDate(b)}"></div>`; });
+    (it.steps || []).forEach(st => { if (st.date) track += `<div class="tl-blk${st.done ? ' done' : ''}" style="left:${x(st.date)}px;" title="${escHtml(st.desc || 'step')} · ${fmtDate(st.date)}${st.done ? ' · done' : ''}"></div>`; });
   } else if (it.hold) {
     const hs = it.hold + '-01', he = _ffMonthEnd(it.hold);
     track += `<div class="tl-hold" style="left:${x(hs)}px;width:${Math.max(30, x(he) - x(hs))}px;" title="held for ${escHtml(it.hold)} — no day yet">hold · ${MONTH_NAMES[+it.hold.slice(5, 7) - 1]}${it.hours ? ` · ${fmtQ(it.hours)}h` : ''}</div>`;
@@ -10811,10 +11088,19 @@ function _tlRowHtml(it, x, W, t0) {
     track += `<div class="tl-undated" style="left:${x(t0) + 8}px;">no date${it.inbox ? ' · inbox' : ''}${it.hours ? ` · ${fmtQ(it.hours)}h` : ''}</div>`;
   }
   const whoHtml = (!it.mine || it.type === 'team' || it.who.length > 1) ? delegateTagsHtml(it.who) : '';
-  return `<div class="tl-row tl-item${it.done ? ' done' : ''}" data-key="${it.key}">
-    <div class="tl-label"><span class="tl-name" onclick="${it.open}" title="Open">${icon}${escHtml(it.name)}</span>${whoHtml}${it.done ? '' : (it.type === 'team' ? _batonBtn(it.id) : _assignBtnFor({ type: it.type, id: it.id, projId: it.projId, sessionId: it.sessionId }))}${it.move && !it.done ? `<button class="row-edit-btn tl-move" onclick="event.stopPropagation();${it.move}" title="Move to another month">⇄</button>` : ''}</div>
+  const steps = it.steps || [];
+  const stepChip = steps.length ? `<span class="recur-badge" title="${steps.filter(st => st.done).length} of ${steps.length} steps done">☑ ${steps.filter(st => st.done).length}/${steps.length}</span>` : '';
+  // The steps to get to the end, one row each, in the order they were written.
+  const stepRows = (_tlSteps && !it.done) ? steps.map((st, i) => `<div class="tl-row tl-step${st.done ? ' done' : ''}" data-step="${it.id}_${st.id}">
+    <div class="tl-label"><span class="task-check${st.done ? ' done' : ''}" onclick="openBlockCompletionModal('${it.id}','${st.id}')" title="${st.done ? 'Re-open this step' : (st.hours >= 0.25 ? 'Log this step' : 'Tick this step')}"></span><span class="tl-name" onclick="${it.open}" title="Open the task">${escHtml(st.desc || 'step ' + (i + 1))}</span></div>
+    <div class="tl-track" style="width:${W}px;">${st.date
+      ? `<div class="tl-stepmark${st.done ? ' done' : (st.date < t0 ? ' overdue' : '')}" style="left:${x(st.date)}px;" title="${escHtml(st.desc || 'step')} · ${fmtDate(st.date)}${st.hours ? ` · ${fmtQ(st.hours)}h` : ''}${st.done ? ' · done' : ''}">${st.done ? '✓' : ''}${st.hours ? fmtQ(st.hours) + 'h' : ''}</div>`
+      : `<div class="tl-undated" style="left:${x(t0) + 8}px;">${st.done ? 'done' : 'no date'}</div>`}</div>
+  </div>`).join('') : '';
+  return `<div class="tl-row tl-item${it.done ? ' done' : ''}${it.milestone ? ' ms' : ''}" data-key="${it.key}">
+    <div class="tl-label"><span class="tl-name" onclick="${it.open}" title="Open">${it.milestone ? '◆ ' : icon}${escHtml(it.name)}</span>${stepChip}${whoHtml}${it.done ? '' : (it.type === 'team' ? _batonBtn(it.id) : _assignBtnFor({ type: it.type, id: it.id, projId: it.projId, sessionId: it.sessionId }))}${it.move && !it.done ? `<button class="row-edit-btn tl-move" onclick="event.stopPropagation();${it.move}" title="Move to another month">⇄</button>` : ''}</div>
     <div class="tl-track" style="width:${W}px;">${track}</div>
-  </div>`;
+  </div>${stepRows}`;
 }
 
 // ── Swipe between boards (touch/pen on the board header; ←/→ keys elsewhere) ──
@@ -11329,13 +11615,22 @@ function spreadBadgeHtml(obj, deadline) {
   return `<span class="recur-badge" title="${fmtQ(hrs)}h spread across ${n} weekdays (≈${fmtQ(hrs / n)}h/day) from ${obj.workDate} through ${deadline}">⇶ spread</span>`;
 }
 
-function blocksBadgeHtml(t) {
+// ☑ n/m steps. With `toggle` (My Tasks) the badge opens the task's checklist
+// inline under its row, so undated steps can be ticked without the modal.
+let _stepsOpen = new Set();   // session-only
+function _toggleStepsOpen(id) { if (_stepsOpen.has(id)) _stepsOpen.delete(id); else _stepsOpen.add(id); renderTasks(); }
+function blocksBadgeHtml(t, toggle) {
   const blocks = t.blocks || [];
   if (!blocks.length) return '';
   const doneN = blocks.filter(b => b.done).length;
   const planned = _childPlannedHours(t);
   const rem = _ownPlannedHours(t);
-  return `<span class="recur-badge" title="${fmtQ(planned)}h of ${fmtQ(t.est || 0)}h blocked into ${blocks.length} session${blocks.length > 1 ? 's' : ''} (${doneN} done)${rem > 0 ? ' · ' + fmtQ(rem) + 'h remainder on the due date' : ''}">▣ ${doneN}/${blocks.length}</span>`;
+  const tip = `${blocks.length} step${blocks.length > 1 ? 's' : ''}, ${doneN} done · ${fmtQ(planned)}h of ${fmtQ(t.est || 0)}h placed on days${rem > 0 ? ' · ' + fmtQ(rem) + 'h rides the due date' : ''}${toggle ? ' — click to show the steps' : ''}`;
+  return `<span class="recur-badge steps-badge${toggle ? ' click' : ''}" ${toggle ? `onclick="event.stopPropagation();_toggleStepsOpen('${t.id}')"` : ''} title="${escHtml(tip)}">☑ ${doneN}/${blocks.length}${toggle ? (_stepsOpen.has(t.id) ? ' ▴' : ' ▾') : ''}</span>`;
+}
+function _stepsChecklistHtml(task) {
+  return `<div class="task-steps" onclick="event.stopPropagation()">${(task.blocks || []).map(b =>
+    `<div class="task-step${b.done ? ' done' : ''}"><span class="task-check${b.done ? ' done' : ''}" onclick="openBlockCompletionModal('${task.id}','${b.id}')" title="${b.done ? 'Re-open this step' : (b.hours >= 0.25 ? 'Log this step' : 'Tick this step')}"></span><span class="task-step-name">${escHtml(b.desc || 'step')}</span><span class="task-step-meta">${b.date ? fmtDate(b.date) : 'no date'}${b.hours ? ' · ' + fmtQ(b.hours) + 'h' : ''}</span></div>`).join('')}</div>`;
 }
 
 function fmtMonthLabel(ym) {
@@ -11364,7 +11659,7 @@ function renderProjItemRow(item, projKey, scId) {
         ${isDone ? '<span style="color:var(--check-fg);font-size:11px;">✓</span>' : ''}
       </div>
       <div class="session-desc" style="${isDone ? 'text-decoration:line-through;color:var(--text3);' : ''}" onclick="openEditModal('${t.id}')">
-        ${escHtml(t.name)}${_boardOriginChip(t)}
+        ${t.milestone ? '<span class="ms-badge" title="Milestone — a date, no hours">◆</span>' : ''}${escHtml(t.name)}${_boardOriginChip(t)}
         <span id="task-tags-${t.id}">${delegateTagsHtml(t.delegatedTo)}</span>
         ${t.notes ? `<span class="task-waiting task-note-inline" onclick="event.stopPropagation();openNotesFor('task','${t.id}')" title="${escHtml(t.notes)}">📝 ${escHtml(t.notes)}</span>` : ''}
         ${t.recurrence ? `<span class="recur-badge">${recurLabel(t)}</span>` : ''}
@@ -11389,8 +11684,8 @@ function renderProjItemRow(item, projKey, scId) {
     const bt = item.task, b = item.block;
     return `<div class="proj-item-row" style="padding-left:44px;font-size:11px;">
       <div></div>
-      <div class="session-check" onclick="openBlockCompletionModal('${bt.id}','${b.id}')" title="Log this block as done" style="cursor:pointer;"></div>
-      <div class="session-desc" onclick="openEditModal('${bt.id}')">╰ ${escHtml(bt.name)}${b.desc ? ` <span style="color:var(--text3);">· ${escHtml(b.desc)}</span>` : ''} <span class="recur-badge" title="Work block — part of ${fmtQ(bt.est || 0)}h total">▣ block</span></div>
+      <div class="session-check" onclick="openBlockCompletionModal('${bt.id}','${b.id}')" title="${b.hours >= 0.25 ? 'Log this step as done' : 'Tick this step'}" style="cursor:pointer;"></div>
+      <div class="session-desc" onclick="openEditModal('${bt.id}')">╰ ${b.desc ? `${escHtml(b.desc)} <span style="color:var(--text3);">· ${escHtml(bt.name)}</span>` : escHtml(bt.name)} <span class="recur-badge" title="A step of this task">☑ step</span></div>
       <div>${priorityBadge(bt.priority || 'med')}</div>
       <div class="session-date" style="cursor:pointer;" onclick="event.stopPropagation();openBlockDatePicker(this,'${bt.id}','${b.id}')" title="Click to move this block">${fmtDate(b.date)}</div>
       <div class="session-hours">${b.hours ? fmtQ(b.hours) + 'h' : '—'}</div>
@@ -11848,6 +12143,8 @@ function openAddTaskForProject(projKey, scId) {
   document.getElementById('editTaskModalTitle').textContent = 'Add Task';
   _addTaskForProject = { project: projKey, subCode: scId || '' };
   const _es = document.getElementById('editStart'); if (_es) _es.value = '';
+  document.getElementById('editMilestone').checked = false;
+  { const _sn = document.getElementById('editStepNew'); if (_sn) _sn.value = ''; }
   _populateDependsOn(projKey, null, '');
   document.getElementById('editName').value = '';
   document.getElementById('editProject').value = projKey;
@@ -11870,7 +12167,7 @@ function openAddTaskForProject(projKey, scId) {
   const _hoRow = document.getElementById('editTaskHandoffRow');
   if (_hoRow) _hoRow.style.display = 'none';   // nothing to hand off until the task exists
   _editSecCollapseAll();
-  _syncEditSecButtons();
+  _syncMilestoneUi();
   document.getElementById('editDeleteBtn').style.display = 'none';
   document.getElementById('editTaskModal').classList.add('open');
   setTimeout(() => document.getElementById('editName').focus(), 80);
@@ -13488,7 +13785,12 @@ function _nextAllocMonth(ym, n) {
 // remainder (total − Σ child hours) on its deadline/work date. Fully blocked
 // work therefore counts exactly once — never parent + children together.
 function _childPlannedHours(obj) {
-  return (obj.blocks || obj.subtasks || []).reduce((a, k) => a + (k.hours || 0), 0);
+  // Steps (task blocks): only hours that are PLACED (dated) or already
+  // resolved (done) leave the parent. An undated open step's hours stay in
+  // the parent's remainder, so capacity never loses them while a step waits
+  // for a date.
+  if (obj.blocks) return obj.blocks.reduce((a, k) => a + ((k.done || k.date) ? (k.hours || 0) : 0), 0);
+  return (obj.subtasks || []).reduce((a, k) => a + (k.hours || 0), 0);
 }
 
 function _ownPlannedHours(obj) {
@@ -13587,7 +13889,7 @@ function plannedItems(fromDate, toDate) {
       }
       // Each block lands on its own day
       (t.blocks || []).forEach(b => {
-        if (b.done || !b.date || b.date < fromDate || b.date > toDate) return;
+        if (b.done || !b.date || !(b.hours >= 0.25) || b.date < fromDate || b.date > toDate) return;
         items.push({ id: t.id + '_' + b.id, name: t.name + (b.desc ? ' — ' + b.desc : ''), project: t.project, date: b.date, hours: b.hours || 0, subCode: t.subCode || '', _planned: true, _src: 'task', _block: true });
       });
     } else {
@@ -19662,13 +19964,17 @@ function _maybeShowWelcome() {
 // steps, and _TAB_TIPS below — all three are part of definition-of-done.
 
 const INFO_COPY = {
+  pinch: {
+    title: 'Pinch points — where the weeks get too full',
+    body: 'For each of the next 12 weeks the app compares your <strong>room</strong> (hours per day minus weekly overhead, zero on weekends and time off) with what is <strong>pinned</strong> to days in that week plus the hours of everything whose <strong>deadline</strong> falls in it. <strong>Red</strong> = the forward fill says something due that week cannot fit before its deadline even if you start today. <strong>Amber</strong> = what is due that week is more than the week itself holds, so it only works if you start earlier. Each card lists what is due (biggest first) with <strong>↗</strong> to hand one off, and <strong>Room that week</strong> shows who has slack: their weekly cap minus what the tracker already has them holding with a date in that week — tracked load only, so check with them. The same weeks are shaded on the timeline. Nothing here writes.'
+  },
   timeline: {
     title: 'Timeline — where the flow is, who is on it, how programs cross over',
-    body: 'One row per open item under its program and sub-code. A bar runs from the item\'s <strong>start</strong> (a Start you set, else the day it was entered) to its <strong>◆ deadline</strong>; older items with no entry date draw the deadline alone, recurring tasks show their next occurrence ↻. ▲ marks a work date, small squares are work blocks. <strong>Relay deliverables</strong> draw one segment per stage in the assignee\'s colour — the outlined one is current, ✓ ones are done, a dashed left edge means the first stage\'s start was derived from its estimate. <strong>After</strong> (in the task form\'s 📅 section) pulls a task\'s start to the task it waits on and draws a dotted lead-in. Undated items and month holds keep their rows as chips — nothing is hidden. The header\'s shaded band is your <strong>forward-fill load</strong> per day (darker = fuller, red = over, hatched = off), with a red today line. Read-only: click a name to open it, ⇄ to move it through the normal month-move.'
+    body: 'One row per open item under its program and sub-code. A bar runs from the item\'s <strong>start</strong> (a Start you set, else the day it was entered) to its <strong>◆ deadline</strong>; older items with no entry date draw the deadline alone, recurring tasks show their next occurrence ↻. ▲ marks a work date. <strong>Steps</strong> are the bites inside a task: each one is a row under its task (☑ Steps folds them into ticks on the bar) with its date marked, so the rows step down toward the deadline — tick one right on the row. A <strong>◆ milestone</strong> is a date with no hours: it draws as a bold diamond with its name, and repeats on the program line so the big dates read even when a program is collapsed. <strong>＋</strong> on a program or sub-code row adds a task or milestone there. <strong>Relay deliverables</strong> draw one segment per stage in the assignee\'s colour — the outlined one is current, ✓ ones are done, a dashed left edge means the first stage\'s start was derived from its estimate. <strong>After</strong> (in the task form\'s 📅 section) pulls a task\'s start to the task it waits on and draws a dotted lead-in. Undated items and month holds keep their rows as chips — nothing is hidden. The header\'s shaded band is your <strong>forward-fill load</strong> per day (darker = fuller, red = over, hatched = off), with a red today line. Read-only: click a name to open it, ⇄ to move it through the normal month-move.'
   },
   forwardFill: {
     title: 'Forward fill — how booked am I, and when could X land?',
-    body: 'Every open dated item ahead is either <strong>pinned</strong> (a set work date, a spread plan, a work block, a recurring occurrence — it stays on its day) or <strong>flexible</strong> (placed on its deadline only: a plain due date, a month hold, a future relay leg). Flexible hours are packed <strong>earliest deadline first</strong> into the free room of coming working days — room = hours/day minus weekly overhead ÷ 5, zero on weekends and time off, minus what is already pinned. "Placed through" is the last day that packing needs. An item whose packing runs past its own deadline is <strong>at risk</strong>, with the working days it is late. <strong>What if</strong> drops a hypothetical item into the same packing: "Yes/No", the day it would land, and which existing deadlines it would push — plus the honest answer if you refuse to push anything. Overdue items enter as due today. Nothing here writes; <strong>📅 Plan</strong> commits one item to its placed start as a work date + spread through the normal placement path. Time off and overhead affect only this fill — the month bars and Timesheet targets are deliberately unchanged, because leave is billed to its own code here.'
+    body: 'Every open dated item ahead is either <strong>pinned</strong> (a set work date, a spread plan, a dated step, a recurring occurrence — it stays on its day) or <strong>flexible</strong> (placed on its deadline only: a plain due date, a month hold, a future relay leg). Flexible hours are packed <strong>earliest deadline first</strong> into the free room of coming working days — room = hours/day minus weekly overhead ÷ 5, zero on weekends and time off, minus what is already pinned. "Placed through" is the last day that packing needs. An item whose packing runs past its own deadline is <strong>at risk</strong>, with the working days it is late. <strong>What if</strong> drops a hypothetical item into the same packing: "Yes/No", the day it would land, and which existing deadlines it would push — plus the honest answer if you refuse to push anything. Overdue items enter as due today. Nothing here writes; <strong>📅 Plan</strong> commits one item to its placed start as a work date + spread through the normal placement path. Time off and overhead affect only this fill — the month bars and Timesheet targets are deliberately unchanged, because leave is billed to its own code here.'
   },
   dash: {
     title: 'Dash — every program at a glance',
@@ -19768,7 +20074,8 @@ const _TAB_TIPS = {
       'Click a <strong>date</strong> to open the capacity picker — every day shows its free hours, and ⚡ Next fit jumps to the first day with room before the deadline.',
       '<strong>Work date vs deadline:</strong> pick a day other than the due date and it becomes your work date — the ⚑ chip keeps the deadline (red = at risk). Capacity and allocations follow the work date.',
       '<strong>⇶ Spread</strong> (in the edit modal) splits a big task\'s hours evenly across weekdays from work date to deadline.',
-      '<strong>▣ Work blocks</strong> (edit modal) break a big task into dated sessions under one deadline — ⚡ Auto-fill packs the remaining hours into days with free capacity. Tick a block to log its time; the parent counts only the un-blocked remainder. <strong>0h always means "bill nothing"</strong>: log a block at 0h to cancel it, and close the task itself at 0h to keep everything the blocks logged without billing another minute. Un-ticking a logged block re-opens it <strong>and pulls its time entry back out</strong> (undo toast if that wasn\'t intended), so hours are never counted twice.',
+      '<strong>Steps</strong> (task form) break a task into the bites that get it done: type a step and press Enter. A step with a <strong>date and hours</strong> lands on that day and logs on its own; a bare step is a checklist line that rides the due date. <strong>📅 Space evenly</strong> dates the undated ones from the start to the deadline; <strong>⚡ Auto-plan rest</strong> packs unclaimed hours into free days. The <strong>☑ n/m</strong> badge on a row opens the checklist so you can tick steps without opening the form. <strong>0h always means "bill nothing"</strong>: log a step at 0h to cancel it, and close the task itself at 0h to keep what its steps already logged.',
+      'Tick <strong>◆ milestone</strong> (next to Est. Hours) for a date that is not work — an approval, a submission. It carries no hours, shows a ◆ on its row, and draws as its own bold diamond on the timeline. The strip under the dates previews exactly what the timeline will draw.',
       'Set up <strong>recurring tasks</strong> (weekly, monthly) in the edit modal. Each row is one occurrence: click its <strong>date</strong> (or 📅) to move just that one — the series stays on schedule — and <strong>⏭</strong> to skip it. Missed a few? <strong>⏩ Catch up</strong> on an overdue row (or in the edit modal) skips everything missed and resumes from the next date — recorded and undoable, never a silent reset.',
       '<strong>📅 Week view:</strong> hover any card and hit <strong>✓</strong> to log time on the spot. <strong>Meetings render grey</strong> with the project color only on their left edge — fixed anchors, not work you can shuffle; ◖ marks upcoming relay legs (open the deliverable to move those).',
       '<strong>⇄ Hand off as deliverable</strong> (edit modal) moves a task to Team Deliverables with a ready-made relay — their work leg, then your review. It leaves your list and Capacity; your review leg mirrors back in when the baton reaches you. Recurring tasks can\'t move — <strong>Assign to</strong> tags them on every occurrence instead.',
@@ -19782,7 +20089,8 @@ const _TAB_TIPS = {
     title: 'Projects — Tips',
     tips: [
       '<strong>⌂ Dash</strong> is where the tab lands: one tile per program, worst first, each saying burn vs plan for the month, your next deadline (or why it needs attention), and who holds a baton. Click a tile to drill in; the same signals sit on each sub-code tile above the board (▴ shrinks them to chips).',
-      '<strong>▬ Timeline</strong> draws every open item as a bar from its start (or entry date) to its ◆ deadline, grouped program → sub-code, with relay stages as coloured segments per person and your forward-fill load shaded in the header. Set a <strong>Start</strong> or <strong>After</strong> (waits-for) in the task form\'s 📅 section to shape a bar.',
+      '<strong>▬ Timeline</strong> draws every open item as a bar from its start (or entry date) to its ◆ deadline, grouped program → sub-code, with each task\'s <strong>steps</strong> as rows beneath it, <strong>◆ milestones</strong> as bold diamonds, relay stages as coloured segments per person and your forward-fill load shaded in the header. ＋ on a row adds a task there.',
+      '<strong>⚠ Pinch points</strong> above the timeline lists the weeks where what is due outruns your room (red = cannot fit, amber = only if you start early), what is due in each, ↗ to hand one off, and who has room that week. The same weeks are shaded on the timeline.',
       '<strong>▦ Boards</strong> is the thinking view: one sticky-note board per sub-code plus 💭 Loose thoughts. Press <strong>N</strong> or click the capture box, type, <strong>Enter</strong> — the thought lands as a sticky. Drag to arrange, tap to edit, <strong>⋯</strong> for colour, heading or delete.',
       '<strong>⊞ Sort 2×2</strong> drops the same stickies into Do now / Up next / Steady / Park boxes; tasks sit by priority (urgent / high / med / low) and dragging one between boxes changes it. 💭 Ideas holds unsorted thoughts and <strong>👥 Delegate</strong> is the hand-off bin: drop a task to pick who takes it, a sticky to flag it. Nothing is ever hidden. Stickies carry <strong>no hours</strong> and never touch Capacity or the Timesheet.',
       'Slide between boards with <strong>‹ ›</strong>, the <strong>← →</strong> keys, or a swipe on the board title. The chip next to the view toggle says whether the board is <strong>synced</strong> or saved on this device only.',
