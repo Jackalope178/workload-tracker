@@ -13877,6 +13877,10 @@ function plannedItems(fromDate, toDate) {
   const fromYM = fromDate.slice(0, 7);
   const toYM = toDate.slice(0, 7);
   tasks.forEach(t => {
+    // A task flagged completed plans nothing. (Most completions remove the
+    // task; the ☰ List tick, closed baton mirrors and done items converted
+    // from retired sessions stay in the array with completed: true.)
+    if (t.completed) return;
     // Skip tasks delegated to someone else — they aren't my personal workload
     const tDel = normDelegated(t.delegatedTo);
     if (tDel.length && !tDel.includes('Me')) return;
