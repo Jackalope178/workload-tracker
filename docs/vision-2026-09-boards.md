@@ -327,3 +327,9 @@ This is the answer to Q9 and is deliberately ahead of ink and timeline.
   recovery the plan includes and turn it on; add a "Download backup" reminder
   cadence in-app if it is not automatic. I do not have a verified source for
   the current plan contents.
+- **Sessions and subtasks retired (Dec 2026).** With steps on tasks, the
+  older "big project" structure (sessions with subtasks) had no remaining
+  job. Creation is removed from the UI and anything left in `wt_bigprojs`
+  converts to tasks with steps at load. Plan, as-built notes and known
+  limits: `docs/session-retirement-plan-2026-12.md`. The code that still
+  renders un-converted rows is deleted in a later pass (Stage C there).

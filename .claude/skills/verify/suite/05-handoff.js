@@ -1,6 +1,8 @@
 // Math invariant #7: hand-off moves hours exactly once. Task hand-off deletes
-// the source; subtask hand-off also drains the parent's total; done subtasks
-// stay out of the est; open subtasks refuse; recurring items refuse.
+// the source; done steps (billed when ticked) stay out of the est while open
+// steps ride along; recurring items refuse. (Sessions/subtasks were retired
+// Dec 2026 — their refuse-with-open-subtasks and subtask-drains-parent paths
+// no longer exist.)
 const { launch, step, done } = require('./_lib');
 
 (async () => {
@@ -12,15 +14,19 @@ const { launch, step, done } = require('./_lib');
         due: '2026-07-15', est: 2, completed: false, timer: 0, timerStart: null },
       { id: '_t2', name: 'Recurring standup', project: 'overhead', subCode: '', priority: 'med',
         due: '2026-07-06', est: 0.5, completed: false, timer: 0, timerStart: null,
-        recurrence: { type: 'weekly', daysOfWeek: [1], skips: [], overrides: {} } }
-    ],
-    wt_bigprojs: [{ id: '_bp', name: 'Big', project: 'overhead', sessions: [
-      { id: '_s1', num: 1, desc: 'Parent session', date: '2026-07-22', hours: 6, done: false, subCode: 'sc1',
-        priority: 'med', delegatedTo: null, waiting: '', recurrence: null, subtasks: [
-          { id: '_st1', desc: 'Open subtask', date: '2026-07-21', hours: 2, done: false, subCode: 'sc1', priority: 'med' },
-          { id: '_st2', desc: 'Done subtask', date: '2026-07-18', hours: 1, done: true, subCode: 'sc1', priority: 'med' }
+        recurrence: { type: 'weekly', daysOfWeek: [1], skips: [], overrides: {} } },
+      // A task with steps: one done (billed, linked entry _c1) and one open.
+      { id: '_t3', name: 'Stepped report', project: 'overhead', subCode: 'sc1', priority: 'med',
+        due: '2026-07-22', est: 4, completed: false, timer: 0, timerStart: null, blocks: [
+          { id: '_k1', desc: 'Done step', date: '2026-07-14', hours: 1, done: true, entryId: '_c1' },
+          { id: '_k2', desc: 'Open step', date: '2026-07-21', hours: 2, done: false }
         ] }
-    ] }]
+    ],
+    wt_bigprojs: [],
+    wt_completed: [
+      { id: '_c1', name: 'Stepped report', project: 'overhead', subCode: 'sc1', dateCompleted: '2026-07-14',
+        estHours: 1, actualHours: 1, category: '', _blockRef: '_t3__k1' }
+    ]
   });
 
   // 1. Task hand-off: source deleted, deliverable seeded Work(them)→Review(Me), Capacity drops it
@@ -54,42 +60,29 @@ const { launch, step, done } = require('./_lib');
   step('recurring task refuses hand-off with the Assign-to hint', r.still && /Recurring/i.test(r.toast), r.toast);
   await page.evaluate(() => closeEditModal());
 
-  // 3. Session with open subtasks refuses
-  r = await page.evaluate(() => {
-    openEditSessionModal('_bp', '_s1');
-    showSessionHandoffDropdown({ stopPropagation() {}, currentTarget: document.body });
-    const still = bigProjs[0].sessions.some(s => s.id === '_s1');
-    const toast = document.getElementById('syncToastMsg')?.textContent || '';
-    closeEditSessionModal();
-    return { still, toast };
-  });
-  step('session with open subtasks refuses', r.still && /open subtasks/i.test(r.toast), r.toast);
-
-  // 4. Subtask hand-off: parent total drains by the subtask hours (6 → 4)
-  r = await page.evaluate(() => {
-    openEditSubtaskModal('_bp', '_s1', '_st1');
-    handoffSessionAsDeliverable('Jordan K');
-    const s = bigProjs[0].sessions.find(x => x.id === '_s1');
-    const item = teamItems.find(i => i.name === 'Open subtask');
-    // remaining own planned for the parent = 4 (new total) − 1 (done subtask) = 3
-    const parentPlanned = plannedItems('2026-07-01', '2026-07-31')
-      .filter(i => i.name.includes('Parent session')).reduce((a, i) => a + i.hours, 0);
-    return { parentHours: s.hours, subGone: !(s.subtasks || []).some(x => x.id === '_st1'), est: item && item.est, parentPlanned };
-  });
-  step('subtask hand-off drains parent 6h → 4h (no double count)', r.subGone && r.parentHours === 4, r.parentHours);
-  step('deliverable est = subtask hours (2h)', r.est === 2, r.est);
-  step('parent planned remainder = 4 − 1 done = 3h', r.parentPlanned === 3, r.parentPlanned);
-  await page.evaluate(() => { document.getElementById('editTeamModal').classList.remove('open'); });
-
-  // 5. Session hand-off excludes DONE subtask hours from the est
+  // 3. Task with steps: DONE step hours stay out of the deliverable est (they
+  //    were billed when ticked); open step hours ride along; the source and
+  //    its plan leave Capacity; the done step's ledger entry is untouched.
   r = await page.evaluate(() => {
     _switchTab(document.querySelector('.tab[data-tab="projects"]'));
-    openEditSessionModal('_bp', '_s1');   // now: total 4h, one done 1h subtask, no open ones
-    handoffSessionAsDeliverable('Jordan K');
-    const item = teamItems.find(i => i.name === 'Parent session');
-    return { est: item && item.est, sessionGone: !bigProjs[0].sessions.some(s => s.id === '_s1') };
+    openEditModal('_t3');   // est 4h, one done 1h step, one open 2h step
+    handoffTaskAsDeliverable('Jordan K');
+    const item = teamItems.find(i => i.name === 'Stepped report');
+    const e = completed.find(c => c.id === '_c1');
+    return {
+      est: item && item.est,
+      workLeg: item && item.relay[0].est,
+      taskGone: !tasks.some(t => t.id === '_t3'),
+      plannedMine: plannedItems('2026-07-01', '2026-07-31')
+        .filter(i => (i.id || '').startsWith('_t3') || /Open step|Done step/.test(i.name || '')).length,
+      entry: e && { h: e.actualHours, ref: e._blockRef }
+    };
   });
-  step('session est excludes done-subtask hours (4 − 1 = 3h)', r.sessionGone && r.est === 3, r.est);
+  step('task hand-off est excludes done-step hours (4 − 1 = 3h), work leg carries it',
+    r.taskGone && r.est === 3 && r.workLeg === 3, r);
+  step('no step of the handed-off task stays in my Capacity', r.plannedMine === 0, r.plannedMine);
+  step('the done step\'s billed entry stays in the ledger, unchanged (1h, linked)',
+    r.entry && r.entry.h === 1 && r.entry.ref === '_t3__k1', r.entry);
 
   await done(browser);
 })().catch(e => { console.error('FATAL:', e); process.exit(1); });

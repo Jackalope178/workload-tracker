@@ -1,5 +1,6 @@
-// Projects tab ✓ Completed toggle: hides done rows (sessions, subtasks, team
-// items) while sub-code header counts still count everything; a section whose
+// Projects tab ✓ Completed toggle: hides done rows (team deliverables — the
+// ledger lists open tasks only, and done steps never get a row) while
+// sub-code header counts still count everything; a section whose
 // items are ALL done says so instead of looking empty; the preference is
 // device-local (wt_proj_show_completed, never in SYNC_KEYS) and persists
 // across reloads.
@@ -15,15 +16,15 @@ const { launch, step, done } = require('./_lib');
       ] }
     },
     wt_tasks: [
-      { id: '_t1', name: 'OpenTask', project: 'proj1', subCode: 'sc1', priority: 'med', due: '2026-08-03', est: 1, completed: false, timer: 0, timerStart: null }
+      { id: '_t1', name: 'OpenTask', project: 'proj1', subCode: 'sc1', priority: 'med', due: '2026-08-03', est: 1, completed: false, timer: 0, timerStart: null },
+      // The former open work item — a plain task since sessions retired (Dec 2026).
+      { id: '_t2', name: 'BigProj: OpenWork', project: 'proj1', subCode: 'sc1', priority: 'med', due: '2026-08-04', est: 2, completed: false, timer: 0, timerStart: null }
     ],
-    wt_bigprojs: [{ id: '_bp', name: 'BigProj', project: 'proj1', sessions: [
-      { id: '_s1', num: 1, desc: 'OpenSess', date: '2026-08-04', hours: 2, done: false, subCode: 'sc1', priority: 'med', subtasks: [] },
-      { id: '_s2', num: 2, desc: 'DoneSess', date: '2026-07-01', hours: 1, done: true, subCode: 'sc1', priority: 'med', subtasks: [] },
-      { id: '_s3', num: 3, desc: 'DoneSessSc2', date: '2026-07-02', hours: 1, done: true, subCode: 'sc2', priority: 'med', subtasks: [] }
-    ] }],
+    wt_bigprojs: [],
     wt_team: [
-      { id: '_d1', name: 'DoneDeliv', owner: 'Jordan K', owners: ['Jordan K'], project: 'proj1', subCode: 'sc1', due: '2026-07-05', status: 'complete', est: 1 }
+      { id: '_d1', name: 'DoneDeliv', owner: 'Jordan K', owners: ['Jordan K'], project: 'proj1', subCode: 'sc1', due: '2026-07-05', status: 'complete', est: 1 },
+      { id: '_d2', name: 'DoneItem', owner: 'Jordan K', owners: ['Jordan K'], project: 'proj1', subCode: 'sc1', due: '2026-07-01', status: 'complete', est: 1 },
+      { id: '_d3', name: 'DoneItemSc2', owner: 'Jordan K', owners: ['Jordan K'], project: 'proj1', subCode: 'sc2', due: '2026-07-02', status: 'complete', est: 1 }
     ]
   });
 
@@ -41,14 +42,14 @@ const { launch, step, done } = require('./_lib');
 
   let r = await readProj();
   step('default: completed rows are visible',
-    r.text.includes('DoneSess') && r.text.includes('DoneDeliv') && r.text.includes('DoneSessSc2'), r.counts);
+    r.text.includes('DoneItem') && r.text.includes('DoneDeliv') && r.text.includes('DoneItemSc2'), r.counts);
   step('sc1 header counts everything (2 open / 4 total)', r.counts.includes('2 open / 4 total'), r.counts);
 
   await page.evaluate(() => _toggleProjShowCompleted());
   r = await readProj();
-  step('toggled off: done session/deliverable rows are hidden',
-    !r.text.includes('DoneSess') && !r.text.includes('DoneDeliv'), undefined);
-  step('open rows survive the toggle', r.text.includes('OpenTask') && r.text.includes('OpenSess'), undefined);
+  step('toggled off: done deliverable rows are hidden',
+    !r.text.includes('DoneItem') && !r.text.includes('DoneDeliv'), undefined);
+  step('open rows survive the toggle', r.text.includes('OpenTask') && r.text.includes('OpenWork'), undefined);
   step('header counts unchanged while rows are hidden', r.counts.includes('2 open / 4 total'), r.counts);
   step('all-done section explains itself instead of looking empty',
     r.text.includes('completed — hidden by the ✓ Completed toggle'), undefined);
@@ -61,11 +62,11 @@ const { launch, step, done } = require('./_lib');
   await page.waitForFunction(() => typeof _projShowCompleted !== 'undefined' && typeof _projView !== 'undefined' && document.querySelector('.tab.active') && document.getElementById('projCodeContent'), null, { timeout: 15000 });
   await page.waitForTimeout(800);
   r = await readProj();
-  step('hidden state persists across reload', !r.text.includes('DoneSess') && r.counts.includes('2 open / 4 total'), r.counts);
+  step('hidden state persists across reload', !r.text.includes('DoneItem') && r.counts.includes('2 open / 4 total'), r.counts);
 
   await page.evaluate(() => _toggleProjShowCompleted());
   r = await readProj();
-  step('toggling back on restores completed rows', r.text.includes('DoneSess') && r.text.includes('DoneDeliv'), undefined);
+  step('toggling back on restores completed rows', r.text.includes('DoneItem') && r.text.includes('DoneDeliv'), undefined);
 
   await done(browser);
 })().catch(e => { console.error('FATAL:', e); process.exit(1); });

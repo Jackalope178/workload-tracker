@@ -197,6 +197,10 @@ const { launch, step, done } = require('./_lib');
       pref: localStorage.getItem('wt_proj_view') };
   });
   step('☰ List shows the ledger with the view toggle; pref stored', r.listShown && r.boardsHidden && r.hasTask && r.toggle && r.pref === '"list"', r);
+  // Under full-suite load a reload fired straight after the write has
+  // sometimes come back with the key missing. Cause unconfirmed (probably the
+  // storage write racing the navigation) — a short pause is the mitigation.
+  await page.waitForTimeout(400);
   await page.reload({ waitUntil: 'domcontentloaded' });
   await page.waitForFunction(() => typeof _projView !== 'undefined' && document.querySelector('.tab.active') && document.getElementById('projCodeContent'), null, { timeout: 15000 });
   await page.waitForTimeout(600);

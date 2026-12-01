@@ -72,7 +72,7 @@ Line numbers drift as the file grows; use them as landmarks and confirm with gre
 | Tab | Purpose | Entry function(s) |
 |---|---|---|
 | **My Tasks** | Personal billable tasks: recurrence, timers, priority, week planner. | `renderTasks()`, `renderWeekPlanner()` |
-| **Projects** | Lands on **⌂ Dash** (Sep 2026): one tile per active program, worst first, each saying burn vs plan for the month, my next deadline or the attention reason, and baton holders; quiet programs compress to chips. **▬ Timeline**: rows program → sub-code → item, a bar from start (explicit `start`, else `createdAt`) to the ◆ deadline, relay deliverables as one segment per stage in the assignee's colour, `dependsOn` lead-ins, undated/held rows as chips, the forward-fill load band and a today line in the header. **▦ Boards**: one sticky-note whiteboard per sub-code plus 💭 Loose thoughts — the thinking surface — with a command panel of sub-code tiles carrying the same three signals above the board, a free-arrange view and a ⊞ Sort 2×2 view. **☰ List** is the per-sub-code ledger of every task/session/subtask/deliverable (metadata, members, bulk moves, close-outs). | `renderProjects()`, `renderProjDash()`, `_projSignals()`, `renderProjTimeline()`, `_tlItems()`, `renderProjBoards()`, `renderProjCodeContent()` |
+| **Projects** | Lands on **⌂ Dash** (Sep 2026): one tile per active program, worst first, each saying burn vs plan for the month, my next deadline or the attention reason, and baton holders; quiet programs compress to chips. **▬ Timeline**: rows program → sub-code → item, a bar from start (explicit `start`, else `createdAt`) to the ◆ deadline, relay deliverables as one segment per stage in the assignee's colour, `dependsOn` lead-ins, undated/held rows as chips, the forward-fill load band and a today line in the header. **▦ Boards**: one sticky-note whiteboard per sub-code plus 💭 Loose thoughts — the thinking surface — with a command panel of sub-code tiles carrying the same three signals above the board, a free-arrange view and a ⊞ Sort 2×2 view. **☰ List** is the per-sub-code ledger of every task (with its steps) and deliverable (metadata, bulk moves, close-outs); **+ Add Task** is its one add button. | `renderProjects()`, `renderProjDash()`, `_projSignals()`, `renderProjTimeline()`, `_tlItems()`, `renderProjBoards()`, `renderProjCodeContent()` |
 | **Team Deliverables** | Cross-team assignments with multi-stage **relay** hand-offs and per-person boards. | `renderTeam()`, `renderTeamBoard()` |
 | **Timesheet** | Logged time per project; pay-period view (backward-looking) and month/year view (forward-looking). Spreadsheet reconciliation via **Import & Audit**. | `renderTimesheet()`, `renderTsCapacityBar()`, `handleTsAuditImport()` |
 | **Capacity** | 12-month personal headroom planner: logged + planned vs capacity, drill-down, scheduler board, move/delegate. Answers "someone needs this by May — do I have time?" All recurrences expand so future load is true. **⏩ Forward fill** (Sep 2026, top card): packs every flexible dated item earliest-deadline-first into coming working days → "placed through <date>", at-risk deadlines, a **What if: N h by date** box, time off + weekly overhead inputs, and 📅 Plan to commit one item. | `renderCapacity()`, `_renderForwardFill()`, `forwardFill()`, `ffWhatIf()`, `_renderCapMonthDetail()`, `_renderCapItemList()`, `capMoveItem()`, `capDelegateItem()` |
@@ -88,7 +88,7 @@ Tab switching: `_switchTab(tab)`; active tab persists in `wt_active_tab`.
 |---|---|
 | `wt_tasks` | Personal tasks: `{ id, name, project, subCode, priority, due, est, category, notes, recurrence, timer, timerStart, completed }`. **`waiting` retired (Sep 2026)** — `_migrateTaskWaitingNotes` folds any legacy value into `notes` at every init (`⏳ `-prefixed), and notes render **inline on the task row** in the old waiting-chip yellow (`task-note-inline`); sessions/subtasks/deliverables keep their own `waiting` field. Quick-captured tasks additionally carry `inbox: true` (awaiting triage in the 📥 Inbox section; cleared by saving the edit modal or setting a date inline). Delegation fields: `delegatedTo[]` (lightweight tag — task stays here but renders on the Team tab and leaves your Capacity) and `_deliverableId` (this task IS a relay-mirror leg of that `wt_team` item). Timeline-only fields (Sep 2026): `createdAt` (entry date, stamped on user-facing create paths — the bar's default start), `start` (explicit bar start) and `dependsOn` (a task id — the bar starts no earlier than that task's `due`); nothing in hours or placement math reads them. `milestone: true` (Dec 2026) marks a date with no hours — est is forced 0, it refuses steps and recurrence, completes at 0h, and draws as its own ◆ shape on the timeline. **Steps** (Dec 2026 — the old "work blocks", same store): `blocks[]` = `{ id, desc, date, hours, done, entryId? }` — the bites that get the task done. A step may be a bare checklist line (no date, no hours) or a dated/houred bite; only a step that is **dated or done** takes its hours out of the parent's remainder (`_childPlannedHours`), so an undated step's hours keep riding the due date. A logged block's `wt_completed` entry carries `_blockRef` (`taskId_blockId`) and the block stores `entryId` — the linkage that lets un-ticking retract the entry (see Math invariant #8). |
 | `wt_team` | Team deliverables: `{ id, name, owner, owners[], project, subCode, due, status, waiting, notes }` + relay fields (`relay[]`, `relayStage`, `activeOwner`, `reviewTaskId`, `relayLog[]`) |
-| `wt_bigprojs` | Big projects (multi-session/subtask structures). Completed sessions/subtasks carry `entryId`, and their ledger entries `_srcRef` — same un-tick-retracts-the-entry lock-in as work blocks (Math invariant #8). |
+| `wt_bigprojs` | **Retired Dec 2026** — "big projects" (sessions and their subtasks). Normally `[]`: `_migrateBigProjsToTasks` converts anything left into tasks with steps at every init (Math invariant #12) and nothing in the UI creates them any more. The key **stays in `SYNC_KEYS`** so the emptied value reaches other devices. The only thing that can remain is a done session that still has open subtasks (the owner resolves it in ☰ List). The session/subtask code paths still exist for those rows until the dead-code removal (Stage C of `docs/session-retirement-plan-2026-12.md`). |
 | `wt_completed` | Archive of completed items — also the **billing ledger** (Timesheet/Allocations actuals read from here). Entry shape: `{ id, name, project, subCode, dateCompleted, estHours, actualHours, category }`. Provenance markers link an entry back to what billed it: `_blockRef` (work block), `_srcRef` (session/subtask), `_tsaRef` (created by a timesheet audit import) — the first two make an entry **locked** (see Math invariants #8 and #10) |
 | `wt_projects_meta` | Project definitions: `{ label, color, billingCode, subCodes[], tags[] }` |
 | `wt_persons` | Team roster |
@@ -114,7 +114,7 @@ toggle).
 - **Statuses:** `need-delegate`, `in-progress`, `ready-review`, `in-review`, `blocked`, `complete`
 - **Priorities:** `urgent`, `high`, `med`, `low` (+ `meeting` in My Tasks)
 - **Billing codes:** `T-21-010`, `W-24-022` style; sub-codes live under projects
-- **Internal composite objects** (used by planners): `_type` (`task` | `session` | `team`) with `_date`, `_src`, `_delegated`, `_taskDelegated`. The Team tab builds composite rows for delegated tasks/sessions/subtasks — any field the board/list/chips read (e.g. `notes`, `est`, `priority`) must be copied into those composites in `renderTeam()` or it silently vanishes from the Team tab.
+- **Internal composite objects** (used by planners): `_type` (`task` | `session` | `team` — `session`/`subtask` only for un-converted legacy rows, see `wt_bigprojs`) with `_date`, `_src`, `_delegated`, `_taskDelegated`. The Team tab builds composite rows for delegated tasks/sessions/subtasks — any field the board/list/chips read (e.g. `notes`, `est`, `priority`) must be copied into those composites in `renderTeam()` or it silently vanishes from the Team tab.
 - **The `'Me'` sentinel:** the app owner is stored as `'Me'` everywhere, displayed as **"KME"** on the Team tab
 - **Render pattern:** after mutating state, call the owning tab's `render*()`; don't patch DOM incrementally
 
@@ -395,7 +395,13 @@ preserve:
    occurrences moved INTO the window are picked up from the overrides map.
    Aggregate callers rely on this and sum without re-filtering. Exception:
    month holds (`_allocHold`) carry a placeholder `allocMonth + '-15'` date
-   and are filtered/handled specially by every consumer.
+   and are filtered/handled specially by every consumer. **A task with
+   `completed: true` plans nothing** (Dec 2026): most completions remove the
+   task from `wt_tasks`, but a delegated task marked complete from the Team
+   tab, a project close-out, a closed baton mirror and a done item
+   converted from a retired session stay in the array — they must never
+   count as planned load. (☰ List shows open tasks only, so such a task is
+   visible on the Team tab when delegated and on ▬ Timeline with ✓ Done.)
 3. **Placement = `workDate || due` everywhere.** Anything that moves or
    schedules an item must go through `_capAssignOne` / `_applyWorkPick` (or
    explicitly clear `workDate`); writing `due`/`date` directly strands the
@@ -558,6 +564,38 @@ preserve:
    `workSpread` (Math invariant #3) and refuses recurring items, holds and
    relay legs. Scenario 25 enforces this.
 
+12. **Sessions and subtasks are retired; the conversion moves hours once
+   and never re-values the ledger** (Dec 2026 —
+   `docs/session-retirement-plan-2026-12.md`). `_migrateBigProjsToTasks()`
+   runs at every init after the cloud merge and is a no-op once
+   `wt_bigprojs` is empty. Rules later work must not break: **ids are
+   reused** (session → task, subtask → step), so a session whose task
+   already exists is a stale copy and is dropped, never duplicated — that
+   is the whole idempotency mechanism (a synced tombstone list was
+   rejected: restoring an old backup would then silently drop its
+   sessions); an open plain subtask becomes a step, and a subtask a step
+   cannot hold (own people / sub-code / recurrence / spread / hold month /
+   separate work date / notes / timer, or any subtask of a recurring
+   session) becomes **its own task with the parent's est reduced by its
+   hours** — except under a recurring parent, which never subtracted its
+   subtasks; planned hours are otherwise conserved day by day, the ONE
+   deliberate change being that an **undated subtask's hours, which
+   planned nowhere before, now ride the task's due date** like any undated
+   step (Math invariant #8); a done subtask's ledger entry gains
+   `_blockRef` and **keeps `_srcRef`** (so `_tsaEntryLocked` still holds
+   and un-ticking the step still retracts it); **no ledger entry is
+   created, deleted or re-valued**; a done session that is mine and billed
+   is retired (its entry is the record, exactly like a completed task), a
+   done session that is delegated or never billed becomes a task with
+   `completed: true` (the person meters read `completedAt` from it); a
+   done session with **open** subtasks is never converted automatically;
+   `createdAt` is never invented (the timeline must not guess a start);
+   and a device-local safety copy (`wt_bigprojs_premigration` — never in
+   `SYNC_KEYS`) is written before anything changes, with no copy meaning
+   no conversion. Known limit: a stale device that pushes back a session
+   whose converted task was since completed re-creates that task as open.
+   Scenario 30 enforces all of this.
+
 Known-open minor item (deliberate — see the audit's Minor section): `fmtQ`
 snaps legacy non-quarter values for display only (sums use raw values). The
 audit's other minor items (rounded color thresholds, negative import
@@ -578,7 +616,8 @@ allocations, weekend 15th in `capMoveItem`) were subsequently fixed.
   `_ts_` stamps are dropped (cloud wins everywhere) after stashing a
   device-local `wt_local_snapshot` — otherwise foreign/junk local data would
   shadow the real cloud data and get pushed over it. `wt_last_user`,
-  `wt_local_snapshot`, and `_ts_*` are device-local; never add them to
+  `wt_local_snapshot`, `wt_bigprojs_premigration` (the session-retirement
+  safety copy), and `_ts_*` are device-local; never add them to
   `SYNC_KEYS`.
 - A `window 'online'` listener flushes pending local changes
   (`syncToCloud()`) when connectivity returns — background `cloudSave`
@@ -606,6 +645,7 @@ allocations, weekend 15th in `capMoveItem`) were subsequently fixed.
 | Team board, statuses, relay/hand-offs | `renderTeamBoard`, `relayStatusInfo`, `_relaySync`, `relayAdvance` |
 | Person-board allocation meters / meetings column | `personAllocKey`, `_personCompletedHoursByCode`, `openPersonAllocModal`, `BOARD_COLS` |
 | KME mirror tasks / My-Tasks ↔ Team link | `_syncBatonMirror`, `_closeBatonMirror`, `_auditBatonMirrors`, `_taskRelayPassBtn`, `_deliverableId` |
+| Session/subtask retirement (one-time conversion at init) | `_migrateBigProjsToTasks`, `_BP_BACKUP_KEY`, `wt_bigprojs_premigration`, `docs/session-retirement-plan-2026-12.md` |
 | Task/session → deliverable hand-off (delegation) | `_handoffCreateDeliverable`, `handoffTaskAsDeliverable`, `handoffSessionAsDeliverable`, `delegatedTo`, `capDelegateItem` |
 | Billing / logged hours | `_logRelayLeg`, `wt_completed`, `roundToQuarter`, `enforceQuarter` |
 | Timesheet bars & colors | `renderTimesheet`, `renderTsCapacityBar`, `mCls`, `wCls`, `payPeriodOf` |
@@ -649,8 +689,9 @@ allocations, weekend 15th in `capMoveItem`) were subsequently fixed.
 - **Touching any calculation?** Read `docs/math-audit-2026-07.md` first and
   preserve the invariants above.
 - **SOP — delegation surfaces stay mirrored across tabs.** Every entry modal
-  for personal work (task modal on My Tasks/Projects, work-item/subtask modal
-  on Projects) offers BOTH delegation weights side by side: **Assign-to pills**
+  for personal work (the task modal on My Tasks/Projects — the work-item /
+  subtask modal only still opens for un-converted legacy rows) offers BOTH
+  delegation weights side by side: **Assign-to pills**
   (lightweight tag — item stays put, right for recurring involvement) and
   **⇄ Hand off as deliverable** (item converts to a `wt_team` relay via the
   shared `_handoffCreateDeliverable`/`_handoffOpenPicker` helpers — never

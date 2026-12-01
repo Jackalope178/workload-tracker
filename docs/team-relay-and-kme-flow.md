@@ -364,3 +364,12 @@ Chronological; newest last. Keeps the *why* across threads.
   Solo-card baton de-dup (CLAUDE.md invariant #9) now simply reads: no
   baton echo on your own solo cards — the Everyone-board caveat is gone
   with the board. Suite scenario 06 pins both behaviors.
+- **2026-12-01 — a closed mirror stops counting as planned load.**
+  `_closeBatonMirror` leaves the Me-leg mirror in `wt_tasks` with
+  `completed: true` (and its estimate and date) when a deliverable is
+  completed or deleted from the Team side. `plannedItems` never checked
+  that flag for tasks, so such a mirror kept showing in Capacity until its
+  date passed. `plannedItems` now skips any task with `completed: true`
+  (Math invariant #2 in CLAUDE.md; scenario 30 pins it). The mirror
+  lifecycle itself is unchanged — `_auditBatonMirrors` still re-opens or
+  re-creates a mirror when the baton comes back.

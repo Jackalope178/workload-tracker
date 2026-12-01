@@ -4721,10 +4721,10 @@ if (typeof XLSX === 'undefined') {
     </div>
 
     <div class="welcome-step" data-step="3">
-      <h3>Projects: Dash, Boards & Sessions</h3>
+      <h3>Projects: Dash, Boards & List</h3>
       <p>The <strong>Projects</strong> tab lands on <strong>⌂ Dash</strong> — one tile per program, worst first, with burn vs plan for the month, your next deadline, and who holds a baton. Click a tile for <strong>▦ Boards</strong> — one whiteboard per sub-code (plus 💭 Loose thoughts) where a typed thought lands as a sticky with no other decisions. Drag to arrange, or <strong>⊞ Sort 2×2</strong> into Do now / Up next / Steady / Park (plus a 👥 Delegate bin for hand-offs). Stickies carry no hours until <strong>⋯ → Make this a task</strong> turns one into an Inbox task and a live linked card; <strong>+ Meeting</strong> cards hold dated notes you can pull tasks out of.</p>
-      <div class="welcome-tip"><span class="welcome-tip-icon">☰</span><span><strong>☰ List</strong> is the ledger: each project's <strong>sessions</strong> (work items) and <strong>subtasks</strong>, organized by sub-code.</span></div>
-      <div class="welcome-tip"><span class="welcome-tip-icon">📂</span><span>Sessions have their own timers, due dates, and can be delegated to team members.</span></div>
+      <div class="welcome-tip"><span class="welcome-tip-icon">☰</span><span><strong>☰ List</strong> is the ledger: every task with its <strong>steps</strong>, and every deliverable, organized by sub-code.</span></div>
+      <div class="welcome-tip"><span class="welcome-tip-icon">☑</span><span>Break a task into <strong>steps</strong> in its form — each one can carry a date and hours, and ticks off on its own.</span></div>
       <div class="welcome-tip"><span class="welcome-tip-icon">◷</span><span>The <strong>Capacity split</strong> (◷ button) shows the month's free hours beside your project — drag any row onto a day to schedule it.</span></div>
       <!-- Brain Dump tip hidden while feature is disabled -->
       <!-- <div class="welcome-tip"><span class="welcome-tip-icon">💡</span><span>Use the <strong>Brain Dump</strong> button (in settings) to paste messy notes — AI turns them into organized tasks.</span></div> -->
@@ -4743,7 +4743,7 @@ if (typeof XLSX === 'undefined') {
       <p>A deliverable can carry a <strong>relay</strong>: ordered stages (work ✎ / review 👁 / send ✉), each with a person, estimate, and due date. Whoever holds the current stage has the <strong>baton</strong>.</p>
       <div class="welcome-tip"><span class="welcome-tip-icon">🟢</span><span>When it's <strong>your turn</strong>, the leg appears in My Tasks (↩ team badge) — and your upcoming legs already hold their dates in Capacity, so review time is reserved from day one. <strong>Pass →</strong> logs your hours to the deliverable's billing code exactly once and hands it on.</span></div>
       <div class="welcome-tip"><span class="welcome-tip-icon">👥</span><span>Each person's board opens with <strong>allocation meters</strong> — the monthly hours you've budgeted them per billing code, drained by completed work — plus backlog and filter chips.</span></div>
-      <div class="welcome-tip"><span class="welcome-tip-icon">⇄</span><span>Delegating your own work? <strong>Hand off as deliverable</strong> in a task or work-item edit modal moves it here with the relay pre-seeded — their work, then your review.</span></div>
+      <div class="welcome-tip"><span class="welcome-tip-icon">⇄</span><span>Delegating your own work? <strong>Hand off as deliverable</strong> in the task form moves it here with the relay pre-seeded — their work, then your review.</span></div>
     </div>
 
     <div class="welcome-step" data-step="6">
@@ -11457,7 +11457,7 @@ function renderProjCodeContent(projKey) {
       <button class="btn${_projCapOpen ? ' primary' : ''}" onclick="toggleProjCap()" style="font-size:11px;padding:3px 10px;" title="Show capacity alongside the project to pick dates with headroom in view">◷ Capacity</button>
       <button class="btn" onclick="openManagePersonsModal()" style="font-size:11px;padding:3px 10px;">Manage Persons</button>
       ${subCodes.length > 0 ? `<button class="btn" onclick="openScManager('${projKey}')" style="font-size:11px;padding:3px 10px;" title="Manage sub-codes">✎ Sub-Codes</button>` : ''}
-      <button class="btn primary" onclick="openAddProjectModal()" style="font-size:11px;padding:3px 10px;">+ Add Project</button>
+      <button class="btn primary" onclick="openAddTaskForProject('${projKey}','')" style="font-size:11px;padding:3px 10px;" title="Add a task to this program — break it into steps in the form">+ Add Task</button>
     </div>
   </div>`;
 
@@ -11736,8 +11736,6 @@ function renderProjItemRow(item, projKey, scId) {
       <div class="session-row-actions" onclick="event.stopPropagation()" onmousedown="event.stopPropagation()">
         ${_boardPinBtn('session', bp.id, s.id)}
         <button class="row-edit-btn" onclick="deleteSession('${bp.id}','${s.id}')" title="Delete" style="color:var(--danger);">×</button>
-        <button class="row-edit-btn" onclick="openAddSubtaskModal('${bp.id}','${s.id}')" title="Add subtask" style="color:var(--accent);font-size:14px;font-weight:700;">+</button>
-        ${!s.recurrence && _ownPlannedHours(s) >= 0.25 ? `<button class="row-edit-btn" onclick="autoPlanSessionRemainder('${bp.id}','${s.id}')" title="Auto-plan the ${fmtQ(_ownPlannedHours(s))}h remainder into dated subtasks on days with free capacity${s.date ? ' before ' + fmtDate(s.date) : ''}" style="font-size:12px;">⚡</button>` : ''}
       </div>
     </div>`;
   }
@@ -13878,8 +13876,9 @@ function plannedItems(fromDate, toDate) {
   const toYM = toDate.slice(0, 7);
   tasks.forEach(t => {
     // A task flagged completed plans nothing. (Most completions remove the
-    // task; the ☰ List tick, closed baton mirrors and done items converted
-    // from retired sessions stay in the array with completed: true.)
+    // task; a delegated task marked complete from the Team tab, a project
+    // close-out, a closed baton mirror and a done item converted from a
+    // retired session stay in the array with completed: true.)
     if (t.completed) return;
     // Skip tasks delegated to someone else — they aren't my personal workload
     const tDel = normDelegated(t.delegatedTo);
@@ -19995,7 +19994,7 @@ const INFO_COPY = {
   },
   boards: {
     title: 'Boards — the thinking surface for a project',
-    body: 'Each project has one <strong>board per sub-code</strong> plus a <strong>💭 Loose thoughts</strong> board for ideas not filed to a code yet. Type into the capture box and press <strong>Enter</strong> — the thought lands as a sticky, no other decisions needed. Drag stickies to arrange them, tap one to edit, <strong>⋯</strong> for colour / heading / delete. <strong>⊞ Sort 2×2</strong> lays the same stickies into urgent/important boxes (Do now · Up next · Steady · Park); unsorted ones wait in 💭 Ideas underneath, and 👥 Delegate beside it is the hand-off bin — never hidden. Slide between boards with the arrows, <strong>←/→</strong>, or a swipe on the board title. <strong>Stickies carry no hours</strong> and count nowhere — Capacity, Timesheet and Allocations only see tasks. A sticky becomes work via <strong>⋯ → Make this a task</strong>: the task lands in your Inbox (no date yet, so it can\'t touch Capacity until you triage it) and the card turns into a <strong>live linked card</strong> showing its due date, status and who holds it — tap it to open the task. <strong>📌</strong> on any task, work item or deliverable row pins it to its board the same way. A <strong>+ Meeting</strong> card is dated and can carry a link to the notes (Loop page); highlight words in it and click <strong>✂ Task from selection</strong> to pull a task out while the note keeps its text. A <strong>heading</strong> rolls up the linked cards stacked beneath it (open count, next deadline, who). The <strong>📅 Meetings</strong> list beside the sub-code tiles shows every meeting-priority task on this program (title + date); click one to open <strong>that meeting\'s own board</strong> — notes to bring before, notes taken during — and past meetings fold behind "Past (n)" so old notes stay reachable without clutter. <strong>📋 On the docket</strong> above a board is everything open on this code — every task, work item and subtask that is yours, as dashed live cards; drag one onto the board to give it a place, or open <strong>⊞ Sort 2×2</strong> where tasks sit in the box their priority maps to (Do now = urgent · Up next = high · Steady = med · Park = low) and dragging between boxes <strong>changes the priority</strong>. Thoughts you have not sorted wait in <strong>💭 Ideas</strong>; the <strong>👥 Delegate</strong> bin beside it is an action, not a level — drop a task there and the assignment picker opens, drop a sticky there to flag it for hand-off (promoting it opens the Team section first), and everything on this code that others currently hold is listed there. ↗ on a card assigns it; ◖ on a deliverable passes the baton — the same controls sit on ☰ List and ▬ Timeline rows. <strong>☰ List</strong> is the full per-sub-code ledger of every task, session and deliverable.'
+    body: 'Each project has one <strong>board per sub-code</strong> plus a <strong>💭 Loose thoughts</strong> board for ideas not filed to a code yet. Type into the capture box and press <strong>Enter</strong> — the thought lands as a sticky, no other decisions needed. Drag stickies to arrange them, tap one to edit, <strong>⋯</strong> for colour / heading / delete. <strong>⊞ Sort 2×2</strong> lays the same stickies into urgent/important boxes (Do now · Up next · Steady · Park); unsorted ones wait in 💭 Ideas underneath, and 👥 Delegate beside it is the hand-off bin — never hidden. Slide between boards with the arrows, <strong>←/→</strong>, or a swipe on the board title. <strong>Stickies carry no hours</strong> and count nowhere — Capacity, Timesheet and Allocations only see tasks. A sticky becomes work via <strong>⋯ → Make this a task</strong>: the task lands in your Inbox (no date yet, so it can\'t touch Capacity until you triage it) and the card turns into a <strong>live linked card</strong> showing its due date, status and who holds it — tap it to open the task. <strong>📌</strong> on any task or deliverable row pins it to its board the same way. A <strong>+ Meeting</strong> card is dated and can carry a link to the notes (Loop page); highlight words in it and click <strong>✂ Task from selection</strong> to pull a task out while the note keeps its text. A <strong>heading</strong> rolls up the linked cards stacked beneath it (open count, next deadline, who). The <strong>📅 Meetings</strong> list beside the sub-code tiles shows every meeting-priority task on this program (title + date); click one to open <strong>that meeting\'s own board</strong> — notes to bring before, notes taken during — and past meetings fold behind "Past (n)" so old notes stay reachable without clutter. <strong>📋 On the docket</strong> above a board is everything open on this code — every task that is yours, as dashed live cards; drag one onto the board to give it a place, or open <strong>⊞ Sort 2×2</strong> where tasks sit in the box their priority maps to (Do now = urgent · Up next = high · Steady = med · Park = low) and dragging between boxes <strong>changes the priority</strong>. Thoughts you have not sorted wait in <strong>💭 Ideas</strong>; the <strong>👥 Delegate</strong> bin beside it is an action, not a level — drop a task there and the assignment picker opens, drop a sticky there to flag it for hand-off (promoting it opens the Team section first), and everything on this code that others currently hold is listed there. ↗ on a card assigns it; ◖ on a deliverable passes the baton — the same controls sit on ☰ List and ▬ Timeline rows. <strong>☰ List</strong> is the full per-sub-code ledger of every task and deliverable.'
   },
   payPeriodBar: {
     title: 'Pay-period bar — logged hours only',
@@ -20003,7 +20002,7 @@ const INFO_COPY = {
   },
   tsAudit: {
     title: 'Import & Audit — reconciling against your spreadsheet',
-    body: 'Treats your timesheet spreadsheet as the <strong>source of truth</strong> and compares it against logged time (<code>wt_completed</code>) <strong>code by code, day by day</strong> — only inside the sheet\'s own date range, so nothing outside it is judged. Comparison is by <strong>daily total per billing code</strong>, not line by line: three tracker entries against one code on one day are compared as their sum, which is the only honest reading. Days the tracker <strong>under-logged</strong> are pre-selected to top up; days it logged more, or logged work absent from the sheet, are <strong>flagged but never pre-selected</strong> — removing billed time is always your explicit call. A day whose hours belong to a completed <strong>work block or session</strong> shows 🔒 and can\'t be touched here: un-tick it at source instead, so the block\'s own record stays true. Applying is one undoable step, and re-importing the same sheet reads as in sync rather than doubling anything. <strong>Granularity follows your sheet</strong>: an export with no sub-code / category column only asserts totals per billing code, so the comparison drops to <strong>project level</strong> rather than flagging everything. If the sheet names several staff it picks one (never importing a colleague\'s hours by accident), and <strong>non-chargeable</strong> lines are included by default with a toggle to leave them out.'
+    body: 'Treats your timesheet spreadsheet as the <strong>source of truth</strong> and compares it against logged time (<code>wt_completed</code>) <strong>code by code, day by day</strong> — only inside the sheet\'s own date range, so nothing outside it is judged. Comparison is by <strong>daily total per billing code</strong>, not line by line: three tracker entries against one code on one day are compared as their sum, which is the only honest reading. Days the tracker <strong>under-logged</strong> are pre-selected to top up; days it logged more, or logged work absent from the sheet, are <strong>flagged but never pre-selected</strong> — removing billed time is always your explicit call. A day whose hours belong to a logged <strong>step</strong> (or a work session from before those were retired) shows 🔒 and can\'t be touched here: un-tick the step at source instead, so its own record stays true. Applying is one undoable step, and re-importing the same sheet reads as in sync rather than doubling anything. <strong>Granularity follows your sheet</strong>: an export with no sub-code / category column only asserts totals per billing code, so the comparison drops to <strong>project level</strong> rather than flagging everything. If the sheet names several staff it picks one (never importing a colleague\'s hours by accident), and <strong>non-chargeable</strong> lines are included by default with a toggle to leave them out.'
   },
   tsViews: {
     title: 'Pay Period vs Month — two different meters',
@@ -20110,12 +20109,12 @@ const _TAB_TIPS = {
       '<strong>⋯ → Make this a task</strong> turns a sticky into an Inbox task and the card into a <strong>live linked card</strong> (due, status, who holds it — tap to open). From the Delegate box it opens the task\'s Team section first. <strong>📌</strong> on any row pins an existing item to its board; <strong>💭</strong> on a task jumps back to the sticky it came from.',
       '<strong>📅 Meetings</strong> (beside the sub-code tiles) lists this program\'s meeting-priority tasks by date; click one to open that meeting\'s own board for notes to bring and notes taken. Past meetings fold behind "Past (n)". From My Tasks, the 📅💭 chip on a meeting row jumps straight to its board. <strong>📋 On the docket</strong> above a board shows everything open on that code as dashed live cards — drag one onto the board to place it; in <strong>⊞ Sort 2×2</strong> tasks sit by priority and dragging between boxes changes it; <strong>💭 Ideas</strong> holds unsorted thoughts and <strong>👥 Delegate</strong> is the hand-off bin. ↗ assigns, ◖ passes a baton — from cards, ☰ List rows and ▬ Timeline rows alike.',
       '<strong>+ Meeting</strong> adds a dated notes card (paste from Loop, keep the link). Highlight words, click <strong>✂ Task from selection</strong> — the task is created and the note keeps its text. A <strong>heading</strong> rolls up the linked cards stacked under it: open count, next deadline, baton holders.',
-      '<strong>☰ List</strong> is the full ledger: every task, session, subtask and deliverable grouped by sub-code. Click a <strong>project card</strong> there to expand it and see sessions/subtasks.',
-      'Use <strong>+ Add Session</strong> to create work items within a project.',
-      'Sessions can have <strong>subtasks</strong>, timers, and be delegated to team members.',
-      'Un-ticking a completed item <strong>retracts its logged time entry</strong> (undo toast) so hours never count twice — and a logged subtask or block must be un-ticked before it can be deleted.',
+      '<strong>☰ List</strong> is the full ledger: every task with its steps, and every deliverable, grouped by sub-code.',
+      'Use <strong>+ Add Task</strong> to add work to a program, and break it into <strong>steps</strong> in the task form — each step can carry its own date and hours.',
+      '<strong>Work sessions and subtasks were retired</strong> (Dec 2026). Any that existed were converted to tasks with steps the first time the app loaded afterwards; a finished session that still has open subtasks is left in the list as it was until you tick or delete them.',
+      'Un-ticking a completed item <strong>retracts its logged time entry</strong> (undo toast) so hours never count twice — and a logged step must be un-ticked before it can be deleted.',
       'Person pills mark who\'s involved: <strong>↗ Name</strong> = tagged via Assign-to (item stays yours to track), <strong>👤 rows</strong> = Team deliverables billed to this code — including items you handed off.',
-      '<strong>⇄ Hand off as deliverable</strong> (work-item edit modal) moves a session or subtask to Team Deliverables with a ready-made relay — their work leg, then your review. It leaves this project\'s planning; a handed-off subtask\'s hours also leave its parent so nothing counts twice.',
+      '<strong>⇄ Hand off as deliverable</strong> (👥 in the task form) moves a task to Team Deliverables with a ready-made relay — their work leg, then your review. It leaves this project\'s planning, and steps already logged are left out of the hand-off estimate so nothing counts twice.',
       'The <strong>✓ Completed</strong> toggle in the header hides or shows completed rows — the "open / total" counts on each sub-code header always count everything either way. The setting is per-device.',
       '<strong>Hide</strong> inactive projects to keep the view clean.',
       'Manage project codes, billing codes, and colors in <strong>Settings → Manage Projects</strong>.'
@@ -20145,7 +20144,7 @@ const _TAB_TIPS = {
       'Each period\'s target is <strong>weekdays × your h/day</strong> (80h or 88h). Weekend overtime counts as logged — running over flags flex time.',
       'All hours snap to <strong>quarter-hour increments</strong> automatically.',
       '<strong>Unscheduled holds</strong> (items parked in a month with no date) count in the month total but not in any period or week bar — click the holds line to schedule them in Capacity.',
-      '<strong>⬆ Import &amp; Audit</strong> reconciles a timesheet spreadsheet against your logged time — a <strong>code-by-code, day-by-day</strong> comparison inside the sheet\'s date range. Under-logged days are pre-ticked to top up; over-logged days and time missing from the sheet are flagged but never removed unless you say so. 🔒 days belong to a completed block or session — un-tick those at source. Nothing is written until you apply, and applying is undoable.',
+      '<strong>⬆ Import &amp; Audit</strong> reconciles a timesheet spreadsheet against your logged time — a <strong>code-by-code, day-by-day</strong> comparison inside the sheet\'s date range. Under-logged days are pre-ticked to top up; over-logged days and time missing from the sheet are flagged but never removed unless you say so. 🔒 days belong to a logged step — un-tick it at source. Nothing is written until you apply, and applying is undoable.',
       'The audit reads a <strong>BigTime Timesheet Detail export</strong> as-is (Project · Staff Member · Category · Date · Input · N/C · Notes) — totals rows are ignored, and if the sheet has no <strong>Category</strong> data it compares at <strong>project level</strong>, since that\'s all the sheet actually claims. Filters at the top pick <strong>whose</strong> hours to read and whether to include <strong>non-chargeable</strong> time (leave, overhead).',
       'Outstanding <strong>▣ block rows</strong> log just that block when ticked — the parent task stays open and only closes from its own row.',
       'Set your <strong>hours/day capacity</strong> in the toolbar.'
@@ -20361,6 +20360,154 @@ function _migrateTaskWaitingNotes() {
   if (changed) save('wt_tasks', tasks);
 }
 
+// ── Sessions & subtasks retired (Dec 2026) ─────────────────────────────────
+// Converts what is left in wt_bigprojs into plain tasks with steps. Runs at
+// every init (after the cloud merge), is a no-op once the store is empty, and
+// is safe to run twice: a session becomes a task with the SAME id and a
+// subtask becomes a step with the SAME id, so a session whose task already
+// exists is recognised as a stale copy and dropped rather than duplicated.
+// Full rules + the cases it refuses: docs/session-retirement-plan-2026-12.md.
+//   open session                → task (hours → est, date → due, name "Project: desc")
+//   open plain subtask          → step on that task
+//   open subtask a step can't hold (own code / people / recurrence / spread /
+//     hold month / separate work date / notes / timer, or a recurring parent)
+//                               → its own task; the parent's est drops by its hours
+//   done subtask                → done step, its ledger entry gains _blockRef
+//                                 (_srcRef is never removed)
+//   done session, mine, billed  → retired — its wt_completed entry is the record
+//   done session, delegated or never billed → task with completed: true
+//   done session with OPEN subtasks → left in wt_bigprojs untouched (owner decides)
+// Ledger entries are never created, deleted or re-valued here.
+const _BP_BACKUP_KEY = 'wt_bigprojs_premigration';   // device-local, never in SYNC_KEYS
+function _migrateBigProjsToTasks() {
+  if (!Array.isArray(bigProjs) || !bigProjs.length) return null;
+  const taskIds = new Set(tasks.map(t => t.id));
+  const mineOnly = d => { const a = normDelegated(d); return !a.length || (a.length === 1 && a[0] === 'Me'); };
+  const hrs = v => Math.max(0, Number(v) || 0);
+  const entryFor = (rec, ref) => completed.find(c => (rec.entryId && c.id === rec.entryId) || c._srcRef === ref);
+  const mk = (src, bp, name, sc) => {
+    const w = (src.waiting || '').trim(), nt = (src.notes || '').trim();
+    const t = {
+      id: src.id, name, project: bp.project || '', subCode: src.subCode || sc || '',
+      priority: src.priority || 'med', due: src.date || '', est: hrs(src.hours), category: '',
+      waiting: '', notes: [w ? '⏳ ' + w : '', nt].filter(Boolean).join(' · '),
+      timer: src.timer || 0, timerStart: src.timerStart || null, completed: false
+      // no createdAt: the entry date is unknown and the timeline must not guess a start
+    };
+    ['workDate', 'workSpread', 'allocMonth', 'delegatedTo', 'recurrence', 'status', 'ownerStatus', 'ownerStatusAt', 'completedAt', 'projSortOrder']
+      .forEach(k => { if (src[k] != null && src[k] !== '') t[k] = src[k]; });
+    return t;
+  };
+
+  const newTasks = [], patches = [], refMap = {}, kept = [], addNames = [];
+  const n = { tasks: 0, steps: 0, promoted: 0, retired: 0, held: 0, stale: 0, sessions: 0 };
+  bigProjs.forEach(bp => {
+    if (!bp) return;
+    (bp.members || []).forEach(m => {
+      if (typeof m === 'string' && m.trim() && m !== 'Me' && !PERSONS.includes(m) && !addNames.includes(m)) addNames.push(m);
+    });
+    const pre = bp.name ? bp.name + ': ' : '';
+    const keepSessions = [];
+    (bp.sessions || []).forEach(s => {
+      if (!s) return;
+      n.sessions++;
+      if (!s.id) s.id = uid();
+      const subs = (s.subtasks || []).filter(Boolean);
+      subs.forEach(st => { if (!st.id) st.id = uid(); });
+      if (s.done && subs.some(st => !st.done)) { keepSessions.push(s); n.held++; return; }
+      if (taskIds.has(s.id)) { n.stale++; return; }   // already converted — this is a stale copy
+      const sc = s.subCode || bp.defaultSubCode || '';
+      const recurring = !!s.recurrence;
+      const retire = !!(s.done && mineOnly(s.delegatedTo) && entryFor(s, 'sess_' + bp.id + '_' + s.id));
+      if (retire) { n.retired++; return; }
+      const t = mk(s, bp, pre + (s.desc || 'Work item'), sc);
+      let est = hrs(s.hours);
+      const steps = [];
+      subs.forEach(st => {
+        if (st.done) {
+          if (recurring) return;   // steps can't live on a repeating task; the ledger entry is the record
+          const step = { id: st.id, desc: st.desc || '', date: st.workDate || st.date || '', hours: hrs(st.hours), done: true };
+          const e = entryFor(st, 'sub_' + bp.id + '_' + s.id + '_' + st.id);
+          if (e) { step.entryId = e.id; patches.push([e, s.id + '_' + st.id]); }
+          steps.push(step); refMap[st.id] = s.id; n.steps++;
+          return;
+        }
+        const odd = recurring || !!st.recurrence || !!st.workSpread || !mineOnly(st.delegatedTo)
+          || (st.subCode && st.subCode !== sc)
+          || (st.workDate && st.date && st.workDate !== st.date)
+          || (!st.date && !st.workDate && st.allocMonth)
+          || (st.notes || '').trim() || (st.waiting || '').trim()
+          || st.timer > 0 || st.timerStart;
+        if (odd) {
+          // Its hours leave the parent exactly once (Math invariant #7). A
+          // repeating parent never subtracted its subtasks, so it keeps its est.
+          if (!recurring) est = Math.max(0, est - hrs(st.hours));
+          refMap[st.id] = st.id;
+          if (taskIds.has(st.id)) { n.stale++; return; }
+          newTasks.push(mk(st, bp, pre + (st.desc || 'Subtask'), sc)); taskIds.add(st.id); n.promoted++;
+        } else {
+          steps.push({ id: st.id, desc: st.desc || '', date: st.workDate || st.date || '', hours: hrs(st.hours), done: false });
+          refMap[st.id] = s.id; n.steps++;
+        }
+      });
+      if (steps.length) {
+        t.blocks = steps;
+        // Same floor saveEditTask applies: a task never says less than its steps add up to.
+        est = Math.max(est, steps.reduce((a, b) => a + (b.hours || 0), 0));
+      }
+      t.est = est;
+      if (s.done) t.completed = true;
+      newTasks.push(t); taskIds.add(s.id); refMap[s.id] = s.id; n.tasks++;
+    });
+    if (keepSessions.length) kept.push(Object.assign({}, bp, { sessions: keepSessions }));
+  });
+
+  // Only held sessions left and nothing new to do → leave everything alone.
+  if (n.sessions === n.held && kept.length === bigProjs.length && !addNames.length) return null;
+
+  // Safety copy first. No copy → no migration.
+  try {
+    const prev = JSON.parse(localStorage.getItem(_BP_BACKUP_KEY) || '[]');
+    const list = Array.isArray(prev) ? prev : [];
+    list.push({ at: new Date().toISOString(), bigProjs: JSON.parse(JSON.stringify(bigProjs)), relinkedEntryIds: patches.map(x => x[0].id) });
+    // keep the first copy (the original) and the most recent few
+    localStorage.setItem(_BP_BACKUP_KEY, JSON.stringify(list.length > 5 ? [list[0]].concat(list.slice(-4)) : list));
+  } catch (e) {
+    console.error('Session migration skipped — could not write the safety copy:', e);
+    showSyncToast('Work items were left as they are — this device has no room for a safety copy.', 'warn');
+    return null;
+  }
+
+  patches.forEach(([e, ref]) => { e._blockRef = ref; });
+  newTasks.forEach(t => tasks.push(t));
+  bigProjs = kept;
+  if (addNames.length) { addNames.forEach(m => PERSONS.push(m)); savePersons(); }
+  // Board links follow the item: session → its task, subtask → its own task or its parent's.
+  let cardsChanged = false;
+  boardCards.forEach(c => {
+    const r = c && c.ref;
+    if (!r || (r.type !== 'session' && r.type !== 'subtask') || !refMap[r.id]) return;
+    c.ref = { type: 'task', id: refMap[r.id], label: r.label || '' };
+    cardsChanged = true;
+  });
+  // Tasks first: if anything interrupts the saves, the next run sees the
+  // tasks already there and drops the leftover sessions as stale copies.
+  save('wt_tasks', tasks);
+  if (patches.length) save('wt_completed', completed);
+  if (cardsChanged) save('wt_board_cards', boardCards);
+  save('wt_bigprojs', bigProjs);
+
+  const bits = [];
+  if (n.tasks) bits.push(`${n.tasks} work item${n.tasks > 1 ? 's' : ''} → task${n.tasks > 1 ? 's' : ''}`);
+  if (n.steps) bits.push(`${n.steps} subtask${n.steps > 1 ? 's' : ''} → step${n.steps > 1 ? 's' : ''}`);
+  if (n.promoted) bits.push(`${n.promoted} subtask${n.promoted > 1 ? 's' : ''} → own task${n.promoted > 1 ? 's' : ''}`);
+  if (n.retired) bits.push(`${n.retired} finished & billed retired (time entries kept)`);
+  if (addNames.length) bits.push(`${addNames.length} name${addNames.length > 1 ? 's' : ''} added to the roster`);
+  if (n.held) bits.push(`${n.held} left as-is: done with open subtasks — see ☰ List`);
+  if (bits.length) showSyncToast('Work sessions are now tasks with steps — ' + bits.join(' · ') + '.', n.held ? 'warn' : 'success');
+  return n;
+}
+
 function initApp() {
   try {
     if (_currentUser) {
@@ -20369,6 +20516,7 @@ function initApp() {
     _appInitialized = true;
     _auditBatonMirrors();   // heal any deliverable↔mirror drift before first render
     _migrateTaskWaitingNotes();   // fold legacy task "waiting" into notes (field retired Sep 2026)
+    _migrateBigProjsToTasks();    // sessions/subtasks → tasks with steps (retired Dec 2026)
 
     populateProjectSelects();
     _restoreFilters();

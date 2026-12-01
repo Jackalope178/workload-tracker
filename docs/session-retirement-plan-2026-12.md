@@ -1,6 +1,8 @@
 # Retiring sessions and subtasks — audited plan (Dec 2026)
 
-Status: **planned, not started.** The owner decided on Dec 1, 2026 to retire
+Status: **Stages A and B shipped (Dec 2026); Stage C not started.** See
+"As built" at the end for where the build differs from this plan. The
+owner decided on Dec 1, 2026 to retire
 "big projects" (`wt_bigprojs`: sessions and their subtasks) in favour of
 plain tasks with **steps** (`task.blocks[]`). This is the plan from a
 read-only code audit run that day. Function names are the anchors; line
@@ -100,3 +102,79 @@ entry linkage.
 How much real session data exists; whether `bp.members` holds names
 missing from the roster; whether session `notes` should stay apart from
 `waiting` text.
+
+## As built — Stages A and B (Dec 2026)
+
+Owner's answers before the build: there is no real session data in use, and
+project member names missing from the roster should be merged into it.
+
+**Stage A.** ☰ List's "+ Add Project" became **+ Add Task**
+(`openAddTaskForProject`), and the session-row "+" (add subtask) and ⚡
+(auto-plan) buttons are gone. The Add Project modal, `confirmAddProject`,
+`openAddSubtaskModal` and `autoPlanSessionRemainder` are now unreachable and
+left for Stage C. Existing rows still edit, complete and un-tick.
+
+**Stage B.** `_migrateBigProjsToTasks()` runs in `initApp()` right after
+`_migrateTaskWaitingNotes()`. Scenario `30-session-retirement` covers it.
+Differences from the plan above, each deliberate:
+
+- **Timers migrate.** Sessions and tasks store timers the same way
+  (`timer` seconds + `timerStart` ms), so a session timer — running or
+  paused — moves to the task as is. Only a *subtask* timer has nowhere to
+  go on a step, so such a subtask becomes its own task.
+- **Only one case is held back:** a done session that still has open
+  subtasks. It stays in `wt_bigprojs` exactly as it was and converts on the
+  next load after the owner ticks or deletes the open subtasks. There is no
+  banner — the migration toast names the count once and the rows stay
+  visible in ☰ List.
+- **Roster merge is automatic** (the owner said so): names in `bp.members`
+  that are not in `wt_persons` are appended.
+- **Done sessions.** Mine + has a ledger entry → retired (the entry is the
+  record, like any completed task). Delegated, or never billed → kept as a
+  task with `completed: true`, so nothing is lost and the person meters
+  keep reading `completedAt`. `completedAt` is copied when present and
+  never derived.
+- **Subtask notes or waiting text** make a subtask "odd" (own task), so the
+  text is never dropped. A subtask's *priority* is dropped when it becomes
+  a step — steps have none.
+- **Idempotency is id reuse only.** A synced list of converted ids was
+  considered and rejected: restoring a pre-migration backup would restore
+  the sessions but not clear the list, and the sessions would be silently
+  dropped as "already converted". The cost of the simpler rule is the
+  known limit below.
+- **Safety copy** holds the raw `wt_bigprojs` plus the ids of the ledger
+  entries that gained `_blockRef` — not a full copy of `wt_completed`,
+  which could exceed the localStorage quota. Up to five copies are kept
+  (always the first, plus the most recent).
+
+Behaviour changes to know about:
+
+- An **undated open subtask** planned nowhere before (its hours left the
+  parent and landed on no day). As an undated step its hours stay in the
+  task's remainder and ride the due date. Capacity can go up by exactly
+  those hours.
+- **A task with `completed: true` now plans nothing** (`plannedItems`).
+  This was a pre-existing gap found during the build: a co-assigned task
+  marked complete from the Team tab, a task closed by a project close-out,
+  or a baton mirror closed by `_closeBatonMirror` kept counting as planned
+  load. The conversion relies on the fix.
+- **A done session kept as a `completed: true` task no longer shows in
+  ☰ List**, which lists open tasks only (done sessions used to show there
+  under ✓ Completed and count in the "open / total" figure). It shows on
+  the Team tab when delegated and on ▬ Timeline with ✓ Done.
+- Ledger entries of retired sessions keep `_srcRef`, so the timesheet audit
+  import still treats them as locked, and there is no longer a session to
+  un-tick. They can only be changed by editing the time entry directly.
+
+Known limits:
+
+- A stale device that pushes old `wt_bigprojs` back after its converted
+  task was **completed** (and so removed from `wt_tasks`) re-creates that
+  task as open. A converted task that still exists is recognised and the
+  stale session dropped.
+- Two linked board cards can end up pointing at the same task (a session
+  card and one of its subtask cards). Both stay — a duplicate is better
+  than a dead card.
+
+Stage C (deleting the session/subtask code) is safe to start once
+`wt_bigprojs` is `[]` on every device that still holds data.

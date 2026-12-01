@@ -1,13 +1,13 @@
 // The docket (Sep 2026): a sub-code board is an idea board AND the read-out
-// of what is queued on that code. Every open task / work item / subtask that
-// is mine appears as a VIRTUAL live card (dashed) on the docket strip; drag
+// of what is queued on that code. Every open task that is mine appears as a VIRTUAL live card (dashed) on the docket strip; drag
 // one onto the canvas and it becomes a stored, positioned card; remove it
 // and it returns to the strip. In ⊞ Sort 2×2, linked cards sit in the box
 // their PRIORITY maps to and dropping one in a box CHANGES the priority
 // (urgent/high/med/low ↔ Do now/Schedule/Delegate/Park); the tray is 💭
 // Ideas for unsorted stickies. Meetings, completed and delegated-away items
-// never enter. ↗ Assign and ◖ Baton are reachable from cards, ☰ List rows
-// and ▬ Timeline rows.
+// never enter; a task's steps ride with it and never become cards of their
+// own (sessions/subtasks retired Dec 2026). ↗ Assign and ◖ Baton are
+// reachable from cards, ☰ List rows and ▬ Timeline rows.
 const { launch, step, done } = require('./_lib');
 
 (async () => {
@@ -28,9 +28,11 @@ const { launch, step, done } = require('./_lib');
       { id: '_t4', name: 'A meeting', project: 'pa', subCode: 'sc1', priority: 'meeting', due: '2026-10-01', est: 1, completed: false, timer: 0, timerStart: null },
       { id: '_t5', name: 'Done one', project: 'pa', subCode: 'sc1', priority: 'med', due: '2026-09-01', est: 1, completed: true, timer: 0, timerStart: null },
       { id: '_t6', name: 'Theirs', project: 'pa', subCode: 'sc1', priority: 'med', due: '2026-10-03', est: 1, completed: false, timer: 0, timerStart: null, delegatedTo: ['Jordan K'] },
-      { id: '_t7', name: 'Other code', project: 'pa', subCode: '', priority: 'med', due: '2026-10-03', est: 1, completed: false, timer: 0, timerStart: null }
+      { id: '_t7', name: 'Other code', project: 'pa', subCode: '', priority: 'med', due: '2026-10-03', est: 1, completed: false, timer: 0, timerStart: null },
+      { id: '_t8', name: 'Work item', project: 'pa', subCode: 'sc1', priority: 'med', due: '2026-10-10', est: 3, completed: false, timer: 0, timerStart: null,
+        blocks: [{ id: '_k1', desc: 'Sub bit', date: '2026-10-08', hours: 1, done: false }] }
     ],
-    wt_bigprojs: [{ id: '_bp', name: 'Big', project: 'pa', sessions: [{ id: '_s1', num: 1, desc: 'Work item', date: '2026-10-10', hours: 3, done: false, subCode: 'sc1', priority: 'med', subtasks: [{ id: '_st1', desc: 'Sub bit', date: '2026-10-08', hours: 1, done: false, priority: 'high' }] }] }],
+    wt_bigprojs: [],
     wt_team: [{ id: '_d1', name: 'Deliverable', owner: 'Jordan K', owners: ['Jordan K'], project: 'pa', subCode: 'sc1', due: '2026-10-15', status: 'in-progress', est: 3, relay: [{ kind: 'work', who: 'Jordan K', est: 2, due: '2026-10-10' }, { kind: 'review', who: 'Me', est: 1, due: '2026-10-15' }], relayStage: 0, activeOwner: 'Jordan K' }]
   });
 
@@ -42,7 +44,7 @@ const { launch, step, done } = require('./_lib');
     const canvasRefs = [...document.querySelectorAll('#boardCanvas .bcard.bc-ref')].map(e => e.querySelector('.bc-ref-name').textContent.trim());
     return { strip, canvasRefs, stored: boardCards.length };
   });
-  step('docket = my open tasks, work items and subtasks on this code, by date; dashed virtual cards, nothing stored', r.strip.map(x => x.name).join('|') === 'Urgent one|Sub bit|Work item|Low one' && r.strip.every(x => x.virtual && x.id.startsWith('v:')) && r.stored === 2, r.strip);
+  step('docket = my open tasks on this code, by date (a step rides with its task, never a card of its own); dashed virtual cards, nothing stored', r.strip.map(x => x.name).join('|') === 'Urgent one|Work item|Low one' && r.strip.every(x => x.virtual && x.id.startsWith('v:')) && r.stored === 2, r.strip);
   step('meetings, completed, delegated-away and other-code items never enter; an already-placed task is not doubled', !r.strip.some(x => /meeting|Done one|Theirs|Other code|Already placed/.test(x.name)) && r.canvasRefs.includes('Already placed'), r);
 
   // 2. Drop onto the canvas materialises a stored card; back-to-docket returns it.
@@ -72,16 +74,16 @@ const { launch, step, done } = require('./_lib');
     const after = inQ('do');
     _boardSetQuadrant('_r1', 'park');
     const t3 = tasks.find(t => t.id === '_t3').priority;
-    _boardSetQuadrant('v:session:_s1', 'schedule');
-    const s1 = bigProjs[0].sessions[0].priority;
+    _boardSetQuadrant('v:task:_t8', 'schedule');
+    const t8 = tasks.find(t => t.id === '_t8').priority;
     const before = tasks.find(t => t.id === '_t1').priority;
     _boardSetQuadrant('v:task:_t1', 'tray');
     const unchanged = tasks.find(t => t.id === '_t1').priority === before;
-    return { layout, trayLabel, t2: t2.priority, stored, after, t3, s1, unchanged };
+    return { layout, trayLabel, t2: t2.priority, stored, after, t3, t8, unchanged };
   });
-  step('linked cards sit by priority: urgent→Do now, high→Up next, med→Steady, low→Park; the sticky waits in 💭 Ideas; what others hold sits in 👥 Delegate', r.layout.do.includes('Urgent one') && r.layout.schedule.includes('Already placed') && r.layout.schedule.includes('Sub bit') && r.layout.steady.includes('Work item') && r.layout.park.includes('Low one') && r.layout.tray.includes('An idea') && r.trayLabel.includes('Ideas') && r.layout.delegate.includes('Theirs') && r.layout.delegate.includes('Deliverable'), r.layout);
+  step('linked cards sit by priority: urgent→Do now, high→Up next, med→Steady, low→Park; the sticky waits in 💭 Ideas; what others hold sits in 👥 Delegate', r.layout.do.includes('Urgent one') && r.layout.schedule.includes('Already placed') && r.layout.steady.includes('Work item') && !Object.values(r.layout).some(q => q.includes('Sub bit')) && r.layout.park.includes('Low one') && r.layout.tray.includes('An idea') && r.trayLabel.includes('Ideas') && r.layout.delegate.includes('Theirs') && r.layout.delegate.includes('Deliverable'), r.layout);
   step('dropping a docket card into Do now sets the task to urgent (saved) and it moves box', r.t2 === 'urgent' && r.stored === 'urgent' && r.after.includes('Low one'), r);
-  step('stored linked cards and work items follow the same rule; dropping a task in Ideas never changes it', r.t3 === 'low' && r.s1 === 'high' && r.unchanged, r);
+  step('stored linked cards and other docket tasks follow the same rule; dropping a task in Ideas never changes it', r.t3 === 'low' && r.t8 === 'high' && r.unchanged, r);
 
   // 4. ↗ / ◖ from cards, list rows and the timeline; the baton menu offers Pass → for my relay leg.
   r = await page.evaluate(() => {
@@ -93,15 +95,14 @@ const { launch, step, done } = require('./_lib');
     _setProjView('timeline');
     const tlBaton = !!document.querySelector('.tl-row[data-key="team:_d1"] button[onclick*="showBatonMenu"]');
     const tlAssign = !!document.querySelector('.tl-row[data-key="task:_t1"] button[onclick*="showTaskAssignDropdown"]');
-    const tlAssignSub = !!document.querySelector('.tl-row[data-key="subtask:_st1"] button[onclick*="showAssignDropdown"]');
     // my leg: advance the relay to Me and open the menu
     const d = teamItems.find(x => x.id === '_d1'); d.relayStage = 1; d.activeOwner = 'Me'; save('wt_team', teamItems);
     showBatonMenu({ currentTarget: document.body, stopPropagation() {} }, '_d1');
     const menu = [...document.querySelectorAll('#dropdownMenu .dropdown-item')].map(e => e.textContent.trim());
     closeDropdown();
-    return { assignOnCard, listBaton, tlBaton, tlAssign, tlAssignSub, menu };
+    return { assignOnCard, listBaton, tlBaton, tlAssign, menu };
   });
-  step('↗ Assign sits on task cards and timeline rows; ◖ Baton on ☰ List and timeline deliverable rows', r.assignOnCard && r.listBaton && r.tlBaton && r.tlAssign && r.tlAssignSub, r);
+  step('↗ Assign sits on task cards and timeline rows; ◖ Baton on ☰ List and timeline deliverable rows', r.assignOnCard && r.listBaton && r.tlBaton && r.tlAssign, r);
   step('the baton menu on my relay leg offers ✓ Finish (last leg) / ↩ Send back / open', r.menu.some(m => m.includes('Finish')) && r.menu.some(m => m.includes('Send back')) && r.menu.some(m => m.includes('Open deliverable')), r.menu);
 
   // 4b. The Delegate bin: a sticky is flagged; a task opens the assignment picker; assigning away moves it docket → bin.

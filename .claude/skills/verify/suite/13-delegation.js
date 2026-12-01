@@ -1,7 +1,8 @@
 // Delegation (Assign-to) invariants: tagging a task to someone else moves it
 // off My Tasks (it renders on Team Deliverables); co-assigning with Me keeps
-// it on My Tasks BY DESIGN; the assign dropdown never leaks its task target
-// into a later session/subtask dropdown; the Projects-tab row updates live.
+// it on My Tasks BY DESIGN; the assign dropdown never leaks one task's target
+// or checked state into the next task's dropdown; the Projects-tab row
+// updates live.
 const { launch, step, done } = require('./_lib');
 
 (async () => {
@@ -11,9 +12,12 @@ const { launch, step, done } = require('./_lib');
     wt_persons: ['Jordan K'],
     wt_projects_meta: { overhead: { label: 'Overhead', color: '#4a7', billingCode: 'T-0', subCodes: [], tags: [] } },
     wt_tasks: [
-      { id: '_t1', name: 'TaskAlpha', project: 'overhead', subCode: '', priority: 'med', due: '2027-01-20', est: 2, timer: 0, timerStart: null, completed: false }
+      { id: '_t1', name: 'TaskAlpha', project: 'overhead', subCode: '', priority: 'med', due: '2027-01-20', est: 2, timer: 0, timerStart: null, completed: false },
+      // The former work item — a plain task with a step since sessions retired (Dec 2026).
+      { id: '_t2', name: 'Rollout: TaskGamma', project: 'overhead', subCode: '', priority: 'med', due: '2027-01-22', est: 3, timer: 0, timerStart: null, completed: false,
+        blocks: [{ id: '_k1', desc: 'Outline', date: '', hours: 1, done: false }] }
     ],
-    wt_bigprojs: [{ id: '_bp1', name: 'Rollout', project: 'overhead', sessions: [{ id: '_s1', desc: 'SessionGamma', date: '2027-01-22', hours: 3, done: false, subCode: '', priority: 'med', timer: 0, timerStart: null, subtasks: [] }] }]
+    wt_bigprojs: []
   });
   // 1. Assign the task to a teammate via the Projects-tab ↗ flow.
   let r = await page.evaluate(() => {
@@ -34,22 +38,26 @@ const { launch, step, done } = require('./_lib');
   step('task appears on Team Deliverables', r.onTeam, r.onTeam);
   step('task leaves Capacity (plannedItems)', !r.planned, r.planned);
 
-  // 2. Dropdown hygiene: opening the SESSION dropdown right after must target
-  //    the session — a stale _assignTaskId used to retarget the old task.
+  // 2. Dropdown hygiene: opening ANOTHER task's dropdown right after must
+  //    target that task and show its own (empty) checks — a stale
+  //    _assignTaskId used to retarget the old item.
   r = await page.evaluate(() => {
-    showAssignDropdown({ stopPropagation() {}, currentTarget: document.body }, '_bp1', '_s1');
-    const menu = document.getElementById('assignDropdown').innerHTML;
-    const targetsSession = menu.includes("togglePersonAssignment(") && !menu.includes('toggleTaskPersonAssignment');
-    togglePersonAssignment('Jordan K');
+    showTaskAssignDropdown({ stopPropagation() {}, currentTarget: document.body }, '_t2');
+    const items = [...document.querySelectorAll('#assignDropdown .assign-dd-item')];
+    const checks = items.map(e => e.querySelector('.assign-dd-check').textContent.trim());
+    const targetsT2 = _assignTaskId === '_t2' && items.length === 2 && items.every(e => (e.getAttribute('onclick') || '').startsWith('toggleTaskPersonAssignment('));
+    toggleTaskPersonAssignment('Jordan K');
+    const tagSpan = document.getElementById('task-tags-_t2');
     return {
-      targetsSession,
-      sessionDel: JSON.stringify(bigProjs[0].sessions[0].delegatedTo),
-      taskDelUntouched: JSON.stringify(tasks.find(t => t.id === '_t1').delegatedTo)
+      targetsT2, noStaleChecks: checks.every(c => c === ''),
+      t2Del: JSON.stringify(tasks.find(t => t.id === '_t2').delegatedTo),
+      t1DelUntouched: JSON.stringify(tasks.find(t => t.id === '_t1').delegatedTo),
+      rowTagLive: !!tagSpan && tagSpan.innerHTML.includes('Jordan')
     };
   });
-  step('session dropdown targets the session, not the stale task', r.targetsSession, r.targetsSession);
-  step('session gets the assignment; earlier task assignment untouched',
-    r.sessionDel === '["Jordan K"]' && r.taskDelUntouched === '["Jordan K"]', r);
+  step('second task\'s dropdown targets that task with its own (empty) checks, not the stale one', r.targetsT2 && r.noStaleChecks, r);
+  step('second task gets the assignment; earlier task assignment untouched; its row pill updates live',
+    r.t2Del === '["Jordan K"]' && r.t1DelUntouched === '["Jordan K"]' && r.rowTagLive, r);
 
   // 3. Co-assigning Me keeps the task on My Tasks — deliberate design.
   r = await page.evaluate(() => {
