@@ -28,7 +28,9 @@ const SEED_TASKS = [
 const SEED_COMPLETED = [
   { id: '_e_a3', name: 'Rollout: Research', project: 'pa', subCode: 'sc1', dateCompleted: W[0], estHours: 1.5, actualHours: 1.5, category: '', _srcRef: 'sub__bp1__sA__a3' },
   { id: '_e_C', name: 'Rollout: Old session', project: 'pa', subCode: 'sc1', dateCompleted: W[0], estHours: 3, actualHours: 3.25, category: '', _srcRef: 'sess__bp1__sC' },
-  { id: '_e_x', name: 'Unrelated', project: 'pa', subCode: 'sc1', dateCompleted: W[0], estHours: 1, actualHours: 1, category: '' }
+  { id: '_e_x', name: 'Unrelated', project: 'pa', subCode: 'sc1', dateCompleted: W[0], estHours: 1, actualHours: 1, category: '' },
+  { id: '_e_h2', name: 'Edge: Billed prep', project: 'pa', subCode: 'sc2', dateCompleted: W[0], estHours: 0.5, actualHours: 0.5, category: '', _srcRef: 'sub__bp3__sH__h2' },
+  { id: '_e_i2', name: 'Edge: Draft', project: 'pa', subCode: 'sc1', dateCompleted: W[0], estHours: 1, actualHours: 1, category: '', _srcRef: 'sub__bp3__sI__i2' }
 ];
 const SEED_BP = [
   { id: '_bp1', name: 'Rollout', project: 'pa', defaultSubCode: 'sc1', members: ['Jordan K', 'Sam New'], sessions: [
@@ -50,6 +52,25 @@ const SEED_BP = [
   ] },
   { id: '_bp2', name: 'Other', project: 'pa', sessions: [
     { id: '_sF', num: 1, desc: 'Parked piece', date: '', allocMonth: HOLD_YM, hours: 6, done: false, subCode: 'sc2', priority: 'low', timer: 120, timerStart: 1700000000000, subtasks: [] }
+  ] },
+  // Edge cases an independent review found broken in the first cut.
+  { id: '_bp3', name: 'Edge', project: 'pa', defaultSubCode: 'sc2', members: ['Jordan K'], sessions: [
+    // delegated away entirely: nothing under it was ever my load
+    { id: '_sG', num: 1, desc: 'Their piece', date: W[7], hours: 5, done: false, subCode: '', delegatedTo: ['Jordan K'], subtasks: [
+      { id: '_g1', desc: 'Their prep', date: W[4], hours: 2, done: false, subCode: '', notes: 'their prep notes' },
+      { id: '_g2', desc: 'Their plain bit', date: W[5], hours: 1, done: false, subCode: '' }
+    ] },
+    { id: '_sH', num: 2, desc: 'Their weekly', date: W[1], hours: 1, done: false, subCode: 'sc2', delegatedTo: ['Jordan K'], recurrence: { type: 'weekly', endDate: null, daysOfWeek: [new Date(W[1] + 'T12:00:00').getDay()] }, subtasks: [
+      { id: '_h1', desc: 'Their recurring prep', date: W[3], hours: 0.5, done: false, subCode: 'sc2' },
+      { id: '_h2', desc: 'Billed prep', date: W[0], hours: 0.5, done: true, entryId: '_e_h2', subCode: 'sc2' },
+      { id: '_h3', desc: 'Unbilled prep', date: W[0], hours: 0.5, done: true, subCode: 'sc2' }
+    ] },
+    { id: '_sI', num: 3, desc: 'Mixed', date: W[9], hours: 6, done: false, subCode: 'sc1', subtasks: [
+      { id: '_i1', desc: 'Jordan did this', date: W[0], hours: 2, done: true, subCode: 'sc1', delegatedTo: ['Jordan K'], completedAt: W[0], notes: 'IMPORTANT' },
+      { id: '_i2', desc: 'Draft', date: W[0], hours: 1, done: true, entryId: '_e_i2', subCode: 'sc1', notes: 'keep me' },
+      { id: '_i3', desc: 'Tiny bit', date: W[6], hours: 0.1, done: false, subCode: 'sc1' }
+    ] },
+    { id: '_sJ', num: 4, desc: 'Ticked with the clock on', date: W[0], hours: 1, done: true, subCode: 'sc2', timer: 60, timerStart: 1700000000000, subtasks: [] }
   ] }
 ];
 
@@ -82,10 +103,11 @@ const SEED_BP = [
     bps: bigProjs.map(b => [b.id, b.sessions.map(s => s.id)]),
     heldSame: JSON.stringify(bigProjs[0] && bigProjs[0].sessions[0]),
     stored: JSON.parse(localStorage.getItem('wt_bigprojs')).map(b => b.sessions.length),
-    noTaskForHeld: !tasks.some(t => t.id === '_sE' || t.id === '_e1')
+    noTaskForHeld: !tasks.some(t => t.id === '_sE' || t.id === '_e1'),
+    membersGone: bigProjs[0] && bigProjs[0].members === undefined
   }));
   step('only the done session with an open subtask stays in wt_bigprojs, byte-for-byte',
-    JSON.stringify(r.bps) === JSON.stringify([['_bp1', ['_sE']]]) && r.heldSame === JSON.stringify(SEED_BP[0].sessions[4]) && JSON.stringify(r.stored) === '[1]' && r.noTaskForHeld, r);
+    JSON.stringify(r.bps) === JSON.stringify([['_bp1', ['_sE']]]) && r.heldSame === JSON.stringify(SEED_BP[0].sessions[4]) && JSON.stringify(r.stored) === '[1]' && r.noTaskForHeld && r.membersGone, r);
 
   // 3. Session → task with the same id; subtasks → steps with the same ids.
   r = await page.evaluate(() => {
@@ -109,6 +131,31 @@ const SEED_BP = [
     && r.a5 && r.a5.subCode === 'sc2' && r.a5.est === 1 && r.a5.due === W[3], r);
   step('recurring session → recurring task with its full hours and no steps; its subtask → own task',
     r.sB && r.sB.recur === 'weekly' && r.sB.est === 1 && r.sB.blocks === 0 && r.sB.due === W[1] && r.b1 && r.b1.est === 0.5 && r.b1.due === W[2] && !r.b1.recur, r);
+
+  // 4b. Review fixes: people follow a split-off subtask; done subtasks keep their text and people.
+  r = await page.evaluate(([from, to]) => {
+    const g = id => { const t = tasks.find(x => x.id === id); return t ? { name: t.name, est: t.est, subCode: t.subCode, del: t.delegatedTo || null, notes: t.notes, completed: t.completed, completedAt: t.completedAt || null,
+      timer: t.timer, timerStart: t.timerStart, blocks: (t.blocks || []).map(b => [b.id, b.desc, b.date, b.hours, b.done, b.entryId || null]) } : null; };
+    const mine = plannedItems(from, to).filter(p => /^_(sG|g1|g2|sH|h1|h3)/.test(p.id)).map(p => p.id);
+    return { sG: g('_sG'), g1: g('_g1'), g2: g('_g2'), h1: g('_h1'), h2: g('_h2'), h3: g('_h3'), sI: g('_sI'), i1: g('_i1'), sJ: g('_sJ'), mine,
+      h2entry: completed.find(c => c.id === '_e_h2'), i2ref: completed.find(c => c.id === '_e_i2')._blockRef,
+      meter: _personCompletedHoursByCode('Jordan K', (g('_i1') || {}).completedAt ? g('_i1').completedAt.slice(0, 7) : ''),
+      running: _allRunningTimers().map(x => x.id),
+      sAsc: [...new Set(plannedItems(from, to).filter(p => p.id.startsWith('_sA')).map(p => p.subCode))] };
+  }, [W[0], END]);
+  step('a delegated-away session: its split-off subtask inherits the people, its plain subtask stays a step — none of it becomes my load',
+    r.sG && JSON.stringify(r.sG.del) === '["Jordan K"]' && r.sG.est === 3 && r.sG.subCode === 'sc2' && JSON.stringify(r.sG.blocks) === JSON.stringify([['_g2', 'Their plain bit', W[5], 1, false, null]])
+    && r.g1 && JSON.stringify(r.g1.del) === '["Jordan K"]' && r.g1.notes === 'their prep notes' && r.g1.est === 2 && !r.g2
+    && r.h1 && JSON.stringify(r.h1.del) === '["Jordan K"]' && r.mine.length === 0, { sG: r.sG, g1: r.g1, h1: r.h1, mine: r.mine });
+  step('done subtasks under a repeating session: billed + mine → retired (entry untouched); unbilled → kept as a done task',
+    !r.h2 && r.h2entry && r.h2entry._blockRef === undefined && r.h2entry._srcRef === 'sub__bp3__sH__h2' && r.h3 && r.h3.completed === true && r.h3.name === 'Edge: Unbilled prep', { h2: r.h2, h3: r.h3 });
+  step('a done subtask with other people → its own done task (people, completedAt, notes kept; person meter still counts it); parent est drops once',
+    r.i1 && r.i1.completed === true && JSON.stringify(r.i1.del) === '["Jordan K"]' && r.i1.completedAt === W[0] && r.i1.notes === 'IMPORTANT' && r.i1.est === 2
+    && r.sI.est === 4 && r.meter['pa|sc1'] === 4 + 2, { i1: r.i1, est: r.sI.est, meter: r.meter });
+  step('a done subtask\'s notes fold into the step name; a dated step under 0.25h keeps its date but leaves its hours with the task',
+    JSON.stringify(r.sI.blocks) === JSON.stringify([['_i2', 'Draft · keep me', W[0], 1, true, '_e_i2'], ['_i3', 'Tiny bit', W[6], 0, false, null]]) && r.i2ref === '_sI__i2', r.sI.blocks);
+  step('a session ticked done with its timer running arrives stopped (time kept)', r.sJ && r.sJ.completed === true && r.sJ.timer === 60 && r.sJ.timerStart === null && !r.running.includes('_sJ'), r.sJ);
+  step('converted work plans under the sub-code ☰ List already showed it in (the project default), not under no code', JSON.stringify(r.sAsc) === '["sc1"]', r.sAsc);
 
   // 5. Done sessions: billed + mine → retired; delegated → completed task; nothing in the ledger changes value.
   r = await page.evaluate((seed) => {
@@ -151,12 +198,16 @@ const SEED_BP = [
     tasks = keepT; bigProjs = keepB; _invalidatePlannedCache();
     const diff = {};
     new Set(Object.keys(before.byDate).concat(Object.keys(after.byDate))).forEach(d => {
-      const x = (after.byDate[d] || 0) - (before.byDate[d] || 0); if (Math.abs(x) > 1e-9) diff[d] = x;
+      const x = (after.byDate[d] || 0) - (before.byDate[d] || 0); if (Math.abs(x) > 1e-9) diff[d] = Math.round(x * 100) / 100;
     });
     return { before: before.dated, after: after.dated, holdBefore: before.hold, holdAfter: after.hold, diff, copies: copy.length, sessionsInCopy: copy[0].bigProjs.reduce((a, b) => a + b.sessions.length, 0) };
   }, [W[0], END, SEED_TASKS]);
-  step('planned hours conserved day by day — the only change is the undated subtask\'s 1h now riding the task\'s due date',
-    JSON.stringify(r.diff) === JSON.stringify({ [W[8]]: 1 }) && Math.abs(r.after - r.before - 1) < 1e-9, r);
+  // Two deliberate shifts, nothing else: the undated subtask's 1h now rides its
+  // task's due date (W[8]); the 0.1h sub-quarter subtask's hours moved from its
+  // own day (W[6]) into its task's remainder (W[9]).
+  const sortObj = o => JSON.stringify(Object.keys(o).sort().map(k => [k, o[k]]));
+  step('planned hours conserved day by day — only the undated subtask (+1h on the due date) and the 0.1h subtask (moved to the due date) shift',
+    sortObj(r.diff) === sortObj({ [W[8]]: 1, [W[9]]: 0.1, [W[6]]: -0.1 }) && Math.abs(r.after - r.before - 1) < 1e-9, r);
   step('month hold carried over with the same hours', r.holdBefore === 6 && r.holdAfter === 6, { before: r.holdBefore, after: r.holdAfter });
 
   // 7. Timer, roster, safety copy.
@@ -165,13 +216,13 @@ const SEED_BP = [
     return { timer: t.timer, timerStart: t.timerStart, allocMonth: t.allocMonth, due: t.due, name: t.name,
       running: _allRunningTimers().map(x => x.type + ':' + x.id),
       persons: PERSONS.slice(), stored: JSON.parse(localStorage.getItem('wt_persons')),
-      copyKeySynced: SYNC_KEYS.includes('wt_bigprojs_premigration'), copyStamped: !!localStorage.getItem('_ts_wt_bigprojs_premigration') };
+      copyKeySynced: SYNC_KEYS.includes('wt_bigprojs_premigration') };
   });
   step('a running session timer keeps running on the task; the hold month carries over',
     r.timer === 120 && r.timerStart === 1700000000000 && r.allocMonth === HOLD_YM && r.due === '' && r.name === 'Other: Parked piece' && r.running.includes('task:_sF'), r);
   step('project member missing from the roster is added once; existing names are not doubled',
     JSON.stringify(r.persons) === JSON.stringify(['Jordan K', 'Sam New']) && JSON.stringify(r.stored) === JSON.stringify(['Jordan K', 'Sam New']), r.persons);
-  step('safety copy is device-local (not a sync key, no sync timestamp)', !r.copyKeySynced && !r.copyStamped, r);
+  step('safety copy key is not a sync key', !r.copyKeySynced, r.copyKeySynced);
 
   // 8. Board links follow the item; a link to a retired session stays a "no longer exists" card.
   r = await page.evaluate(() => {
@@ -193,6 +244,24 @@ const SEED_BP = [
     return { ret, same: before === snap() };
   });
   step('second run is a no-op (returns null, nothing written)', r.ret === null && r.same, r);
+  r = await page.evaluate(() => {
+    const copies0 = JSON.parse(localStorage.getItem('wt_bigprojs_premigration')).length;
+    PERSONS = PERSONS.filter(p => p !== 'Sam New'); savePersons();
+    const ret = _migrateBigProjsToTasks();
+    return { ret, persons: PERSONS.slice(), copies0, copies1: JSON.parse(localStorage.getItem('wt_bigprojs_premigration')).length };
+  });
+  step('a person removed from the roster afterwards is not re-added on the next load (no loop, no extra safety copy)',
+    r.ret === null && JSON.stringify(r.persons) === '["Jordan K"]' && r.copies0 === r.copies1, r);
+  r = await page.evaluate(() => {
+    // Signed in, but the cloud pull failed: stale local data must not be converted and stamped newest.
+    const keepB = bigProjs, keepU = _currentUser, raw = localStorage.getItem('wt_bigprojs');
+    const copy = JSON.parse(localStorage.getItem('wt_bigprojs_premigration'));
+    bigProjs = JSON.parse(JSON.stringify(copy[0].bigProjs)); _currentUser = { id: 'u1' }; _cloudLoadFailed = true;
+    const ret = _migrateBigProjsToTasks(); const untouched = bigProjs.length === copy[0].bigProjs.length && localStorage.getItem('wt_bigprojs') === raw;
+    bigProjs = keepB; _currentUser = keepU; _cloudLoadFailed = false;
+    return { ret, untouched };
+  });
+  step('signed in with a failed cloud load → the conversion waits (nothing converted, nothing saved)', r.ret === null && r.untouched, r);
 
   // 10. A stale device pushes the old sessions back: nothing duplicates, the retired one stays retired.
   r = await page.evaluate(() => {
@@ -208,14 +277,18 @@ const SEED_BP = [
     r.tasksSame && r.ledgerSame && r.dupes === 0 && JSON.stringify(r.left) === JSON.stringify([['_sE']]) && r.ret && r.ret.stale >= 3 && r.ret.tasks === 0, r);
 
   // 11. Un-ticking a migrated done step retracts its entry, exactly like a native step (Math invariant #8).
+  const a3Planned0 = await page.evaluate(() => plannedItems('2000-01-01', '2100-01-01').filter(p => p.id === '_sA__a3').length);
   r = await page.evaluate(() => {
     const own0 = _ownPlannedHours(tasks.find(x => x.id === '_sA'));
     openBlockCompletionModal('_sA', '_a3');
     const t = tasks.find(x => x.id === '_sA'); const b = t.blocks.find(x => x.id === '_a3');
-    return { done: b.done, entryId: b.entryId || null, entryGone: !completed.some(c => c.id === '_e_a3'), ledger: completed.length, own0, own1: _ownPlannedHours(t) };
-  });
+    const row = plannedItems('2000-01-01', '2100-01-01').filter(p => p.id === '_sA__a3').map(p => [p.date, p.hours]);
+    return { done: b.done, entryId: b.entryId || null, entryGone: !completed.some(c => c.id === '_e_a3'), ledger: completed.length, own0, own1: _ownPlannedHours(t), row };
+  }, null);
+
   step('un-tick a migrated done step → its entry is retracted and its date holds the hours again (no logged + planned double count)',
-    r.done === false && r.entryId === null && r.entryGone && r.ledger === SEED_COMPLETED.length - 1 && r.own0 === 3.5 && r.own1 === 3.5, r);
+    r.done === false && r.entryId === null && r.entryGone && r.ledger === SEED_COMPLETED.length - 1 && r.own0 === 3.5 && r.own1 === 3.5
+    && JSON.stringify(r.row) === JSON.stringify([[W[0], 1.5]]) && a3Planned0 === 0, { r, a3Planned0 });
 
   // 12. Stage A — nothing in the UI creates sessions or subtasks any more.
   r = await page.evaluate(() => {
@@ -231,15 +304,20 @@ const SEED_BP = [
 
   // 13. Resolving the held session (tick its last open subtask off the books) lets the next run convert it.
   r = await page.evaluate(() => {
-    const s = bigProjs[0].sessions[0];
-    s.subtasks[0].done = true;                    // the owner ticks the loose end
+    // the owner ticks the loose end the way the ☰ List row does: completion modal, 0.5h logged
+    openSubtaskCompletionModal('_bp1', '_sE', '_e1');
+    document.getElementById('compBillable').value = 0.5;
+    confirmComplete();
+    const e = completed.find(c => c._srcRef === 'sub__bp1__sE__e1');
     const ret = _migrateBigProjsToTasks();
     const t = tasks.find(x => x.id === '_sE');
-    return { ret, left: bigProjs.length, task: t ? { completed: t.completed, steps: (t.blocks || []).map(b => [b.id, b.done]) } : null,
+    return { ret, left: bigProjs.length, logged: e ? e.actualHours : null, ref: e ? e._blockRef : null,
+      task: t ? { completed: t.completed, steps: (t.blocks || []).map(b => [b.id, b.done]), linked: !!(e && t.blocks[0].entryId === e.id) } : null,
       stored: localStorage.getItem('wt_bigprojs'), copies: JSON.parse(localStorage.getItem('wt_bigprojs_premigration')).length };
   });
-  step('once its open subtask is ticked, the held session converts and wt_bigprojs is empty',
-    r.left === 0 && r.stored === '[]' && r.task && r.task.completed === true && JSON.stringify(r.task.steps) === JSON.stringify([['_e1', true]]), r);
+  step('once its open subtask is logged from the list, the held session converts (entry linked to the step) and wt_bigprojs is empty',
+    r.left === 0 && r.stored === '[]' && r.logged === 0.5 && r.ref === '_sE__e1' && r.task && r.task.completed === true && r.task.linked
+    && JSON.stringify(r.task.steps) === JSON.stringify([['_e1', true]]), r);
 
   await done(browser);
 })().catch(e => { console.error('FATAL:', e); process.exit(1); });

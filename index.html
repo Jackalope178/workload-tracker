@@ -5279,10 +5279,12 @@ function _syncGuardUser() {
   try { localStorage.setItem('wt_last_user', _currentUser.id); } catch (e) { /* ignore */ }
 }
 
+let _cloudLoadFailed = false;   // last sign-in pull failed → local data may be stale
 async function loadFromSupabase() {
   _syncGuardUser();
   if (!_supabase || !_currentUser) return;
   try {
+    _cloudLoadFailed = false;
     const { data, error } = await _supabase
       .from('user_data')
       .select('key, data, updated_at')
@@ -5308,6 +5310,7 @@ async function loadFromSupabase() {
     // next save. Non-blocking — sign-in isn't delayed.
     migrateLocalToSupabase().catch(e => console.warn('Post-load flush failed:', e));
   } catch (e) {
+    _cloudLoadFailed = true;
     console.warn('Failed to load from Supabase, using localStorage fallback:', e);
     showSyncToast('Could not load cloud data — using local data.', 'warn');
   }
@@ -20022,7 +20025,7 @@ const INFO_COPY = {
   },
   relay: {
     title: 'Relays — pass the baton through stages',
-    body: 'A relay moves one deliverable through ordered stages (<strong>work ✎ / review 👁 / send ✉</strong>), each with an assignee, estimate, and due date. The current stage\'s assignee <strong>holds the baton</strong>; everyone else sees "Waiting on …". When a stage is yours (KME), a mirror task appears in <strong>My Tasks</strong> and counts in Capacity; passing it logs your hours to the deliverable\'s billing code <strong>exactly once</strong>. Your <strong>upcoming</strong> legs already hold their dates in Capacity before the baton arrives, so accepting review work always reserves the time. If the deliverable ↔ My Tasks link ever drifts, the app <strong>re-syncs every mirror on load</strong> ("Baton sync" toast). You can also start a relay straight from a task or a project work item: <strong>⇄ Hand off as deliverable</strong> in its edit modal moves it here pre-seeded with their work leg and your review leg.'
+    body: 'A relay moves one deliverable through ordered stages (<strong>work ✎ / review 👁 / send ✉</strong>), each with an assignee, estimate, and due date. The current stage\'s assignee <strong>holds the baton</strong>; everyone else sees "Waiting on …". When a stage is yours (KME), a mirror task appears in <strong>My Tasks</strong> and counts in Capacity; passing it logs your hours to the deliverable\'s billing code <strong>exactly once</strong>. Your <strong>upcoming</strong> legs already hold their dates in Capacity before the baton arrives, so accepting review work always reserves the time. If the deliverable ↔ My Tasks link ever drifts, the app <strong>re-syncs every mirror on load</strong> ("Baton sync" toast). You can also start a relay straight from a task: <strong>⇄ Hand off as deliverable</strong> in its edit form moves it here pre-seeded with their work leg and your review leg.'
   },
   allocGrid: {
     title: 'Reading the allocation grid',
@@ -20372,37 +20375,49 @@ function _migrateTaskWaitingNotes() {
 //   open subtask a step can't hold (own code / people / recurrence / spread /
 //     hold month / separate work date / notes / timer, or a recurring parent)
 //                               → its own task; the parent's est drops by its hours
-//   done subtask                → done step, its ledger entry gains _blockRef
-//                                 (_srcRef is never removed)
+//     (one with no people of its own inherits the parent's)
+//   done subtask                → done step (notes folded into its name); its
+//                                 ledger entry gains _blockRef, _srcRef stays
+//   done subtask with other people, or under a recurring / retired parent
+//                               → stands alone: retired if mine + billed,
+//                                 else a task with completed: true
 //   done session, mine, billed  → retired — its wt_completed entry is the record
 //   done session, delegated or never billed → task with completed: true
 //   done session with OPEN subtasks → left in wt_bigprojs untouched (owner decides)
-// Ledger entries are never created, deleted or re-valued here.
+// Ledger entries are never created, deleted or re-valued here. Skipped when
+// signed in and the cloud pull failed (stale local data must not be promoted).
 const _BP_BACKUP_KEY = 'wt_bigprojs_premigration';   // device-local, never in SYNC_KEYS
 function _migrateBigProjsToTasks() {
   if (!Array.isArray(bigProjs) || !bigProjs.length) return null;
+  // Signed in but the cloud pull failed: local data may be stale, and
+  // converting it would stamp it "newest" and push it over the cloud copy
+  // when the connection returns. Wait for a load that succeeded.
+  if (_currentUser && _cloudLoadFailed) return null;
   const taskIds = new Set(tasks.map(t => t.id));
   const mineOnly = d => { const a = normDelegated(d); return !a.length || (a.length === 1 && a[0] === 'Me'); };
   const hrs = v => Math.max(0, Number(v) || 0);
   const entryFor = (rec, ref) => completed.find(c => (rec.entryId && c.id === rec.entryId) || c._srcRef === ref);
+  const textOf = src => { const w = (src.waiting || '').trim(), nt = (src.notes || '').trim(); return [w ? '⏳ ' + w : '', nt].filter(Boolean).join(' · '); };
   const mk = (src, bp, name, sc) => {
-    const w = (src.waiting || '').trim(), nt = (src.notes || '').trim();
     const t = {
       id: src.id, name, project: bp.project || '', subCode: src.subCode || sc || '',
       priority: src.priority || 'med', due: src.date || '', est: hrs(src.hours), category: '',
-      waiting: '', notes: [w ? '⏳ ' + w : '', nt].filter(Boolean).join(' · '),
+      waiting: '', notes: textOf(src),
       timer: src.timer || 0, timerStart: src.timerStart || null, completed: false
       // no createdAt: the entry date is unknown and the timeline must not guess a start
     };
     ['workDate', 'workSpread', 'allocMonth', 'delegatedTo', 'recurrence', 'status', 'ownerStatus', 'ownerStatusAt', 'completedAt', 'projSortOrder']
       .forEach(k => { if (src[k] != null && src[k] !== '') t[k] = src[k]; });
+    if (src.done) { t.completed = true; t.timerStart = null; }   // finished work never arrives with a live timer
     return t;
   };
 
   const newTasks = [], patches = [], refMap = {}, kept = [], addNames = [];
   const n = { tasks: 0, steps: 0, promoted: 0, retired: 0, held: 0, stale: 0, sessions: 0 };
+  let hadMembers = false;
   bigProjs.forEach(bp => {
     if (!bp) return;
+    if ((bp.members || []).length) hadMembers = true;
     (bp.members || []).forEach(m => {
       if (typeof m === 'string' && m.trim() && m !== 'Me' && !PERSONS.includes(m) && !addNames.includes(m)) addNames.push(m);
     });
@@ -20419,51 +20434,73 @@ function _migrateBigProjsToTasks() {
       const sc = s.subCode || bp.defaultSubCode || '';
       const recurring = !!s.recurrence;
       const retire = !!(s.done && mineOnly(s.delegatedTo) && entryFor(s, 'sess_' + bp.id + '_' + s.id));
-      if (retire) { n.retired++; return; }
-      const t = mk(s, bp, pre + (s.desc || 'Work item'), sc);
+      const t = retire ? null : mk(s, bp, pre + (s.desc || 'Work item'), sc);
       let est = hrs(s.hours);
       const steps = [];
+      // A subtask that becomes its own task. With no people of its own it
+      // inherits the parent's: a delegated-away session's subtasks were never
+      // my load, and must not become mine by being split off.
+      const promote = st => {
+        refMap[st.id] = st.id;
+        if (taskIds.has(st.id)) { n.stale++; return; }
+        const pt = mk(st, bp, pre + (st.desc || 'Subtask'), sc);
+        if (!normDelegated(st.delegatedTo).length && normDelegated(s.delegatedTo).length) pt.delegatedTo = normDelegated(s.delegatedTo).slice();
+        newTasks.push(pt); taskIds.add(st.id); n.promoted++;
+      };
       subs.forEach(st => {
+        const h = hrs(st.hours);
         if (st.done) {
-          if (recurring) return;   // steps can't live on a repeating task; the ledger entry is the record
-          const step = { id: st.id, desc: st.desc || '', date: st.workDate || st.date || '', hours: hrs(st.hours), done: true };
           const e = entryFor(st, 'sub_' + bp.id + '_' + s.id + '_' + st.id);
+          // A step has no people and can't sit on a repeating (or retired)
+          // parent: such a done subtask stands alone — retired if it is mine
+          // and billed (the entry is its record), else kept as a done task so
+          // its people and completedAt survive for the person meters.
+          if (!t || recurring || !mineOnly(st.delegatedTo)) {
+            if (mineOnly(st.delegatedTo) && e) n.retired++;
+            else promote(st);
+            if (t && !recurring) est = Math.max(0, est - h);
+            return;
+          }
+          const step = { id: st.id, desc: [st.desc || '', textOf(st)].filter(Boolean).join(' · '), date: st.workDate || st.date || '', hours: h, done: true };
           if (e) { step.entryId = e.id; patches.push([e, s.id + '_' + st.id]); }
           steps.push(step); refMap[st.id] = s.id; n.steps++;
           return;
         }
+        // (open subtask — so the parent is open too: done parents with open subtasks were held above)
         const odd = recurring || !!st.recurrence || !!st.workSpread || !mineOnly(st.delegatedTo)
           || (st.subCode && st.subCode !== sc)
           || (st.workDate && st.date && st.workDate !== st.date)
           || (!st.date && !st.workDate && st.allocMonth)
-          || (st.notes || '').trim() || (st.waiting || '').trim()
-          || st.timer > 0 || st.timerStart;
+          || textOf(st) || st.timer > 0 || st.timerStart;
         if (odd) {
           // Its hours leave the parent exactly once (Math invariant #7). A
           // repeating parent never subtracted its subtasks, so it keeps its est.
-          if (!recurring) est = Math.max(0, est - hrs(st.hours));
-          refMap[st.id] = st.id;
-          if (taskIds.has(st.id)) { n.stale++; return; }
-          newTasks.push(mk(st, bp, pre + (st.desc || 'Subtask'), sc)); taskIds.add(st.id); n.promoted++;
+          if (!recurring) est = Math.max(0, est - h);
+          promote(st);
         } else {
-          steps.push({ id: st.id, desc: st.desc || '', date: st.workDate || st.date || '', hours: hrs(st.hours), done: false });
+          // A dated step under a quarter-hour is subtracted from the parent but
+          // never planned on its day — keep such legacy hours in the parent instead.
+          steps.push({ id: st.id, desc: st.desc || '', date: st.workDate || st.date || '', hours: h >= 0.25 ? h : 0, done: false });
           refMap[st.id] = s.id; n.steps++;
         }
       });
+      if (retire) { n.retired++; return; }
       if (steps.length) {
         t.blocks = steps;
         // Same floor saveEditTask applies: a task never says less than its steps add up to.
         est = Math.max(est, steps.reduce((a, b) => a + (b.hours || 0), 0));
       }
       t.est = est;
-      if (s.done) t.completed = true;
       newTasks.push(t); taskIds.add(s.id); refMap[s.id] = s.id; n.tasks++;
     });
-    if (keepSessions.length) kept.push(Object.assign({}, bp, { sessions: keepSessions }));
+    // Members are merged into the roster below, so a kept project drops its
+    // own list — otherwise a person removed from the roster later would be
+    // re-added from it on every load.
+    if (keepSessions.length) { const k = Object.assign({}, bp, { sessions: keepSessions }); delete k.members; kept.push(k); }
   });
 
   // Only held sessions left and nothing new to do → leave everything alone.
-  if (n.sessions === n.held && kept.length === bigProjs.length && !addNames.length) return null;
+  if (n.sessions === n.held && kept.length === bigProjs.length && !addNames.length && !hadMembers) return null;
 
   // Safety copy first. No copy → no migration.
   try {
@@ -20502,8 +20539,9 @@ function _migrateBigProjsToTasks() {
   if (n.steps) bits.push(`${n.steps} subtask${n.steps > 1 ? 's' : ''} → step${n.steps > 1 ? 's' : ''}`);
   if (n.promoted) bits.push(`${n.promoted} subtask${n.promoted > 1 ? 's' : ''} → own task${n.promoted > 1 ? 's' : ''}`);
   if (n.retired) bits.push(`${n.retired} finished & billed retired (time entries kept)`);
+  if (n.stale) bits.push(`${n.stale} stale cop${n.stale > 1 ? 'ies' : 'y'} dropped`);
   if (addNames.length) bits.push(`${addNames.length} name${addNames.length > 1 ? 's' : ''} added to the roster`);
-  if (n.held) bits.push(`${n.held} left as-is: done with open subtasks — see ☰ List`);
+  if (bits.length && n.held) bits.push(`${n.held} left as-is: done with open subtasks — see ☰ List`);
   if (bits.length) showSyncToast('Work sessions are now tasks with steps — ' + bits.join(' · ') + '.', n.held ? 'warn' : 'success');
   return n;
 }

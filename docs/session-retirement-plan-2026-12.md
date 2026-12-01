@@ -134,9 +134,35 @@ Differences from the plan above, each deliberate:
   task with `completed: true`, so nothing is lost and the person meters
   keep reading `completedAt`. `completedAt` is copied when present and
   never derived.
-- **Subtask notes or waiting text** make a subtask "odd" (own task), so the
-  text is never dropped. A subtask's *priority* is dropped when it becomes
-  a step — steps have none.
+- **Subtask notes or waiting text.** On an *open* subtask they make it
+  "odd" (own task, text in its notes). On a *done* subtask that becomes a
+  step they are folded into the step's name (`Draft · keep me`). A
+  subtask's *priority* is dropped when it becomes a step — steps have none.
+- **People follow a split-off subtask.** A subtask that becomes its own
+  task and has no people of its own inherits the parent session's
+  `delegatedTo`. Without this, the subtasks of a session handed entirely
+  to someone else — which never counted as my load — would have landed in
+  My Tasks and Capacity as mine.
+- **Done subtasks that cannot be steps stand alone.** A step has no people
+  and cannot sit on a repeating or retired parent. A done subtask with
+  other people, or under a repeating or retired session, is retired when
+  it is mine and billed (its entry is the record) and otherwise kept as a
+  task with `completed: true`, so its people and `completedAt` still feed
+  the person meters. Under a non-repeating parent its hours leave the
+  parent's est once.
+- **A dated open subtask under 0.25h** becomes a dated step with 0h and its
+  hours stay in the task's remainder: a dated step below a quarter-hour is
+  subtracted from the parent but never planned on its day, so the hours
+  would otherwise have vanished.
+- **A finished session never arrives with a live timer** (`timerStart` is
+  cleared on anything done; the accumulated `timer` is kept).
+- **A kept project loses its `members` list** once the names are merged —
+  otherwise a person removed from the roster later would be re-added from
+  it on every load.
+- **No conversion on stale data.** Signed in with a failed cloud pull
+  (`_cloudLoadFailed`), the conversion waits for a load that succeeds:
+  converting stale local data would stamp it newest and push it over the
+  cloud copy when the connection returned.
 - **Idempotency is id reuse only.** A synced list of converted ids was
   considered and rejected: restoring a pre-migration backup would restore
   the sessions but not clear the list, and the sessions would be silently
@@ -153,6 +179,10 @@ Behaviour changes to know about:
   parent and landed on no day). As an undated step its hours stay in the
   task's remainder and ride the due date. Capacity can go up by exactly
   those hours.
+- **Planned hours follow the sub-code ☰ List showed.** A session with no
+  sub-code of its own was listed under its project's default sub-code but
+  planned under no sub-code. The task carries the default, so Allocations'
+  planned-by-sub-code figures can move from "no code" to that code.
 - **A task with `completed: true` now plans nothing** (`plannedItems`).
   This was a pre-existing gap found during the build: a co-assigned task
   marked complete from the Team tab, a task closed by a project close-out,
@@ -172,6 +202,19 @@ Known limits:
   task was **completed** (and so removed from `wt_tasks`) re-creates that
   task as open. A converted task that still exists is recognised and the
   stale session dropped.
+- **Sync is last-writer-wins per key, and the conversion moves data
+  between two keys.** If another device still has an old tab open (or
+  holds newer offline task edits) and saves `wt_tasks` after this device
+  converted, the cloud ends with the sessions gone from `wt_bigprojs` and
+  the converted tasks gone from `wt_tasks`. The only copy is then the
+  device-local safety copy on the device that converted, and there is no
+  UI to restore it. Reasoned, not reproduced (it needs two signed-in
+  devices). Mitigation: reload the app on every device once after this
+  ships.
+- Session edits made offline on another device after the conversion (a new
+  subtask, a tick) are dropped with the stale copy, because the task id
+  already exists. A tick's ledger entry would stay while the task stays
+  open.
 - Two linked board cards can end up pointing at the same task (a session
   card and one of its subtask cards). Both stay — a duplicate is better
   than a dead card.

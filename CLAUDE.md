@@ -578,7 +578,12 @@ preserve:
    separate work date / notes / timer, or any subtask of a recurring
    session) becomes **its own task with the parent's est reduced by its
    hours** — except under a recurring parent, which never subtracted its
-   subtasks; planned hours are otherwise conserved day by day, the ONE
+   subtasks — and, having no people of its own, **inherits the parent's
+   `delegatedTo`** (a delegated-away session's subtasks were never my
+   load); a done subtask with other people, or under a recurring or
+   retired parent, stands alone (retired if mine and billed, else a
+   `completed: true` task); a dated open subtask under 0.25h becomes a 0h
+   dated step and keeps its hours in the task's remainder; planned hours are otherwise conserved day by day, the ONE
    deliberate change being that an **undated subtask's hours, which
    planned nowhere before, now ride the task's due date** like any undated
    step (Math invariant #8); a done subtask's ledger entry gains
@@ -592,7 +597,9 @@ preserve:
    `createdAt` is never invented (the timeline must not guess a start);
    and a device-local safety copy (`wt_bigprojs_premigration` — never in
    `SYNC_KEYS`) is written before anything changes, with no copy meaning
-   no conversion. Known limit: a stale device that pushes back a session
+   no conversion — and **no conversion while signed in with a failed cloud
+   pull** (`_cloudLoadFailed`), because stamping stale local data newest
+   would push it over the cloud copy. Known limit: a stale device that pushes back a session
    whose converted task was since completed re-creates that task as open.
    Scenario 30 enforces all of this.
 
@@ -645,7 +652,7 @@ allocations, weekend 15th in `capMoveItem`) were subsequently fixed.
 | Team board, statuses, relay/hand-offs | `renderTeamBoard`, `relayStatusInfo`, `_relaySync`, `relayAdvance` |
 | Person-board allocation meters / meetings column | `personAllocKey`, `_personCompletedHoursByCode`, `openPersonAllocModal`, `BOARD_COLS` |
 | KME mirror tasks / My-Tasks ↔ Team link | `_syncBatonMirror`, `_closeBatonMirror`, `_auditBatonMirrors`, `_taskRelayPassBtn`, `_deliverableId` |
-| Session/subtask retirement (one-time conversion at init) | `_migrateBigProjsToTasks`, `_BP_BACKUP_KEY`, `wt_bigprojs_premigration`, `docs/session-retirement-plan-2026-12.md` |
+| Session/subtask retirement (one-time conversion at init) | `_migrateBigProjsToTasks`, `_BP_BACKUP_KEY`, `wt_bigprojs_premigration`, `_cloudLoadFailed`, `docs/session-retirement-plan-2026-12.md` |
 | Task/session → deliverable hand-off (delegation) | `_handoffCreateDeliverable`, `handoffTaskAsDeliverable`, `handoffSessionAsDeliverable`, `delegatedTo`, `capDelegateItem` |
 | Billing / logged hours | `_logRelayLeg`, `wt_completed`, `roundToQuarter`, `enforceQuarter` |
 | Timesheet bars & colors | `renderTimesheet`, `renderTsCapacityBar`, `mCls`, `wCls`, `payPeriodOf` |
