@@ -3289,6 +3289,18 @@
   .sig-more { font-size:9.5px; color:var(--text3); }
   .sig-tile-foot { font-size:10px; color:var(--text3); margin-top:auto; }
   .dash-summary { font-size:11px; color:var(--text3); }
+  .wk-strip { display:flex; flex-wrap:wrap; align-items:center; gap:5px 6px; margin:-2px 0 12px; }
+  .wk-lbl { font-size:10.5px; font-weight:700; text-transform:uppercase; letter-spacing:.05em; color:var(--text3); margin-right:2px; }
+  .wk-chip { display:inline-flex; align-items:center; gap:5px; font-family:inherit; font-size:11.5px; color:var(--text2); background:var(--bg2); border:1px solid var(--border); border-radius:999px; padding:3px 9px; cursor:pointer; white-space:nowrap; }
+  .wk-chip:hover { border-color:var(--border2); color:var(--text); }
+  .wk-chip strong { color:var(--text); }
+  .wk-chip.red { color:var(--danger); border-color:color-mix(in srgb, var(--danger) 40%, #fff); background:color-mix(in srgb, var(--danger) 7%, #fff); }
+  .wk-chip.red strong { color:var(--danger); }
+  .wk-chip.amber { color:var(--warn); border-color:color-mix(in srgb, var(--warn) 40%, #fff); background:color-mix(in srgb, var(--warn) 7%, #fff); }
+  .wk-chip.amber strong { color:var(--warn); }
+  .wk-chip.ok { color:var(--success); }
+  .wk-chip.quiet { color:var(--text3); font-style:italic; }
+  .wk-who { color:var(--text3); font-size:10.5px; max-width:200px; overflow:hidden; text-overflow:ellipsis; }
   .board-meetings { flex:0 0 240px; max-width:280px; display:flex; flex-direction:column; gap:3px; border-left:1px dashed var(--border); padding-left:10px; margin-left:4px; max-height:220px; overflow:auto; }
   .board-meet-head { font-size:10.5px; font-weight:700; text-transform:uppercase; letter-spacing:.05em; color:var(--text3); display:flex; align-items:baseline; gap:6px; }
   .board-meet-sub { font-weight:400; text-transform:none; letter-spacing:0; font-size:10px; }
@@ -10912,6 +10924,95 @@ function _scTileHtml(projKey, b, s, stickies, active, go, color) {
     ${_sigBatonHtml(s)}
   </button>`;
 }
+// ── ⌂ Dash "This week" strip: one calm line above the tiles ──
+// Answers late / due this week / does it fit / who waits on whom with numbers
+// the app already computes, so the strip can never disagree with the screen
+// behind each chip: Late = sum of the tiles' _projSignals overdue; Due = the
+// Capacity planner's plannedItems for today..Saturday (Sun–Sat week, month
+// holds excluded); Capacity = forwardFill()'s verdict, exactly as the ⏩ card
+// reads it; batons = _boardBatonOf (the tiles' ◖ line); waiting on others
+// also counts my tasks whose first open step is someone else's
+// (_taskWaitingOn). Scope: the dash's programs — deliverables and tasks on a
+// hidden or archived program are left out like their tiles, project-less
+// ones stay in. Pure and read-only: nothing here writes.
+function _weekStrip(keys) {
+  const t0 = today();
+  const ym = t0.slice(0, 7);
+  keys = keys || projOrder.filter(k => PROJECTS[k] && !PROJECTS[k].archivedAt && !hiddenProjs.has(k));
+  const keySet = new Set(keys);
+  const inScope = k => !PROJECTS[k] || keySet.has(k);
+  // 1. Late — the tiles' own figure, summed.
+  let late = 0;
+  keys.forEach(k => { late += _projSignals(k, null, ym).overdue; });
+  // 2. Due this week — today through Saturday.
+  const weekEnd = addDays(t0, 6 - new Date(t0 + 'T00:00:00').getDay());
+  const ids = new Set();
+  let dueHours = 0;
+  plannedItems(t0, weekEnd).forEach(p => {
+    if (p._allocHold) return;
+    // a spread item's per-day chunks are one item (id = <itemId>_<date>)
+    ids.add(p._spread ? p.id.slice(0, p.id.lastIndexOf('_')) : p.id);
+    dueHours += p.hours || 0;
+  });
+  // 3. Capacity — the forward fill's verdict.
+  const ff = forwardFill();
+  const cap = { atRisk: ff.atRisk.length, placedThrough: ff.bookedThrough || '', toPlace: ff.results.length };
+  // 4/5. Batons and waiting.
+  let mine = 0;
+  const others = {};
+  let othersCount = 0;
+  teamItems.forEach(d => {
+    if (d.status === 'complete' || !inScope(d.project)) return;
+    const b = _boardBatonOf(d);
+    if (!b) return;
+    if (b === 'Me') mine++;
+    else { othersCount++; others[b] = (others[b] || 0) + 1; }
+  });
+  tasks.forEach(t => {
+    if (t.completed || !inScope(t.project)) return;
+    const del = normDelegated(t.delegatedTo);
+    if (del.length && !del.includes('Me')) return;   // invariant #11: not mine
+    const who = _taskWaitingOn(t).filter(w => w && w !== 'Me');
+    if (!who.length) return;
+    othersCount++;
+    who.forEach(w => { others[w] = (others[w] || 0) + 1; });
+  });
+  const names = Object.keys(others).map(name => ({ name, n: others[name] }))
+    .sort((a, b) => b.n - a.n || a.name.localeCompare(b.name));
+  // 6. Inbox.
+  const inbox = tasks.filter(t => t.inbox && !t.completed).length;
+  return { t0, weekEnd, late, dueCount: ids.size, dueHours, cap, waitingOnMe: mine, waitingOnOthers: othersCount, othersNames: names, inbox };
+}
+function _weekStripGo(tab) {
+  const el = document.querySelector(`.tab[data-tab="${tab}"]`);
+  if (el) _switchTab(el);
+}
+function _weekStripHtml(w) {
+  const chip = (cls, tab, title, body) => `<button class="wk-chip ${cls}" onclick="_weekStripGo('${tab}')" title="${escHtml(title)}">${body}</button>`;
+  let h = '<div class="wk-strip" role="group" aria-label="This week"><span class="wk-lbl">This week</span>';
+  h += w.late
+    ? chip('red', 'tasks', 'Open items of mine whose date has passed — the sum of the tiles\' "overdue" counts below. Opens My Tasks.', `⚠ <strong>${w.late}</strong> late`)
+    : chip('ok', 'tasks', 'Nothing of mine is past its date. Opens My Tasks.', '✓ nothing late');
+  h += w.dueCount
+    ? chip('', 'tasks', `My open work dated from today through Saturday ${fmtDate(w.weekEnd)} — the same planned hours the Capacity tab counts (month holds left out). Opens My Tasks.`, `<strong>${w.dueCount}</strong> due · ${fmtQ(w.dueHours)}h`)
+    : chip('quiet', 'tasks', `Nothing of mine is dated from today through Saturday ${fmtDate(w.weekEnd)}. Opens My Tasks.`, 'nothing due this week');
+  const c = w.cap;
+  h += c.atRisk
+    ? chip('amber', 'capacity', 'The Capacity tab\'s forward fill packs your dated work earliest-deadline-first; this many deadlines cannot fit. Opens Capacity.', `⚠ <strong>${c.atRisk}</strong> at risk`)
+    : chip('ok', 'capacity', 'The Capacity tab\'s forward fill packs your dated work earliest-deadline-first; every deadline fits. Opens Capacity.',
+        c.placedThrough ? `✓ fits · placed through ${fmtDate(c.placedThrough)}` : '✓ fits — nothing to place');
+  if (w.waitingOnMe) h += chip('amber', 'team', 'Deliverables whose baton is in your court right now. Opens Team Deliverables.', `<strong>${w.waitingOnMe}</strong> waiting on you`);
+  if (w.waitingOnOthers) {
+    const shown = w.othersNames.slice(0, 3);
+    const more = w.othersNames.length - shown.length;
+    const who = shown.map(x => `${escHtml(x.name === 'Me' ? 'KME' : x.name)} ${x.n}`).join(' · ') + (more ? ` · +${more}` : '');
+    const all = w.othersNames.map(x => `${x.name === 'Me' ? 'KME' : x.name} ${x.n}`).join(', ');
+    h += chip('', 'team', `Deliverables whose baton is with someone else, plus my tasks whose next open step is someone else's (${all}). Opens Team Deliverables.`,
+      `<strong>${w.waitingOnOthers}</strong> waiting on others <span class="wk-who">${who}</span>`);
+  }
+  if (w.inbox) h += chip('amber', 'tasks', 'Quick-captured tasks still in the 📥 Inbox, waiting for a date or estimate. Opens My Tasks.', `📥 <strong>${w.inbox}</strong> to triage`);
+  return h + '</div>';
+}
 // ── ⌂ Dash: every active program at a glance, worst-first ──
 function renderProjDash() {
   const wrap = document.getElementById('projBoardsWrap');
@@ -10938,6 +11039,7 @@ function renderProjDash() {
     <span class="dash-summary">${rows.length} program${rows.length === 1 ? '' : 's'}${needs ? ` · <strong>${needs}</strong> need${needs === 1 ? 's' : ''} attention` : ' · all quiet'}</span>
     <div style="margin-left:auto;display:flex;gap:8px;align-items:center;flex-wrap:wrap;">${_projViewToggleHtml('dash')}</div>
   </div>`;
+  html += _weekStripHtml(_weekStrip(keys));
   if (!rows.length) {
     html += '<div class="proj-empty-state"><span style="font-size:24px;">📂</span><span>No visible project codes. Unhide some from the panel.</span></div>';
     wrap.innerHTML = html; return;
