@@ -302,7 +302,18 @@ These look like inconsistencies or bugs but are intentional. Violating them is a
    deliverable is never counted twice; attention order is fixed: overdue >
    over budget > blocked > to delegate > waiting > inbox-to-triage. The
    dash sorts worst-first and **compresses quiet programs (nothing open, no
-   hours, no batons) into chips** rather than hiding them. Picking a
+   hours, no batons) into chips** rather than hiding them. **The "This
+   week" strip above the tiles is the one-glance status and can never
+   disagree with the screens behind it** (Dec 2026 — `_weekStrip()` is a
+   pure read): Late = the sum of the tiles' `_projSignals(...).overdue`;
+   Due = `plannedItems(today, Saturday)` without month holds (a spread
+   task's day chunks count once); Fits / at risk = `forwardFill()` read the
+   way the Capacity card reads it — never a second capacity formula;
+   Waiting on you / on others = baton holders via `_boardBatonOf` plus my
+   tasks whose next open step is someone else's (`_taskWaitingOn`); Inbox =
+   untriaged captures. Chips at zero are omitted (except Late, which says
+   "nothing late"), each chip navigates with `_switchTab`, and rendering
+   writes nothing. Scenario 34 enforces this. Picking a
    program (dash tile or left list) switches the view to Boards. Scenario
    24 enforces this.
    **The timeline is a read-only drawing of existing dates** (Phase 4 —
@@ -756,7 +767,7 @@ allocations, weekend 15th in `capMoveItem`) were subsequently fixed.
 | Docket (virtual live cards) / priority by quadrant / Ideas tray | `_boardDocket`, `_boardDocketHtml`, `_boardVirtual`, `_boardCardById`, `_boardMaterialize`, `_boardIsDocketItem`, `_boardSetItemPriority`, `BOARD_PRI_QUAD`, `BOARD_QUAD_PRI` |
 | Assign / baton from anywhere | `showBatonMenu`, `_batonBtn`, `_assignBtnFor`, `showHandoffDropdown`, `showTaskAssignDropdown`, `showAssignDropdown`, `relayAdvance`, `relayBack` |
 | Linked cards / promote / pin / meeting cards / heading rollups | `boardPromoteCard`, `_boardTaskFromSelection`, `boardPinItem`, `_boardPinBtn`, `_boardRefResolve`, `_boardRefOpen`, `_boardHeadingRollup`, `boardAddMeeting`, `_boardSafeUrl`, `boardRevealCard`, `_boardOriginChip`, `_boardCard`, `createdAt` |
-| ⌂ Dash / command-panel tiles / program signals | `renderProjDash`, `_projSignals`, `_SIG_RANK`, `_sigBurnHtml`, `_sigNextHtml`, `_sigBatonHtml`, `_scTileHtml`, `boardTogglePanel`, `wt_board_panel` |
+| ⌂ Dash / "This week" strip / command-panel tiles / program signals | `renderProjDash`, `_weekStrip`, `_weekStripHtml`, `_weekStripGo`, `_projSignals`, `_SIG_RANK`, `_sigBurnHtml`, `_sigNextHtml`, `_sigBatonHtml`, `_scTileHtml`, `boardTogglePanel`, `wt_board_panel` |
 | ▬ Timeline / bars / relay segments / meeting bubbles / Start & After fields | `renderProjTimeline`, `_tlItems`, `_tlRowHtml`, `tl-mtg`, `_tlCollapsedSummary`, `_stepWhoCompact`, `_tlDerivedStart`, `_tlToggleProj`, `_tlToggleDone`, `_populateDependsOn`, `editStart`, `editDependsOn`, `dependsOn`, `createdAt` |
 | Cloud sync / auth | `SYNC_KEYS`, `cloudSave`, `loadFromSupabase` |
 | In-app orientation / ⓘ help | `INFO_COPY`, `infoIcon`, `showWelcome`, `_TAB_TIPS` |
