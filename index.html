@@ -1025,6 +1025,10 @@
     display: flex; align-items: center; gap: 10px; margin-bottom: 16px; flex-wrap: wrap;
   }
   .proj-right-title { font-size: 16px; font-weight: 700; color: var(--text); }
+  /* ☰ List toolbar: wrap to a second line rather than squeeze (the view switcher was clipped to "L" at tablet width) */
+  .proj-list-tools { margin-left:auto; display:flex; gap:6px; align-items:center; flex-wrap:wrap; justify-content:flex-end; }
+  .proj-list-tools > * { flex-shrink:0; }
+  .proj-list-tools button { white-space:nowrap; }
   .proj-right-code { font-size: 12px; font-family: monospace; color: var(--text3); }
 
   .subcode-section { margin-bottom: 20px; }
@@ -1271,7 +1275,7 @@
 
   /* ── Team kanban board ── */
   .team-board { display: flex; gap: 12px; overflow-x: auto; padding: 8px 2px 16px; align-items: flex-start; }
-  .team-board-col { flex: 0 0 250px; min-width: 250px; background: var(--bg2); border: 1px solid var(--border); border-radius: 10px; display: flex; flex-direction: column; max-height: 72vh; }
+  .team-board-col { flex: 1 1 190px; min-width: 190px; max-width: 340px; background: var(--bg2); border: 1px solid var(--border); border-radius: 10px; display: flex; flex-direction: column; max-height: 72vh; }
   .team-board-col-head { padding: 8px 10px; font-size: 11px; font-weight: 700; border-bottom: 1px solid var(--border); border-radius: 10px 10px 0 0; display: flex; align-items: center; gap: 6px; }
   .team-board-count { margin-left: auto; font-size: 10px; opacity: 0.8; background: var(--bg4); border-radius: 8px; padding: 0 7px; line-height: 16px; }
   .team-board-col-body { padding: 8px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; }
@@ -3033,6 +3037,8 @@
   .timeoff-add input { font-size:12px; padding:4px 6px; border:1px solid var(--border2); border-radius:6px; background:var(--bg2); color:var(--text); font-family:inherit; }
   /* ── Steps, milestones, form preview ── */
   #editTaskModal .modal { width:min(560px, 94vw); max-width:none; }
+  /* Save / Cancel stay in view however long the steps list grows */
+  #editTaskModal .modal-actions { position:sticky; bottom:-24px; margin:18px -24px -24px; padding:12px 24px; background:var(--bg2); border-top:1px solid var(--border); border-radius:0 0 10px 10px; z-index:3; }
   .edit-ms-toggle { float:right; font-weight:500; font-size:10px; color:var(--text2); cursor:pointer; display:inline-flex; align-items:center; gap:3px; text-transform:none; letter-spacing:0; }
   .edit-ms-toggle input { margin:0; }
   .step-row { display:flex; gap:4px; margin-bottom:3px; align-items:center; }
@@ -6985,7 +6991,9 @@ function quickCaptureAdd() {
   const name = (input?.value || '').trim();
   if (!name) return;
   tasks.unshift({
-    id: uid(), name, project: 'overhead', subCode: '',
+    // no project: a captured thought is not filed anywhere until triage (it
+    // used to be pre-filed under the overhead code and could bill there)
+    id: uid(), name, project: '', subCode: '',
     priority: 'med', due: '', est: 0, category: '',
     waiting: '', notes: '', recurrence: null,
     timer: 0, timerStart: null, completed: false, inbox: true, createdAt: today()
@@ -9098,7 +9106,7 @@ function openBlockCompletionModal(taskId, blockId) {
   const varEl = document.getElementById('compVariance');
   varEl.textContent = '—'; varEl.className = 'modal-value';
   populateSubCodeSelect('compSubCode', task.project, task.subCode || '');
-  document.getElementById('compDate').value = b.date || today();
+  document.getElementById('compDate').value = _compDefaultDate(b.date);
   _compSetHint('Logging bills these hours now and marks the step done. <strong>0h</strong> cancels the step instead — nothing is billed and its planned time is removed; steps you already logged keep their entries.');
   document.getElementById('completionModal').classList.add('open');
 }
@@ -9210,7 +9218,7 @@ function openCompletionModal(taskId) {
   }
 
   populateSubCodeSelect('compSubCode', task.project, task.subCode || '');
-  document.getElementById('compDate').value = task.workDate || task.due || today();
+  document.getElementById('compDate').value = _compDefaultDate(task.workDate || task.due);
 
   if ((task.blocks || []).length) {
     const blks = task.blocks, doneN = blks.filter(x => x.done).length;
@@ -9271,7 +9279,7 @@ function openSessionCompletionModal(projId, sessionId) {
   }
 
   populateSubCodeSelect('compSubCode', proj.project, s.subCode || '');
-  document.getElementById('compDate').value = s.workDate || s.date || today();
+  document.getElementById('compDate').value = _compDefaultDate(s.workDate || s.date);
 
   _compSetHint('<strong>0h</strong> completes it without logging any time.');
   document.getElementById('completionModal').classList.add('open');
@@ -9320,10 +9328,28 @@ function openSubtaskCompletionModal(projId, sessionId, subtaskId) {
   }
 
   populateSubCodeSelect('compSubCode', proj.project, st.subCode || '');
-  document.getElementById('compDate').value = st.workDate || st.date || today();
+  document.getElementById('compDate').value = _compDefaultDate(st.workDate || st.date);
 
   _compSetHint('<strong>0h</strong> completes it without logging any time.');
   document.getElementById('completionModal').classList.add('open');
+}
+
+// The day the time was worked defaults to the planned day — but never to a
+// day that has not happened yet: finishing tomorrow's task today is today's
+// time. (It used to pre-fill the future due date, logging hours ahead of the
+// calendar unless the user noticed and changed it.)
+function _compDefaultDate(planned) {
+  const t0 = today();
+  return planned && planned <= t0 ? planned : t0;
+}
+
+// Logged time needs a billing code. A quick-captured thought has no project
+// until it is triaged — the one moment that decision is forced is when hours
+// are about to be billed. 0h (close without billing) is always allowed.
+function _compNeedsProject(task, billable) {
+  if (task.project || !(billable > 0)) return false;
+  showSyncToast('This task has no project yet — open it and pick one before logging time (or log 0h to close it without billing).', 'warn');
+  return true;
 }
 
 function closeCompletionModal() {
@@ -9352,6 +9378,7 @@ function confirmComplete() {
       const task = tasks.find(t => t.id === ctx.taskId);
       const b = task && (task.blocks || []).find(b => b.id === ctx.blockId);
       if (!b) return;
+      if (_compNeedsProject(task, billable)) return;
       if (billable > 0) {
         // _blockRef + b.entryId link the entry to its block so un-ticking
         // the block can retract the entry instead of double-counting.
@@ -9464,6 +9491,7 @@ function confirmComplete() {
     // Regular task completion
     const task = tasks.find(t => t.id === completingTaskId);
     if (!task) return;
+    if (_compNeedsProject(task, billable)) return;
 
     // Open blocks die with the task — say so out loud (they bill nothing).
     const openBlks = (task.blocks || []).filter(b => !b.done);
@@ -11625,7 +11653,7 @@ function renderProjCodeContent(projKey) {
     <div class="proj-code-dot" style="background:${color};width:12px;height:12px;border-radius:50%;"></div>
     <span class="proj-right-title">${escHtml(proj.label || projKey)}</span>
     <span class="proj-right-code">${escHtml(proj.billingCode || '')}</span>
-    <div style="margin-left:auto;display:flex;gap:6px;align-items:center;">
+    <div class="proj-list-tools">
       ${_projViewToggleHtml('list')}
       <div style="display:inline-flex;border:1px solid var(--border);border-radius:6px;overflow:hidden;font-size:10px;">
         <button onclick="_setProjHorizon('all')" style="padding:3px 10px;border:none;cursor:pointer;font-size:10px;font-weight:600;${_projHorizon === 'all' ? 'background:var(--accent);color:#fff;' : 'background:var(--bg2);color:var(--text3);'}">All Tasks</button>
@@ -11879,8 +11907,8 @@ function renderProjItemRow(item, projKey, scId) {
       ondrop="event.preventDefault();event.stopPropagation();this.classList.remove('drag-over-row');_projDropOnStep('${projKey}','${scId}','${bt.id}','${b.id}');">
       <div></div>
       <div class="session-check" onclick="openBlockCompletionModal('${bt.id}','${b.id}')" title="${b.hours >= 0.25 ? 'Log this step as done' : 'Tick this step'}" style="cursor:pointer;"></div>
-      <div class="session-desc" onclick="openEditModal('${bt.id}')">╰ ${b.desc ? `${escHtml(b.desc)} <span style="color:var(--text3);">· ${escHtml(bt.name)}</span>` : escHtml(bt.name)} <span class="recur-badge" title="A step of this task">☑ step</span>${delegateTagsHtml(_stepWho(b))}${_stepWaitChip(_stepWaitingOn(bt, b.id))}</div>
-      <div>${priorityBadge(bt.priority || 'med')}</div>
+      <div class="session-desc" onclick="openEditModal('${bt.id}')" title="A step of ${escHtml(bt.name)}">╰ ${b.desc ? escHtml(b.desc) : '<span style="color:var(--text3);">step</span>'}${delegateTagsHtml(_stepWho(b))}${_stepWaitChip(_stepWaitingOn(bt, b.id))}</div>
+      <div></div>
       <div class="session-date" style="cursor:pointer;" onclick="event.stopPropagation();openBlockDatePicker(this,'${bt.id}','${b.id}')" title="Click to move this block">${fmtDate(b.date)}</div>
       <div class="session-hours"${_stepTheirs(b) ? ' style="color:var(--text3);" title="Not your hours — this step is with someone else"' : ''}>${b.hours ? fmtQ(b.hours) + 'h' : '—'}</div>
       <div></div>

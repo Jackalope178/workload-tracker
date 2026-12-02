@@ -151,7 +151,11 @@ Keep its intent log updated when changing relay behavior.
   key; `Shift+N` opens the full form) creates bare `inbox: true` tasks; the 📥
   Inbox section holds them for later triage. Capture must stay one-field,
   zero-decision; inbox tasks carry no date/estimate so they can't pollute
-  Capacity or day-fit math before triage.
+  Capacity or day-fit math before triage — and **no project** (Dec 2026: they
+  used to be pre-filed under the overhead code and could bill there
+  unnoticed). The project decision is forced at exactly one moment: logging
+  hours against a task with no project is refused (`_compNeedsProject`);
+  closing it at 0h is always allowed.
 - **Completion celebration:** `_celebrateWin` (confetti + win toast +
   wins/streak chip via `_updateWinsChip`) fires from every `confirmComplete`
   path. Completing work must never be visually silent.
@@ -399,7 +403,11 @@ These look like inconsistencies or bugs but are intentional. Violating them is a
    drag. A task dropped on a step row lands at that step's task. The
    30-day view keeps a far-off task while any of its open steps is inside
    the window. A step dropped on a Capacity-split day takes that date.
-   Scenario 32 enforces this.
+   Scenario 32 enforces this. Because a step always sits under its task,
+   its row carries **only its own name** (plus people / waiting chips) —
+   no repeated task name, "step" badge or copy of the task's priority; the
+   toolbar (`.proj-list-tools`) wraps rather than squeezing its buttons
+   (scenario 37).
 
 ## Math Invariants (July 2026 audit)
 
@@ -447,6 +455,12 @@ preserve:
    subtask closed at 0h archives a 0h entry (the archive row survives,
    sums are untouched); `_logRelayLeg` at 0 writes nothing. The 0.25 floor
    applies only to hours actually > 0. Don't reintroduce the minimum.
+   **The completion modal's "date worked" never defaults to a future day**
+   (Dec 2026 — `_compDefaultDate`): it pre-fills the planned day
+   (`workDate || due`, or a step's date) only when that day is today or
+   earlier, else today — finishing tomorrow's task today is today's time.
+   And **time is never logged against a task with no project**
+   (`_compNeedsProject`; 0h still closes it).
 5. **Person-board meters are allocation meters** (July 2026 — replaced the
    weekly-capacity gauge): bar = `wt_person_allocs` for the selected month,
    solid fill = `_personCompletedHoursByCode` (relay `relayLog` pass hours —
@@ -721,6 +735,7 @@ allocations, weekend 15th in `capMoveItem`) were subsequently fixed.
 | ☰ List order / drag-reorder (tasks and steps) | `_projRowKeys`, `_projRowCmp`, `reorderItemInSection`, `reorderStepInTask`, `_projDropOnStep`, `dropItemToSubCode`, `_projCapDropAssign`, `_dragItemData` |
 | Milestones / task-form preview | `editMilestone`, `_syncMilestoneUi`, `_syncEditPreview`, `milestone` |
 | Pinch points / team room | `_tlPinch`, `_tlPinchHtml`, `_teamRoomWeek`, `personWeeklyCap` |
+| Completion modal defaults / guards | `_compDefaultDate`, `_compNeedsProject`, `openCompletionModal`, `openBlockCompletionModal`, `confirmComplete` |
 | ADHD ergonomics (capture/inbox, wins, focus, day-fit) | `quickCaptureAdd`, `_celebrateWin`, `_focusMode`, `_fitStatus`, `_startNextQueue` |
 | Team board, statuses, relay/hand-offs | `renderTeamBoard`, `relayStatusInfo`, `_relaySync`, `relayAdvance` |
 | Person-board allocation meters / meetings column | `personAllocKey`, `_personCompletedHoursByCode`, `openPersonAllocModal`, `BOARD_COLS` |
