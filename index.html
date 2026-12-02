@@ -3042,8 +3042,8 @@
   .step-row .step-date { flex:0 0 128px; }
   .step-row .step-h { flex:0 0 56px; }
   .step-x { padding:2px 8px; flex-shrink:0; }
-  .step-who { padding:2px 6px; flex:0 1 auto; max-width:150px; min-width:30px; overflow:hidden; white-space:nowrap; display:inline-flex; gap:3px; align-items:center; }
-  .step-who .delegate-tag { font-size:9.5px; padding:0 5px; }
+  .step-who { padding:2px 4px; flex:0 0 96px; width:96px; overflow:hidden; white-space:nowrap; display:inline-flex; gap:3px; align-items:center; justify-content:center; }
+  .step-who .delegate-tag { font-size:9.5px; padding:0 5px; max-width:86px; overflow:hidden; text-overflow:ellipsis; }
   .step-who-empty { opacity:.55; font-size:12px; }
   .step-wait { display:inline-block; margin-left:5px; padding:0 6px; border-radius:8px; font-size:9.5px; font-weight:600; white-space:nowrap; background:var(--warn-bg, rgba(217,119,6,.12)); color:var(--warn); border:1px solid var(--warn); vertical-align:middle; }
   .step-assign { font-size:11px; opacity:.6; }
@@ -8366,7 +8366,9 @@ function _renderBlockEditor() {
 // The people button on a step row: pills when someone is on it, a quiet 👤 otherwise.
 function _stepWhoBtnHtml(b) {
   const w = _stepWho(b);
-  return w.length ? delegateTagsHtml(w) : '<span class="step-who-empty">👤</span>';
+  // one compact chip ("Josh", "Me + Jordan") — the column is fixed-width so
+  // every row's date and hours line up
+  return w.length ? _stepWhoCompact(w) : '<span class="step-who-empty">👤</span>';
 }
 // One picker for step people, two modes: a row of the open task form (edits
 // the DRAFT — saved with the form) or a saved step on a list row (writes
