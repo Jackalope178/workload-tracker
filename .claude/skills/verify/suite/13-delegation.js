@@ -19,11 +19,17 @@ const { launch, step, done } = require('./_lib');
     ],
     wt_bigprojs: []
   });
+  // Weeks beyond next week park as one-line stubs on My Tasks: peek them all
+  // open the way a user would, so "on My Tasks" means reachable there.
+  await page.evaluate(() => {
+    window.peekAllWeeks = () => { let s, n = 0; while ((s = document.querySelector('#taskList .week-stub:not(.open)')) && n++ < 50) s.click(); };
+  });
   // 1. Assign the task to a teammate via the Projects-tab ↗ flow.
   let r = await page.evaluate(() => {
     showTaskAssignDropdown({ stopPropagation() {}, currentTarget: document.body }, '_t1');
     toggleTaskPersonAssignment('Jordan K');
     const tagSpan = document.getElementById('task-tags-_t1');
+    peekAllWeeks();
     return {
       del: JSON.stringify(tasks.find(t => t.id === '_t1').delegatedTo),
       rowTagLive: !!tagSpan && tagSpan.innerHTML.includes('Jordan'),
@@ -63,6 +69,7 @@ const { launch, step, done } = require('./_lib');
   r = await page.evaluate(() => {
     showTaskAssignDropdown({ stopPropagation() {}, currentTarget: document.body }, '_t1');
     toggleTaskPersonAssignment('Me');
+    peekAllWeeks();
     return {
       del: JSON.stringify(tasks.find(t => t.id === '_t1').delegatedTo),
       inMyTasks: document.getElementById('panel-tasks').innerHTML.includes('TaskAlpha'),
@@ -76,6 +83,7 @@ const { launch, step, done } = require('./_lib');
   r = await page.evaluate(() => {
     toggleTaskPersonAssignment('Me');
     toggleTaskPersonAssignment('Jordan K');
+    peekAllWeeks();
     return {
       del: JSON.stringify(tasks.find(t => t.id === '_t1').delegatedTo || null),
       inMyTasks: document.getElementById('panel-tasks').innerHTML.includes('TaskAlpha')

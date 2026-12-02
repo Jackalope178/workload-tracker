@@ -347,6 +347,13 @@
   .focus-stub .focus-stub-label { font-weight: 600; color: var(--text2); }
   .focus-stub .focus-stub-meta { color: var(--text3); }
   .focus-stub .focus-stub-peek { margin-left: auto; color: var(--accent); font-weight: 600; font-size: 10px; }
+  /* A stub names any problem inside it (a day that doesn't fit, work after its
+     deadline) — parked, never buried. */
+  .focus-stub .focus-stub-alert { color: var(--danger); font-weight: 700; font-size: 10px; }
+  .focus-stub.has-alert { opacity: 0.9; }
+  /* Normal-mode far weeks reuse the parked stub; they sit in the list flow. */
+  .focus-stub.week-stub { margin: 0 0 8px; }
+  .focus-stub.week-stub.open { margin-bottom: 4px; }
 
   /* ── Person pill color picker (Manage Persons) ── */
   .person-color-swatch {
@@ -391,6 +398,12 @@
     border-bottom: 1px solid var(--border);
     background: var(--bg);
   }
+  /* Empty weekdays fold into one muted line instead of a header + bar each. */
+  .week-free-days {
+    font-size: 10px; color: var(--text3); font-style: italic;
+    padding: 4px 8px 4px 20px; border-bottom: 1px solid var(--border); background: var(--bg);
+  }
+  #taskList > .week-free-days { border: 1px dashed var(--border); border-radius: 6px; margin: -8px 0 16px; padding-left: 12px; }
 
   .group-count {
     background: var(--bg4);
@@ -415,6 +428,8 @@
     border-bottom: 1px solid var(--border);
     user-select: none;
   }
+  /* My Tasks: the one heading row for the whole list (no longer repeated per day). */
+  .task-table-header.task-list-head { border: 1px solid var(--border); border-radius: 6px; margin-bottom: 8px; }
   .task-table-header span { cursor: pointer; display: flex; align-items: center; gap: 2px; }
   .task-table-header span:hover { color: var(--text2); }
   .task-table-header .sort-active { color: var(--accent); }
@@ -7270,6 +7285,50 @@ function renderWeekPlanner(container) {
   container.innerHTML = html;
 }
 
+// ── My Tasks row ⋯ menu: the secondary actions that used to be bare icons on
+// every row, now words + icon in one menu. Each item calls the SAME function
+// the old icon did. The generic dropdown addresses items by index (Security
+// invariant #5) and closes itself right after the callback, so a second popup
+// (the assign pickers) opens on the next tick or it would vanish unseen.
+function taskRowMenu(e, taskId, occDate, effDate) {
+  e.stopPropagation();
+  const t = tasks.find(x => x.id === taskId);
+  if (!t) return;
+  const anchor = e.currentTarget;
+  const items = [
+    { value: 'pin', label: '📌 Pin to board' },
+    { value: 'assign', label: '↗ Assign…' }
+  ];
+  if (t.recurrence && t.due) {
+    const occ = occDate || t.due;
+    items.push({ value: 'skip', label: '⏭ Skip this one' });
+    items.push({ value: 'move', label: '📅 Move this one…' });
+    if (effDate && effDate < today()) items.push({ value: 'catchup', label: '⏩ Catch up — skip all missed' });
+    showDropdown(anchor, items, null, v => _taskRowMenuPick(v, anchor, taskId, occ));
+  } else {
+    showDropdown(anchor, items, null, v => _taskRowMenuPick(v, anchor, taskId, occDate));
+  }
+}
+function _taskRowMenuPick(v, anchor, taskId, occ) {
+  if (v === 'pin') boardPinItem('task', taskId);
+  else if (v === 'assign') setTimeout(() => showTaskAssignDropdown({ currentTarget: anchor, stopPropagation() {} }, taskId), 0);
+  else if (v === 'skip') skipRecurOccurrence(taskId, occ);
+  else if (v === 'move') openRescheduleModal(taskId, occ);
+  else if (v === 'catchup') catchUpRecurrence(taskId);
+}
+// ⋯ on a dated step (╰) row: who does the step, or pin its task.
+function stepRowMenu(e, taskId, stepId) {
+  e.stopPropagation();
+  const anchor = e.currentTarget;
+  showDropdown(anchor, [
+    { value: 'assign', label: '↗ Assign this step…' },
+    { value: 'pin', label: '📌 Pin task to board' }
+  ], null, v => {
+    if (v === 'assign') setTimeout(() => showStepAssignDropdown({ currentTarget: anchor, stopPropagation() {} }, taskId, stepId), 0);
+    else if (v === 'pin') boardPinItem('task', taskId);
+  });
+}
+
 function renderTasks() {
   const viewBtn = document.getElementById('taskViewToggle');
   if (viewBtn) viewBtn.textContent = taskViewMode === 'week' ? '☰ List' : '📅 Week';
@@ -7537,6 +7596,27 @@ function renderTasks() {
   container.innerHTML = '';
   let hasAny = false;
 
+  // One heading row for the whole list (it used to repeat under every day
+  // group). Its sort applies inside every section; the list order between
+  // sections stays by date.
+  function _listSort() { return _sectionSorts.__list || { key: null, dir: 'asc' }; }
+  function listHeadEl() {
+    const cur = _listSort();
+    const arrow = k => cur.key === k ? (cur.dir === 'asc' ? ' ▲' : ' ▼') : '';
+    const act = k => cur.key === k ? ' sort-active' : '';
+    const el = document.createElement('div');
+    el.className = 'task-table-header task-list-head';
+    el.innerHTML = `<span></span><span></span>
+      <span class="${act('name')}" onclick="_toggleSectionSort('__list','name')">Task${arrow('name')}</span>
+      <span></span>
+      <span class="${act('project')}" onclick="_toggleSectionSort('__list','project')">Project${arrow('project')}</span>
+      <span class="${act('priority')}" onclick="_toggleSectionSort('__list','priority')">Priority${arrow('priority')}</span>
+      <span class="${act('due')}" onclick="_toggleSectionSort('__list','due')">Due${arrow('due')}</span>
+      <span class="${act('est')}" onclick="_toggleSectionSort('__list','est')">Est${arrow('est')}</span>
+      <span>Timer</span>`;
+    return el;
+  }
+
   function buildRow(item) {
     const row = document.createElement('div');
     if (item._type === 'task') {
@@ -7551,7 +7631,7 @@ function renderTasks() {
         <div class="task-check" onclick="openCompletionModal('${task.id}')" title="Complete task"></div>
         <div class="project-dot" style="background:${escHtml(projColor(task.project))};" title="${escHtml(projLabel(task.project))}"></div>
         <div class="task-name" onclick="openEditModal('${task.id}')">${task.milestone ? '<span class="ms-badge" title="Milestone — a date, no hours">◆</span>' : ''}<span class="task-name-text">${escHtml(task.name)}</span>${_boardOriginChip(task)}${task._deliverableId ? '<span class="from-team-badge" title="Your turn on a team deliverable — handed to you via the board">↩ team</span>' : ''}${_taskRelayPassBtn(task)}${delegateTagsHtml(task.delegatedTo)}${task.notes ? `<span class="task-waiting task-note-inline" onclick="event.stopPropagation();openNotesFor('task','${task.id}')" title="${escHtml(task.notes)}">📝 ${escHtml(task.notes)}</span>` : ''}${task.recurrence ? `<span class="recur-badge" style="flex-shrink:0;">${recurLabel(task)}</span>` : ''}${spreadBadgeHtml(task, task.due)}${blocksBadgeHtml(task, true)}</div>
-        <div class="task-recur-actions">${_boardPinBtn('task', task.id)}<button class="row-edit-btn" onclick="event.stopPropagation();showTaskAssignDropdown(event,'${task.id}')" title="Assign" style="font-size:11px;padding:2px 4px;">↗</button>${task.recurrence && task.due ? `<button class="row-edit-btn" onclick="event.stopPropagation();skipRecurOccurrence('${task.id}','${item._occurrenceDate || task.due}')" title="Skip this occurrence" style="font-size:11px;padding:2px 4px;">⏭</button><button class="row-edit-btn" onclick="event.stopPropagation();openRescheduleModal('${task.id}','${item._occurrenceDate || task.due}')" title="Reschedule this occurrence" style="font-size:11px;padding:2px 4px;">📅</button>${item._date && item._date < todayStr ? `<button class="row-edit-btn" onclick="event.stopPropagation();catchUpRecurrence('${task.id}')" title="Catch up — skip every missed occurrence (recorded, undoable) and resume from the next scheduled date" style="font-size:11px;padding:2px 4px;">⏩</button>` : ''}` : ''}</div>
+        <div class="task-recur-actions"><button class="row-edit-btn row-more-btn" onclick="taskRowMenu(event,'${task.id}','${item._occurrenceDate || task.due || ''}','${item._date || ''}')" title="More: pin, assign${task.recurrence && task.due ? ', skip or move this one' : ''}…" aria-label="More actions">⋯</button></div>
         <span class="task-category">${escHtml(projLabel(task.project))}</span>
         <div onclick="showPriorityDropdown(event,'${task.id}')" style="cursor:pointer;" title="Change priority">${priorityBadge(task.priority)}</div>
         <div class="task-due ${dc}" onclick="${task.recurrence && task.due ? `openRescheduleModal('${task.id}','${item._occurrenceDate || task.due}')` : `openDueDatePicker(this, '${task.id}')`}" ${task.recurrence && task.due ? 'title="Move just this occurrence — the rest of the series stays on schedule"' : ''}>${fmtDate(item._date)}${deadlineChipHtml(item._deadline, task.workDate, `openTaskDeadlinePicker(this,'${task.id}')`)}</div>
@@ -7635,7 +7715,7 @@ function renderTasks() {
         <div class="task-check" onclick="openBlockCompletionModal('${bt.id}','${b.id}')" title="${b.hours >= 0.25 ? 'Log this step as done' : 'Tick this step'}"></div>
         <div class="project-dot" style="background:${escHtml(projColor(bt.project))};" title="${escHtml(projLabel(bt.project))}"></div>
         <div class="task-name" onclick="openEditModal('${bt.id}')" style="font-size:11px;">╰ ${b.desc ? `${escHtml(b.desc)} <span style="color:var(--text3);">· ${escHtml(bt.name)}</span>` : escHtml(bt.name)} <span class="recur-badge" title="A step of ${escHtml(bt.name)} (${fmtQ(bt.est || 0)}h total)">☑ step</span>${delegateTagsHtml(_stepWho(b))}${_stepWaitChip(_stepWaitingOn(bt, b.id))}</div>
-        <div class="task-recur-actions"></div>
+        <div class="task-recur-actions"><button class="row-edit-btn row-more-btn" onclick="stepRowMenu(event,'${bt.id}','${b.id}')" title="More: assign this step, pin its task…" aria-label="More actions">⋯</button></div>
         <span class="task-category">${escHtml(projLabel(bt.project))}</span>
         <div>${priorityBadge(bt.priority)}</div>
         <div class="task-due ${dc}" style="font-size:11px;cursor:pointer;" onclick="openBlockDatePicker(this,'${bt.id}','${b.id}')">${fmtDate(b.date)}${deadlineChipHtml(item._deadline, b.date, `openTaskDeadlinePicker(this,'${bt.id}')`)}</div>
@@ -7728,24 +7808,9 @@ function renderTasks() {
         </div>`;
     }
 
-    // Column header with sort
-    const curSort = _sectionSorts[sectionId] || { key: null, dir: 'asc' };
-    function sortArrow(key) {
-      if (curSort.key === key) return curSort.dir === 'asc' ? ' ▲' : ' ▼';
-      return '';
-    }
-    function activeClass(key) { return curSort.key === key ? ' sort-active' : ''; }
-
-    const colHeader = `<div class="task-table-header">
-      <span></span><span></span>
-      <span class="${activeClass('name')}" onclick="_toggleSectionSort('${sectionId}','name')">Task${sortArrow('name')}</span>
-      <span></span>
-      <span class="${activeClass('project')}" onclick="_toggleSectionSort('${sectionId}','project')">Project${sortArrow('project')}</span>
-      <span class="${activeClass('priority')}" onclick="_toggleSectionSort('${sectionId}','priority')">Priority${sortArrow('priority')}</span>
-      <span class="${activeClass('due')}" onclick="_toggleSectionSort('${sectionId}','due')">Due${sortArrow('due')}</span>
-      <span class="${activeClass('est')}" onclick="_toggleSectionSort('${sectionId}','est')">Est${sortArrow('est')}</span>
-      <span>Timer</span>
-    </div>`;
+    // Column headings render ONCE at the top of the list (_listSort); its sort
+    // applies inside every section.
+    const curSort = _listSort();
 
     const isSectionCollapsed = _collapsedTaskSections.has(sectionId);
     const sectionChevron = `<span class="week-expand-chevron${isSectionCollapsed ? '' : ' open'}" style="cursor:pointer;margin-right:2px;">›</span>`;
@@ -7756,7 +7821,7 @@ function renderTasks() {
       return;
     }
 
-    section.innerHTML += `${capHtml}${colHeader}`;
+    section.innerHTML += capHtml;
 
     const displayItems = curSort.key ? sortItems(items, curSort.key, curSort.dir) : items;
     displayItems.forEach(item => {
@@ -7797,7 +7862,65 @@ function renderTasks() {
     renderSection('Overdue', _focusMode ? sortItems(overdueBucket, 'priority', 'asc') : overdueBucket, 'overdue-header', null, null, _schedBoardLink);
   }
 
+  // ── parked stubs: one dimmed line with live counts, click to peek in place ──
+  // Shared by focus mode (everything off the runway) and normal mode (weeks
+  // beyond next week). Never hidden: a stub always shows, and it names what
+  // needs attention inside it (a day that doesn't fit, work placed after its
+  // deadline) so parking never buries a problem. Peek state is the
+  // session-only _focusPeek set — never saved, never synced.
+  function _weekDayMap(wk, items) {
+    const map = {};
+    for (let i = 0; i < 7; i++) map[addDays(wk, i)] = [];
+    items.forEach(item => {
+      const d = item._date || '';
+      if (map[d]) map[d].push(item);
+      else if (map[wk]) map[wk].push(item);
+    });
+    return map;
+  }
+  function _stubAlerts(dayMap) {
+    const out = [];
+    const tight = [];
+    Object.keys(dayMap).sort().forEach(d => {
+      const dow = new Date(d + 'T00:00:00').getDay();
+      if (dow === 0 || dow === 6 || !dayMap[d].length) return;
+      const est = dayMap[d].reduce((a, i) => a + _itemEstFor(i), 0);
+      if (tsCapacity - loggedHoursForDates([d]) - est < -0.01) tight.push(days[dow]);
+    });
+    if (tight.length) out.push(`⚠ ${tight.join(' · ')} DOESN'T FIT`);
+    const all = [].concat(...Object.values(dayMap));
+    const late = all.filter(i => i._deadline && i._date && i._date > i._deadline).length;
+    if (late) out.push(`⚑ ${late} after deadline`);
+    return out;
+  }
+  function renderParkedStub(s) {
+    hasAny = true;
+    const isOpen = _focusPeek.has(s.key);
+    const est = s.items.reduce((a, i) => a + _itemEstFor(i), 0);
+    const alerts = s.alerts || [];
+    const stub = document.createElement('div');
+    stub.className = 'focus-stub' + (isOpen ? ' open' : '') + (s.cls ? ' ' + s.cls : '') + (alerts.length ? ' has-alert' : '');
+    stub.dataset.stubKey = s.key;
+    stub.onclick = () => _focusPeekToggle(s.key);
+    stub.innerHTML = `<span class="focus-stub-label">${s.label}</span>
+      <span class="focus-stub-meta">${s.items.length} item${s.items.length === 1 ? '' : 's'}${est > 0 ? ` · ${fmtQ(est)}h planned` : ''}</span>
+      ${alerts.map(a => `<span class="focus-stub-alert">${a}</span>`).join('')}
+      <span class="focus-stub-peek">${isOpen ? '▴ tuck away' : '▾ peek'}</span>`;
+    container.appendChild(stub);
+    if (isOpen) s.renderFull();
+  }
+  // Muted one-liner naming weekdays with nothing on them — they no longer take
+  // a header + bar line each, but the week never hides that they're free.
+  function freeDaysEl(names, prefix) {
+    const el = document.createElement('div');
+    el.className = 'week-free-days';
+    el.title = 'Nothing planned or logged on these weekdays — the whole day is free';
+    el.textContent = `${prefix || 'Free'}: ${names.join(' · ')}`;
+    return el;
+  }
+
   // ── current week: one section per day ──
+  const _thisWeekFree = [];
   currentWeekDays.forEach(d => {
     const items = dayBuckets[d] || [];
     const dt = new Date(d + 'T00:00:00');
@@ -7808,13 +7931,17 @@ function renderTasks() {
     const label = isToday ? `Today — ${dayName} ${mo} ${dt.getDate()}` : `${dayName} ${mo} ${dt.getDate()}`;
     if (_focusMode && !isToday) {
       if (items.length) _focusStubs.push({ key: d, label: `${dayName} ${mo} ${dt.getDate()}`, items,
+        alerts: _stubAlerts({ [d]: items }),
         renderFull: () => renderSection(label, items, '', tsCapacity, [d]) });
       return;
     }
-    // hide past days with no items; always show today and future days
+    // hide past days with no items; always show today
     if (isPast && !isToday && !items.length) return;
+    // a later day this week with nothing on it folds into one "Free" line
+    if (!isToday && !items.length && loggedHoursForDates([d]) <= 0.01) { _thisWeekFree.push(dayName); return; }
     renderSection(label, _focusMode ? sortItems(items, 'priority', 'asc') : items, isToday ? 'today-header' : '', tsCapacity, [d], isToday ? _startNextBtn : undefined);
   });
+  if (_thisWeekFree.length) { container.appendChild(freeDaysEl(_thisWeekFree, 'Free later this week')); hasAny = true; }
 
   // ── this week's Saturday (weekend — no weekday capacity bar) ──
   if (weekendBucket.length) {
@@ -7823,18 +7950,37 @@ function renderTasks() {
   }
 
   // ── future weeks ──
+  // Next week stays open; weeks after it park as one-line stubs (same pattern
+  // as focus mode) unless a search/filter is active or a timer runs inside —
+  // then the week renders expanded so results are never buried.
+  const _nextWkStart = addDays(wkStart, 7);
+  const _itemRunning = i => i._type === 'task' ? i.task.timerStart != null
+    : i._type === 'session' ? i.s.timerStart != null
+    : i._type === 'subtask' ? i.st.timerStart != null : false;
   Object.keys(futureBuckets).sort().forEach(wk => {
     const items = futureBuckets[wk];
     const dt = new Date(wk + 'T00:00:00');
     const wkCapF = workingDays(wk, addDays(wk, 6)) * tsCapacity;
     const wkDates = [];
     for (let i = 0; i < 7; i++) { wkDates.push(addDays(wk, i)); }
+    const wkStubLabel = `Week of ${MONTH_NAMES[dt.getMonth()]} ${dt.getDate()}`;
     if (_focusMode) {
-      const wkStubLabel = `Week of ${MONTH_NAMES[dt.getMonth()]} ${dt.getDate()}`;
-      _focusStubs.push({ key: wk, label: wkStubLabel, items,
+      _focusStubs.push({ key: wk, label: wkStubLabel, items, alerts: _stubAlerts(_weekDayMap(wk, items)),
         renderFull: () => renderSection(wkStubLabel, items, '', wkCapF, wkDates) });
       return;
     }
+    const isFar = wk > _nextWkStart;
+    if (isFar && !hasActiveFilters && !items.some(_itemRunning)) {
+      renderParkedStub({ key: 'far:' + wk, label: wkStubLabel, items, cls: 'week-stub',
+        alerts: _stubAlerts(_weekDayMap(wk, items)),
+        renderFull: () => renderFutureWeek(wk, items, wkCapF, wkDates) });
+      return;
+    }
+    renderFutureWeek(wk, items, wkCapF, wkDates);
+  });
+
+  function renderFutureWeek(wk, items, wkCapF, wkDates) {
+    const dt = new Date(wk + 'T00:00:00');
     const isExpanded = !_collapsedWeeks.has(wk);
     const chevron = `<span class="week-expand-chevron${isExpanded ? ' open' : ''}" onclick="_toggleWeekExpand('${wk}')" title="${isExpanded ? 'Collapse to week' : 'Expand to days'}">›</span>`;
     const wkLabel = `Week of ${MONTH_NAMES[dt.getMonth()]} ${dt.getDate()}`;
@@ -7847,6 +7993,7 @@ function renderTasks() {
       hasAny = true;
       const weekWrapper = document.createElement('div');
       weekWrapper.className = 'task-group';
+      weekWrapper.dataset.week = wk;
       const wkEst = items.reduce((a, i) => a + _itemEstFor(i), 0);
 
       // Week header with capacity bar
@@ -7862,7 +8009,7 @@ function renderTasks() {
         const labelColor = fit.color;
         const statusText = fit.text;
         const hoursText = `${fmtQ(planned)}h planned / ${fmtQ(logged)}h logged`;
-        wkCapHtml = `<div style="padding:5px 8px;display:flex;align-items:center;gap:10px;background:var(--bg2);">
+        wkCapHtml = `<div class="week-cap-line" style="padding:5px 8px;display:flex;align-items:center;gap:10px;background:var(--bg2);">
           <div class="cap-bar-dual" style="flex:1;">
             <div class="cap-bar-planned-hint" style="width:${plannedPct}%;"></div>
             <div style="width:${loggedPct}%;height:100%;border-radius:3px;background:${barColor};position:absolute;top:0;left:0;"></div>
@@ -7875,29 +8022,26 @@ function renderTasks() {
       weekWrapper.innerHTML = `<div class="task-group-header">${chevron} ${wkLabel} <span class="group-count">${items.length}</span></div>${wkCapHtml}`;
 
       // Group items by day
-      const dayMap = {};
-      wkDates.forEach(d => { dayMap[d] = []; });
-      items.forEach(item => {
-        const d = item._date || '';
-        if (dayMap[d]) dayMap[d].push(item);
-        else if (dayMap[wk]) dayMap[wk].push(item);
-      });
-
-      const sectionIdBase = 'tg_wk_' + wk.replace(/[^a-zA-Z0-9]/g, '_');
+      const dayMap = _weekDayMap(wk, items);
+      const freeDays = [];
+      const dayFrag = document.createDocumentFragment();
+      const curSort = _listSort();
       wkDates.forEach(d => {
         const dayItems = dayMap[d] || [];
         const dayDt = new Date(d + 'T00:00:00');
         const dayDow = dayDt.getDay();
         const dayCap = (dayDow !== 0 && dayDow !== 6) ? tsCapacity : 0;
-        // Show every weekday for capacity visibility; skip only empty weekends
+        // Skip empty weekends; an empty weekday folds into the one "Free" line
         if (!dayItems.length && !dayCap) return;
+        const dayLogged = loggedHoursForDates([d]);
+        if (!dayItems.length && dayLogged <= 0.01) { freeDays.push(days[dayDow]); return; }
         const dayLabel = `${days[dayDt.getDay()]} ${MONTH_NAMES[dayDt.getMonth()]} ${dayDt.getDate()}`;
 
         // Day sub-header with capacity bar
         const dayHeader = document.createElement('div');
         dayHeader.className = 'week-day-sub-header';
+        dayHeader.dataset.date = d;
         const dayEst = dayItems.reduce((a, i) => a + _itemEstFor(i), 0);
-        const dayLogged = loggedHoursForDates([d]);
 
         let dayCapBar = '';
         if (dayCap > 0) {
@@ -7923,35 +8067,18 @@ function renderTasks() {
         }
 
         dayHeader.innerHTML = `${dayLabel} <span class="group-count">${dayItems.length}</span>${dayCapBar}`;
-        weekWrapper.appendChild(dayHeader);
+        dayFrag.appendChild(dayHeader);
 
         if (!dayItems.length) return;
-
-        // Column header
-        const sectionId = sectionIdBase + '_' + d;
-        const curSort = _sectionSorts[sectionId] || { key: null, dir: 'asc' };
-        function sortArrow(key) { return curSort.key === key ? (curSort.dir === 'asc' ? ' ▲' : ' ▼') : ''; }
-        function activeClass(key) { return curSort.key === key ? ' sort-active' : ''; }
-        const colH = document.createElement('div');
-        colH.innerHTML = `<div class="task-table-header">
-          <span></span><span></span>
-          <span class="${activeClass('name')}" onclick="_toggleSectionSort('${sectionId}','name')">Task${sortArrow('name')}</span>
-          <span></span>
-          <span class="${activeClass('project')}" onclick="_toggleSectionSort('${sectionId}','project')">Project${sortArrow('project')}</span>
-          <span class="${activeClass('priority')}" onclick="_toggleSectionSort('${sectionId}','priority')">Priority${sortArrow('priority')}</span>
-          <span class="${activeClass('due')}" onclick="_toggleSectionSort('${sectionId}','due')">Due${sortArrow('due')}</span>
-          <span class="${activeClass('est')}" onclick="_toggleSectionSort('${sectionId}','est')">Est${sortArrow('est')}</span>
-          <span>Timer</span>
-        </div>`;
-        weekWrapper.appendChild(colH.firstElementChild);
-
         const displayItems = curSort.key ? sortItems(dayItems, curSort.key, curSort.dir) : dayItems;
-        displayItems.forEach(item => { weekWrapper.appendChild(buildRow(item)); });
+        displayItems.forEach(item => { dayFrag.appendChild(buildRow(item)); });
       });
+      if (freeDays.length) weekWrapper.appendChild(freeDaysEl(freeDays));
+      weekWrapper.appendChild(dayFrag);
 
       container.appendChild(weekWrapper);
     }
-  });
+  }
 
   // ── unscheduled (no date set) — includes month-holds, which never pin to a day ──
   if (_focusMode) {
@@ -7973,24 +8100,16 @@ function renderTasks() {
       parkedHeader.className = 'focus-parked-header';
       parkedHeader.textContent = 'Parked — still here, just resting';
       container.appendChild(parkedHeader);
-      _focusStubs.forEach(s => {
-        const isOpen = _focusPeek.has(s.key);
-        const est = s.items.reduce((a, i) => a + _itemEstFor(i), 0);
-        const stub = document.createElement('div');
-        stub.className = 'focus-stub' + (isOpen ? ' open' : '');
-        stub.onclick = () => _focusPeekToggle(s.key);
-        stub.innerHTML = `<span class="focus-stub-label">${s.label}</span>
-          <span class="focus-stub-meta">${s.items.length} item${s.items.length === 1 ? '' : 's'}${est > 0 ? ` · ${fmtQ(est)}h planned` : ''}</span>
-          <span class="focus-stub-peek">${isOpen ? '▴ tuck away' : '▾ peek'}</span>`;
-        container.appendChild(stub);
-        if (isOpen) s.renderFull();
-      });
+      _focusStubs.forEach(renderParkedStub);
     }
     const note = document.createElement('div');
     note.className = 'focus-note';
     note.innerHTML = `🎯 Focus mode — full rows for Overdue + Today, urgent first. Everything else is parked above with live counts. <a onclick="toggleFocusMode()">Show everything</a>`;
     container.appendChild(note);
   }
+
+  // The one heading row, at the top — only when a row exists to head.
+  if (container.querySelector('.task-row')) container.insertBefore(listHeadEl(), container.firstChild);
 
   if (!hasAny) {
     const hasFilters = document.getElementById('taskSearch')?.value || document.getElementById('filterPriority')?.value || document.getElementById('filterProject')?.value !== 'all' || document.getElementById('filterWaiting')?.value;

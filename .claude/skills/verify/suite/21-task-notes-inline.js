@@ -40,6 +40,9 @@ const { launch, step, done } = require('./_lib');
 
   // 2. Notes render inline on the row in the waiting-chip yellow, escaped.
   r = await page.evaluate(() => {
+    // These rows sit in weeks beyond next week, which park as one-line stubs:
+    // peek them open the way a user would.
+    { let s, n = 0; while ((s = document.querySelector('#taskList .week-stub:not(.open)')) && n++ < 50) s.click(); }
     const html = document.getElementById('taskList').innerHTML;
     return {
       inlineChip: html.includes('task-note-inline'),
