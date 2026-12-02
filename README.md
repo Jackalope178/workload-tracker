@@ -109,6 +109,7 @@ These look like inconsistencies or bugs but are intentional. Violating them is a
 19. **In the ☰ List a task holds its steps, and a drag moves what you dropped.** Open steps sit directly under their task in the order written, never sorted on their own date. Drag a step onto a sibling to reorder it within the task; steps never leave their task. Dragging a task moves it from where it is on screen and its steps travel with it.
 20. **On the ▬ Timeline a meeting is a bubble.** A task with Meeting priority draws as a round bubble with its name on its day (a repeating one on its next occurrence), never a bar — bar = work over time, ◆ = milestone, ● = meeting.
 21. **Logged time needs a project and a day that has happened.** A quick-captured thought has no project until you triage it; logging hours against a task with no project is refused (closing it at 0h is fine). The completion form's "date worked" pre-fills the planned day only when it is today or earlier — finishing tomorrow's task today logs today.
+22. **Capacity is a rolling 12 months, not a calendar year.** The planner lists the 12 months from the current month across the year boundary (the old year view showed a single row in December). Each month's numbers are computed exactly as before. Allocations hides past months by default; the YTD column still counts them.
 
 ## Sync architecture
 

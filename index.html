@@ -20445,7 +20445,7 @@ const INFO_COPY = {
   },
   capacityMeters: {
     title: 'What a Capacity month counts',
-    body: 'Each bar = <strong>logged + planned hours vs weekdays × hours/day</strong>. Recurring items are expanded into every future occurrence so the load is real, <strong>upcoming relay legs</strong> (review/send stages that haven\'t reached you yet) hold their stage due dates (◖ in the drill-down), and an item sits on its <strong>work date</strong> when one is set (its deadline otherwise). <strong>Month holds</strong> — items parked in a month with no date — count in the month total but never pin to a day. Different job than Allocations: Capacity is your personal headroom, Allocations is project budget tracking.'
+    body: 'Your <strong>next 12 months</strong>, starting with this month and running into next year (‹ › move 12 months at a time, never back before this month). Each bar = <strong>logged + planned hours vs weekdays × hours/day</strong>. Recurring items are expanded into every future occurrence so the load is real, <strong>upcoming relay legs</strong> (review/send stages that haven\'t reached you yet) hold their stage due dates (◖ in the drill-down), and an item sits on its <strong>work date</strong> when one is set (its deadline otherwise). <strong>Month holds</strong> — items parked in a month with no date — count in the month total but never pin to a day. Different job than Allocations: Capacity is your personal headroom, Allocations is project budget tracking.'
   },
   schedBacklog: {
     title: 'The backlog — everything needing a home',
@@ -20594,6 +20594,7 @@ const _TAB_TIPS = {
       '<strong>What if: N h by date</strong> — type the ask before you say yes. You get Yes/No, the day it would land, which existing deadlines it would push, and the honest "without displacing anything" date. Nothing is written.',
       '<strong>✎ time off &amp; overhead</strong>: days off count as 0h room and weekly overhead (meetings, email) comes off each day — for the fill only; the month bars and Timesheet targets stay as they are because leave is billed to its own code.',
       '<strong>📅 Plan</strong> next to a placed item commits it: work date = first placed day, hours spread to the deadline, through the normal placement path. Recurring items, holds and relay legs are never re-placed here.',
+      'The planner always shows a <strong>rolling 12 months</strong> from the current month, so December still shows next year; <strong>›</strong> moves to the 12 months after that. The summary line adds up exactly the months on screen.',
       'Each month bar = <strong>logged + planned vs weekdays × h/day</strong> — your personal headroom, with all recurrences expanded.',
       'Expand a month → <strong>projects → sub-codes → items</strong>, each with Done / Edit / Move / Delegate actions. On a <strong>▣ block row</strong>, ✓ Done and Move act on that block alone — the parent task (and its other blocks) stay put; Delegate lives on the parent\'s row. On a <strong>↻ recurring row</strong>, Move and ⏭ Skip act on that occurrence only — the series never re-anchors; ◇ month holds still move whole months.',
       '<strong>◷ Schedule work</strong> opens the board: select overdue, held, or undated items and click a day to place them — or <strong>Park</strong> them in a month to decide later.',
@@ -20606,6 +20607,7 @@ const _TAB_TIPS = {
     title: 'Allocations — Tips',
     tips: [
       'Track <strong>budgeted vs actual hours</strong> per project/sub-code per month.',
+      '<strong>Past months are hidden by default</strong> so the grid shows what is left of the year — click <strong>Show past</strong> to bring them back. The YTD column always counts every month, hidden or not.',
       'Type in any cell to set its <strong>allocated hours</strong>; bars show logged and planned against it.',
       'Click a cell for the <strong>item breakdown</strong> and to <strong>roll unspent budget</strong> (or overspend) into next month.',
       'The <strong>Reconcile ⚖</strong> view shows one month, one row per project — committed bar vs budget tick, worst problems first.',
