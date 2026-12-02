@@ -169,6 +169,24 @@ Keep its intent log updated when changing relay behavior.
   paralysis). `wt_focus_mode` is deliberately **not** in `SYNC_KEYS` — it's a
   device-local view mode (like `wt_task_view`), so one machine's focus state
   never hides tasks on another.
+- **The list is short on purpose** (Dec 2026 — a 20-task list was 5.5
+  screens tall). Normal mode keeps Inbox, Overdue, Today, the rest of this
+  week and NEXT week open, and **parks weeks beyond next week as one-line
+  stubs** with live counts and hours — the same parked-stub code Focus mode
+  uses (`renderParkedStub`; peek state is the session-only `_focusPeek`,
+  keys `far:<week>`). **Never hidden:** a stub carries DOESN'T FIT /
+  after-deadline alerts, and a week renders fully open whenever a search or
+  any filter is active or a timer is running in it. Column headings render
+  **once** for the list (`listHeadEl`; clicking one sorts inside every
+  section). An empty weekday gets no line of its own — one muted
+  `.week-free-days` line per week names them ("Free: Tue · Thu"); a day
+  with rows keeps its header and day-fit text. Row extras (pin to board,
+  assign, skip / move / catch up an occurrence) live in ONE labelled **⋯**
+  menu per row (`taskRowMenu` / `stepRowMenu` — the index-addressed
+  generic dropdown; a second popup such as the assign picker opens on the
+  next tick or the first dropdown's close would shut it). Each menu item
+  calls the same function the old icon did. Presentation only — week and
+  day totals are computed exactly as before. Scenario 35 enforces this.
 - **Day-fit lens:** `_fitStatus(logged, planned, cap)` drives day/week section
   status text ("DOESN'T FIT" / "FREE AFTER PLAN" / "CLEAR"). This is a
   *planning* lens; the pay-period bar above the list stays a *billing* lens
@@ -748,6 +766,7 @@ allocations, weekend 15th in `capMoveItem`) were subsequently fixed.
 | Pinch points / team room | `_tlPinch`, `_tlPinchHtml`, `_teamRoomWeek`, `personWeeklyCap` |
 | Completion modal defaults / guards | `_compDefaultDate`, `_compNeedsProject`, `openCompletionModal`, `openBlockCompletionModal`, `confirmComplete` |
 | ADHD ergonomics (capture/inbox, wins, focus, day-fit) | `quickCaptureAdd`, `_celebrateWin`, `_focusMode`, `_fitStatus`, `_startNextQueue` |
+| My Tasks list shape (parked far weeks, single heading row, free-days line, row ⋯ menu) | `renderParkedStub`, `_focusPeek`, `_focusPeekToggle`, `renderFutureWeek`, `listHeadEl`, `week-free-days`, `taskRowMenu`, `_taskRowMenuPick`, `stepRowMenu` |
 | Team board, statuses, relay/hand-offs | `renderTeamBoard`, `relayStatusInfo`, `_relaySync`, `relayAdvance` |
 | Person-board allocation meters / meetings column | `personAllocKey`, `_personCompletedHoursByCode`, `openPersonAllocModal`, `BOARD_COLS` |
 | KME mirror tasks / My-Tasks ↔ Team link | `_syncBatonMirror`, `_closeBatonMirror`, `_auditBatonMirrors`, `_taskRelayPassBtn`, `_deliverableId` |

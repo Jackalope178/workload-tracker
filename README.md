@@ -111,6 +111,7 @@ These look like inconsistencies or bugs but are intentional. Violating them is a
 21. **Logged time needs a project and a day that has happened.** A quick-captured thought has no project until you triage it; logging hours against a task with no project is refused (closing it at 0h is fine). The completion form's "date worked" pre-fills the planned day only when it is today or earlier — finishing tomorrow's task today logs today.
 22. **Capacity is a rolling 12 months, not a calendar year.** The planner lists the 12 months from the current month across the year boundary (the old year view showed a single row in December). Each month's numbers are computed exactly as before. Allocations hides past months by default; the YTD column still counts them.
 23. **The ⌂ Dash opens with a "This week" line** — late · due by Saturday · does it fit · waiting on you · waiting on others · inbox to triage. Each chip is the same number the screen behind it shows (tile overdue counts, planned hours, the Capacity forward fill) and links there; it computes nothing of its own and writes nothing.
+24. **My Tasks stays short.** Weeks beyond next week are parked as one-line summaries (count, hours, a red warning if a day doesn't fit) that open on click — never hidden, and always open while searching or filtering. Column headings show once, empty days share one "Free:" line, and each row's extras live in a single labelled ⋯ menu.
 
 ## Sync architecture
 
