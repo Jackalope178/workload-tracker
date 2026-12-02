@@ -72,6 +72,8 @@ const EVIL = `Eve"><img src=x onerror="window.__xss=1">`;
   // 3. My Tasks: their dated step is not a row in my day; mine shows people + the waiting chip; the checklist names everyone.
   r = await page.evaluate(() => {
     _stepsOpen.add('_t1'); renderTasks();
+    // Weeks beyond next week park as one-line stubs — peek them open the way a user would.
+    { let s, n = 0; while ((s = document.querySelector('#taskList .week-stub:not(.open)')) && n++ < 50) s.click(); }
     const rows = [...document.querySelectorAll('#panel-tasks .task-row')].map(x => x.textContent.replace(/\s+/g, ' ').trim());
     const list = [...document.querySelectorAll('#panel-tasks .task-step')].map(x => x.textContent.replace(/\s+/g, ' ').trim());
     // step day-rows start with ╰; the parent task's row is the one holding the checklist

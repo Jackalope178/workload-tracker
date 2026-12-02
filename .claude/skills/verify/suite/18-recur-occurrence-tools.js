@@ -113,7 +113,12 @@ const { launch, step, done } = require('./_lib');
       recurrence: { type: 'weekly', daysOfWeek: [dowOf(a8)], skips: [], overrides: {} } }));
     save('wt_tasks', tasks);
     renderTasks();
-    out.ui = { catchUpBtn: !!document.querySelector('#taskList button[onclick*="catchUpRecurrence"]') };
+    // ⏩ now lives in the row's labelled ⋯ menu (row diet) — open it like a user.
+    const more = document.querySelector('#taskList .task-row[data-id="_cu_u"] .row-more-btn');
+    if (more) more.click();
+    const labels = [...document.querySelectorAll('#dropdownMenu.open .dropdown-item')].map(e => e.textContent.trim());
+    closeDropdown();
+    out.ui = { catchUpBtn: labels.some(l => l.startsWith('⏩') && /catch up/i.test(l)), labels };
 
     return out;
   });
@@ -132,7 +137,7 @@ const { launch, step, done } = require('./_lib');
   step('edit modal shows next upcoming + missed banner', r.edit.shown === r.edit.expectShown && r.edit.missedRowShown, r.edit.shown);
   step('untouched save keeps the stale anchor (no silent re-anchor)', r.edit.dueAfterUntouchedSave === r.edit.anchor, r.edit.dueAfterUntouchedSave);
   step('explicit date change still re-anchors the series', r.edit.dueAfterExplicitChange === r.edit.newDate, r.edit.dueAfterExplicitChange);
-  step('overdue recurring row renders ⏩ catch-up', r.ui.catchUpBtn);
+  step('overdue recurring row offers ⏩ catch-up (in its ⋯ menu)', r.ui.catchUpBtn, r.ui.labels);
 
   await done(browser);
 })();

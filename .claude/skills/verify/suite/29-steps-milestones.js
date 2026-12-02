@@ -45,6 +45,8 @@ const W = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(wd);
   // 2. My Tasks: only dated steps get rows; the badge opens the inline checklist; a 0h step ticks with no modal or entry.
   r = await page.evaluate(() => {
     _switchTab(document.querySelector('.tab[data-tab="tasks"]'));
+    // Weeks beyond next week park as one-line stubs — peek them open the way a user would.
+    { let s, n = 0; while ((s = document.querySelector('#taskList .week-stub:not(.open)')) && n++ < 50) s.click(); }
     const stepRows = [...document.querySelectorAll('#taskList .task-row')].filter(e => e.textContent.includes('☑ step')).map(e => e.querySelector('.task-name').textContent.trim());
     const badge = document.querySelector('.task-row[data-id="_t1"] .steps-badge');
     const badgeTxt = badge && badge.textContent;
