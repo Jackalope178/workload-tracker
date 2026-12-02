@@ -42,7 +42,7 @@ const NAME = `Evil ${XSS} & "quotes" 'apostrophes'`;
   // expand this month on Capacity so the step rows actually render.
   await page.evaluate(ym => {
     _stepsOpen.add('_t2');
-    _capYear = parseInt(ym.slice(0, 4), 10);
+    _capWinOffset = _capOffsetFor(ym);
     _capExpandedMonths.add(ym);
     _capExpandedProjects.add(ym + '|evil_proj');
   }, `${ey}-${em}`);

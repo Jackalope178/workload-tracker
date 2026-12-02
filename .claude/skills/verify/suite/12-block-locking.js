@@ -69,7 +69,7 @@ const { launch, step, done } = require('./_lib');
   r = await page.evaluate(ym => {
     renderTimesheet();
     const tsHtml = document.body.innerHTML;
-    _capYear = parseInt(ym.slice(0, 4), 10);
+    _capWinOffset = _capOffsetFor(ym);
     _capExpandedMonths.add(ym);
     _capExpandedProjects.add(ym + '|overhead');
     renderCapacity();
