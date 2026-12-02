@@ -1657,6 +1657,8 @@
     font-size: 11px; color: var(--text3); background: var(--bg2);
   }
   .cap-summary strong { color: var(--text); }
+  .cap-summary .cap-summary-window { color: var(--text2); font-weight: 600; }
+  #capYearNav .btn:disabled { opacity: 0.35; cursor: default; }
 
   /* CAPACITY SCHEDULER (click-to-assign board) */
   .cap-sched-head {
@@ -3671,9 +3673,9 @@ if (typeof XLSX === 'undefined') {
     <div class="cap-toolbar">
       <span style="font-size:12px;font-weight:600;color:var(--text);">Capacity Planner<span class="info-i" onclick="showInfoPopover(event,'capacityMeters')" title="What do these bars count?">i</span></span>
       <div id="capYearNav" style="display:flex;align-items:center;gap:4px;">
-        <button class="btn" onclick="capYearPrev()">‹</button>
-        <span id="capYearLabel" style="font-size:12px;min-width:50px;text-align:center;color:var(--text2);font-weight:600;"></span>
-        <button class="btn" onclick="capYearNext()">›</button>
+        <button class="btn" id="capYearPrevBtn" onclick="capYearPrev()" title="Previous 12 months">‹</button>
+        <span id="capYearLabel" style="font-size:12px;min-width:50px;text-align:center;color:var(--text2);font-weight:600;white-space:nowrap;"></span>
+        <button class="btn" id="capYearNextBtn" onclick="capYearNext()" title="Next 12 months">›</button>
       </div>
       <button id="capSchedToggle" class="btn" onclick="capToggleScheduler()" style="font-size:11px;padding:4px 10px;" title="Click-to-assign board: place overdue, held, and undated work onto days with room">◷ Schedule work</button>
       <div style="display:flex;align-items:center;gap:4px;font-size:11px;color:var(--text3);margin-left:auto;">
@@ -3705,7 +3707,7 @@ if (typeof XLSX === 'undefined') {
         <option value="summary">Summary Only</option>
         <option value="reconcile">Reconcile ⚖</option>
       </select>
-      <button class="btn" id="allocPastToggle" onclick="_toggleAllocPastMonths()" style="font-size:10px;padding:3px 8px;" title="Show or hide past months">Hide past</button>
+      <button class="btn" id="allocPastToggle" onclick="_toggleAllocPastMonths()" style="font-size:10px;padding:3px 8px;" title="Show or hide past months">Show past</button>
       <button class="btn" id="allocArchivedToggle" onclick="_toggleAllocShowArchived()" style="font-size:10px;padding:3px 8px;" title="Show or hide archived (closed-out) projects">Show archived</button>
       <label class="btn" style="font-size:10px;padding:3px 8px;cursor:pointer;margin-left:auto;" title="Import BigTime allocation spreadsheet (.xlsx)">
         ⬆ Import XLS
@@ -15147,7 +15149,11 @@ function deleteTsEntry(entryId) {
 // CAPACITY TAB
 // =============================================
 
-let _capYear = parseInt(today().split('-')[0], 10);
+// Rolling window: the overview lists 12 consecutive months starting at the
+// current month (crossing the year boundary). _capWinOffset counts windows
+// forward from today's: 0 = this month … +11, 1 = the 12 after that. Never
+// negative — the planner looks forward only (past months show nothing).
+let _capWinOffset = 0;
 let _capExpandedMonths = new Set();
 let _capExpandedProjects = new Set(); // keys: "YYYY-MM|projKey"
 
@@ -15158,8 +15164,29 @@ let _capSchedSelected = new Set(); // selected hold keys
 let _capSchedHoldsByKey = {};      // key → hold descriptor (rebuilt each render)
 let _capDragKey = null;            // backlog chip currently being dragged
 
-function capYearPrev() { _capYear--; renderCapacity(); }
-function capYearNext() { _capYear++; renderCapacity(); }
+// The 12 months (YYYY-MM) of the window `offset` windows after today's.
+function _capWindowMonths(offset = _capWinOffset) {
+  const [y, m] = today().slice(0, 7).split('-').map(Number);
+  const out = [];
+  for (let i = 0; i < 12; i++) {
+    const d = new Date(y, m - 1 + offset * 12 + i, 1);
+    out.push(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`);
+  }
+  return out;
+}
+// Which window holds `ym` (clamped at 0 — a past month opens today's window).
+function _capOffsetFor(ym) {
+  const [ty, tm] = today().slice(0, 7).split('-').map(Number);
+  const [y, m] = ym.split('-').map(Number);
+  const diff = (y - ty) * 12 + (m - tm);
+  return diff > 0 ? Math.floor(diff / 12) : 0;
+}
+function _capYmLabel(ym) {
+  const [y, m] = ym.split('-').map(Number);
+  return `${MONTH_NAMES[m - 1]} ${y}`;
+}
+function capYearPrev() { if (_capWinOffset > 0) { _capWinOffset--; renderCapacity(); } }
+function capYearNext() { _capWinOffset++; renderCapacity(); }
 
 function capToggleScheduler() {
   _capSchedulerOpen = !_capSchedulerOpen;
@@ -15331,7 +15358,7 @@ function capOpenScheduler() {
 // Jump from another tab (e.g. Timesheet's unscheduled-holds line) into the
 // Capacity tab with a given month (YYYY-MM) expanded and scrolled into view.
 function capOpenMonth(ym) {
-  _capYear = parseInt(ym.split('-')[0], 10);
+  _capWinOffset = _capOffsetFor(ym);
   _capExpandedMonths.add(ym);
   const tabEl = document.querySelector('.tab[data-tab="capacity"]');
   if (tabEl) _switchTab(tabEl);
@@ -15694,7 +15721,11 @@ function renderCapacity() {
   if (!container) return;
   container.innerHTML = '';
 
-  document.getElementById('capYearLabel').textContent = _capYear;
+  const winMonths = _capWindowMonths();
+  const winLabel = `${_capYmLabel(winMonths[0])} – ${_capYmLabel(winMonths[11])}`;
+  document.getElementById('capYearLabel').textContent = winLabel;
+  const capPrevBtn = document.getElementById('capYearPrevBtn');
+  if (capPrevBtn) capPrevBtn.disabled = _capWinOffset <= 0;
   const capInput = document.getElementById('capHoursInput');
   if (capInput && capInput.value != tsCapacity) capInput.value = tsCapacity;
 
@@ -15709,17 +15740,15 @@ function renderCapacity() {
 
   if (_capSchedulerOpen) { _renderCapScheduler(container); return; }
 
-  const todayYM = today().slice(0, 7);
-  const currentMonth = parseInt(todayYM.split('-')[1], 10); // 1-based
-  const currentYear = parseInt(todayYM.split('-')[0], 10);
-  // For current year, start from the current month; for future years show all 12
-  const startMonth = _capYear === currentYear ? currentMonth - 1 : (_capYear > currentYear ? 0 : 12);
+  // Rolling 12 months from the current month (or a later window via ›).
+  // Each month's figures are computed exactly as before; only which months
+  // are listed changed, and the summary sums over exactly these rows.
   let totalLogged = 0, totalPlanned = 0, totalCap = 0;
 
-  for (let mi = startMonth; mi < 12; mi++) {
-    const ym = `${_capYear}-${String(mi + 1).padStart(2, '0')}`;
+  for (const ym of winMonths) {
+    const [yy, mm] = ym.split('-').map(Number);
     const ms = ym + '-01';
-    const me = localDateStr(new Date(_capYear, mi + 1, 0));
+    const me = localDateStr(new Date(yy, mm, 0));
 
     const entries = allTsEntries().filter(e => e.date >= ms && e.date <= me);
     const planned = plannedItems(ms, me);
@@ -15747,7 +15776,7 @@ function renderCapacity() {
       renderCapacity();
     };
     row.innerHTML = `
-      <span class="cap-month-name">${MONTH_NAMES[mi]} ${_capYear}</span>
+      <span class="cap-month-name">${MONTH_NAMES[mm - 1]} ${yy}</span>
       <div style="display:flex;align-items:center;gap:6px;">
         <div class="ts-cap-bar-wrap" style="flex:1;margin-top:0;">
           <div class="ts-cap-bar-fill ${cls}" style="width:${pct}%;"></div>
@@ -15768,19 +15797,15 @@ function renderCapacity() {
     }
   }
 
-  if (startMonth >= 12) {
-    container.innerHTML = '<div class="cap-empty">No future months to plan. Use the year arrows to navigate forward.</div>';
-    return;
-  }
-
-  // Year summary
+  // Window summary — totals over exactly the 12 months listed above
   const summaryEl = document.createElement('div');
   summaryEl.className = 'cap-summary';
   const yearTotal = totalLogged + totalPlanned;
   const yearPct = totalCap > 0 ? Math.round((yearTotal / totalCap) * 100) : 0;
   const yearFree = Math.max(totalCap - yearTotal, 0);
   summaryEl.innerHTML = `
-    <span><strong>${fmtQ(totalLogged)}h</strong> logged YTD</span>
+    <span class="cap-summary-window">${winLabel}</span>
+    <span><strong>${fmtQ(totalLogged)}h</strong> logged so far</span>
     <span><strong>${fmtQ(totalPlanned)}h</strong> planned</span>
     <span><strong>${fmtQ(yearTotal)}h</strong> committed · ${yearPct}% of <strong>${totalCap.toFixed(0)}h</strong> capacity</span>
     <span style="color:${yearFree > 0 ? 'var(--success)' : 'var(--danger)'};font-weight:600;">${fmtQ(yearFree)}h free</span>
@@ -16755,7 +16780,9 @@ function _capDelegateApply(type, ids, name) {
 // ALLOCATIONS TAB
 // =============================================
 
-let _allocHidePast = false;
+// Past months are hidden by default (late in the year they are mostly empty
+// noise). Session-only, like before; the YTD column still sums every month.
+let _allocHidePast = true;
 
 function _toggleAllocPastMonths() {
   _allocHidePast = !_allocHidePast;
@@ -19876,14 +19903,22 @@ function renderAllocations() {
   // Reconcile brings its own legend and month picker.
   const legendEl = document.getElementById('allocLegend');
   if (legendEl) legendEl.style.display = viewMode === 'reconcile' ? 'none' : '';
-  const pastBtn = document.getElementById('allocPastToggle');
-  if (pastBtn) pastBtn.style.display = viewMode === 'reconcile' ? 'none' : '';
   const months = [];
   for (let m = 1; m <= 12; m++) {
     months.push({
       ym: String(allocYear) + '-' + String(m).padStart(2, '0'),
       label: new Date(allocYear, m - 1, 1).toLocaleString('default', { month: 'short' })
     });
+  }
+  // "Hide past" only means something in a year that has both past and
+  // current/future months. A wholly past year always shows all twelve (hiding
+  // them would blank the grid); a future year has nothing to hide.
+  const _allocNowYM = today().slice(0, 7);
+  const _allocPastApplies = months.some(m => m.ym < _allocNowYM) && months.some(m => m.ym >= _allocNowYM);
+  const pastBtn = document.getElementById('allocPastToggle');
+  if (pastBtn) {
+    pastBtn.style.display = (viewMode === 'reconcile' || !_allocPastApplies) ? 'none' : '';
+    pastBtn.textContent = _allocHidePast ? 'Show past' : 'Hide past';
   }
 
   // Collect projects that have sub-codes or billing codes, in user-defined order.
@@ -19918,7 +19953,7 @@ function renderAllocations() {
 
   // Determine current month and past month hiding
   const currentYM = today().slice(0, 7);
-  const hidePast = _allocHidePast;
+  const hidePast = _allocHidePast && _allocPastApplies;
 
   // Helper: month column class
   function mCls(ym) {
