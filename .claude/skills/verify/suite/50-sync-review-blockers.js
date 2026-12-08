@@ -106,7 +106,7 @@ const focus = page => page.evaluate(() => { _lastPullAt = 0; window.dispatchEven
       step('B4: …no conflict, no set-aside copy, no warning toast, nothing pending' + tag,
         r.stash.length === 0 && !toasts.concat([r.toast]).some(t => /two devices|set aside/.test(t)) && r.pend.length === 0 && r.btn === '☁', { toasts, last: r.toast, stash: r.stash.length, btn: r.btn });
       if (cas) {
-        const seen = await A.page.evaluate(() => _syncSeen('wt_tasks'));
+        const seen = await A.page.evaluate(() => { const s = _syncSeen('wt_tasks'); return s && typeof s === 'object' ? s : { t: String(s) }; });
         const row = be.rows.get(u + '|wt_tasks');
         step('B4: the remembered stamp is the one the server stored (returned row)' + tag, seen && seen.t === row.updated_at, { seen: seen && seen.t, row: row.updated_at });
         step('B4: writes are compare-and-swap (update/insert), not blind upserts' + tag,
@@ -168,7 +168,7 @@ const focus = page => page.evaluate(() => { _lastPullAt = 0; window.dispatchEven
     // a reply lost after the write committed: recognised on the next load
     for (const cas of [true, false]) {
       const tag = cas ? '' : ' [older client]';
-      const be = L.makeBackend(); be.trigger = true; be.pgfmt = true;
+      const be = L.makeBackend(); be.trigger = true; be.pgfmt = true; be.jsonb = true;
       const u = be.seedUser('kim@example.com', 'secret123');
       seedAcct(be, u);
       const A = await L.device(browser, be, 'A', { seed: sess(u), cas }); close.push(A.ctx);
@@ -176,7 +176,7 @@ const focus = page => page.evaluate(() => { _lastPullAt = 0; window.dispatchEven
       be.loseWrite = 1;
       await addTask(A.page, 'Reply lost');
       await A.page.waitForTimeout(500);
-      const mid = await A.page.evaluate(() => ({ pend: _syncPendingKeys(), sent: !!_syncSent('wt_tasks') }));
+      const mid = await A.page.evaluate(() => ({ pend: _syncPendingKeys(), sent: typeof _syncSent === 'function' && !!_syncSent('wt_tasks') }));
       await L.reload(A.page);
       await A.page.waitForTimeout(1200);
       const r = await state(A.page);
@@ -186,7 +186,7 @@ const focus = page => page.evaluate(() => { _lastPullAt = 0; window.dispatchEven
     }
     // a tab closed while its upload is in flight
     {
-      const be = L.makeBackend(); be.trigger = true;
+      const be = L.makeBackend(); be.trigger = true; be.jsonb = true;
       const u = be.seedUser('kim@example.com', 'secret123');
       seedAcct(be, u);
       const A = await L.device(browser, be, 'A', { seed: sess(u) }); close.push(A.ctx);

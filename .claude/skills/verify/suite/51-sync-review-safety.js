@@ -23,7 +23,7 @@ const focus = page => page.evaluate(() => { _lastPullAt = 0; window.dispatchEven
 const toast = page => page.evaluate(() => document.getElementById('syncToastMsg').textContent);
 async function downloadSetAside(page) {
   await page.evaluate(() => openSettingsModal());
-  const visible = await page.evaluate(() => getComputedStyle(document.getElementById('setAsideBtn')).display !== 'none');
+  const visible = await page.evaluate(() => { const b = document.getElementById('setAsideBtn'); return !!b && getComputedStyle(b).display !== 'none'; });
   if (!visible) { await page.evaluate(() => closeSettingsModal()); return { visible, json: null }; }
   const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 5000 }), page.evaluate(() => document.getElementById('setAsideBtn').click())]);
   const json = JSON.parse(fs.readFileSync(await dl.path(), 'utf8'));
@@ -114,6 +114,7 @@ async function downloadSetAside(page) {
         app: document.getElementById('appWrapper').style.display !== 'none', user: !!_currentUser, err: document.getElementById('authError').textContent }));
       step('S2: a failed pull for another account leaves every stored key exactly as it was', mid.all === before);
       step('S2: …and does not show the previous account’s data under the new one (signed back out, told why)', !mid.app && !mid.user && /not been signed in/.test(mid.err), mid.err);
+      if (mid.user) { await D.page.evaluate(() => handleLogout()); await D.page.waitForTimeout(800); }
       await L.signIn(D.page, 'kim@example.com', 'secret123');
       await D.page.waitForTimeout(1500);
       step('S2: signing back in as the first account uploads its unsynced edit', L.names(be.get(a, 'wt_tasks')).includes('Unsynced edit (account A)') &&
@@ -166,6 +167,7 @@ async function downloadSetAside(page) {
       const be = L.makeBackend(); be.seedUser('kim@example.com', 'secret123');
       const A = await L.device(browser, be, 'A'); close.push(A.ctx);
       const r = await A.page.evaluate(() => {
+        if (typeof _asideAdd !== 'function') return { missing: 'no bounded set-aside store' };
         const big = c => JSON.stringify([{ id: '_x', name: c.repeat(380000) }]);
         const ok1 = _asideAdd('conflict', { key: 'wt_tasks', from: 'this device', value: big('a') });
         const ok2 = _asideAdd('conflict', { key: 'wt_team', from: 'this device', value: big('b') });
@@ -177,6 +179,7 @@ async function downloadSetAside(page) {
       await A.page.evaluate(() => { document.getElementById('appWrapper').style.display = ''; document.getElementById('authScreen').style.display = 'none'; });
       const d = await downloadSetAside(A.page);
       const r2 = await A.page.evaluate(() => {
+        if (typeof _asideAdd !== 'function') return { missing: true };
         const ok3 = _asideAdd('conflict', { key: 'wt_completed', from: 'this device', value: JSON.stringify([{ id: '_x', name: 'c'.repeat(380000) }]) });
         const size = (localStorage.getItem('wt_sync_conflicts') || '').length + (localStorage.getItem('wt_local_snapshots') || '').length;
         return { ok3, kept: JSON.parse(localStorage.getItem('wt_sync_conflicts') || '[]').map(e => e.key), size, budget: _ASIDE_BUDGET };
