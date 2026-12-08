@@ -4741,7 +4741,7 @@ if (typeof XLSX === 'undefined') {
 
     <div class="welcome-step" data-step="6">
       <h3>Shortcuts & Getting Help</h3>
-      <div class="welcome-tip"><span class="welcome-tip-icon">⌨</span><span><strong>N</strong> = quick capture &nbsp; <strong>Shift+N</strong> = full task form &nbsp; <strong>1-6</strong> = switch tabs &nbsp; <strong>/</strong> = search &nbsp; <strong>Esc</strong> = close what is on top &nbsp; <strong>Enter</strong> = save a log form &nbsp; <strong>Ctrl+Z</strong> = undo (outside text boxes)</span></div>
+      <div class="welcome-tip"><span class="welcome-tip-icon">⌨</span><span><strong>L</strong> = log time &nbsp; <strong>N</strong> = quick capture &nbsp; <strong>Shift+N</strong> = full task form &nbsp; <strong>1-6</strong> = switch tabs &nbsp; <strong>/</strong> = search &nbsp; <strong>Esc</strong> = close what is on top &nbsp; <strong>Enter</strong> = save a log form &nbsp; <strong>Ctrl+Z</strong> = undo (outside text boxes)</span></div>
       <div class="welcome-tip"><span class="welcome-tip-icon">ⓘ</span><span>Look for the small <strong>ⓘ icons</strong> next to meters and boards — click one for a plain-English explanation of exactly what that component counts.</span></div>
       <div class="welcome-tip"><span class="welcome-tip-icon">☁</span><span>Your data syncs to the cloud automatically. Click the <strong>cloud icon</strong> in the header to force a sync.</span></div>
       <div class="welcome-tip"><span class="welcome-tip-icon">ℹ</span><span>Click the <strong>(i)</strong> button in the bottom-right corner anytime for tips on the current tab — or to replay this tour.</span></div>
@@ -4776,6 +4776,7 @@ if (typeof XLSX === 'undefined') {
     <div class="help-item"><span class="help-kbd">Shift</span>+<span class="help-kbd">N</span> New task (full form)</div>
     <div class="help-item"><span class="help-kbd">1</span>–<span class="help-kbd">6</span> Switch tabs</div>
     <div class="help-item"><span class="help-kbd">/</span> Focus search</div>
+    <div class="help-item"><span class="help-kbd">L</span> Log time</div>
     <div class="help-item"><span class="help-kbd">Esc</span> Close what is on top</div>
     <div class="help-item"><span class="help-kbd">Enter</span> Save a log form</div>
     <div class="help-item"><span class="help-kbd">Ctrl</span>+<span class="help-kbd">Z</span> Undo delete</div>
@@ -22565,7 +22566,8 @@ const _TAB_TIPS = {
   tasks: {
     title: 'My Tasks — Tips',
     tips: [
-      'Click <strong>+ Add Task</strong> (or press <strong>Shift+N</strong>) to open the full task form; plain <strong>N</strong> quick-captures straight to your Inbox. The green <strong>Log</strong> button skips the task list and logs hours straight to the timesheet.',
+      'Click <strong>+ Add Task</strong> (or press <strong>Shift+N</strong>) to open the full task form; plain <strong>N</strong> quick-captures straight to your Inbox. <strong>⏱ Log time</strong> in the header (or the <strong>L</strong> key) logs hours from any screen.',
+      '<strong>Log time keeps the task open.</strong> Pick the task, type the hours, press Enter: the time goes on your timesheet and comes off what is left on the task. It shows on the task as a done step called "Logged time" — un-tick that step to take it back. <strong>Log &amp; finish task</strong> completes it instead. A running timer offers <strong>Stop &amp; log</strong>, and each row\'s ⋯ menu has <strong>Log time…</strong>.',
       'The task form opens <strong>compact</strong> — scheduling (work date, spread, hold month), repeats, and team options live behind the <strong>📅 🔁 👥</strong> buttons. Each button names anything set inside it, so a collapsed section never hides state.',
       '<strong>Notes show inline</strong> on the task row in yellow (📝) — jot "waiting on X" there.',
       'The list keeps the near term open and <strong>parks weeks after next week as one-line summaries</strong> — item count, planned hours, and a red warning if a day in that week doesn\'t fit. Click one to peek in, click again to tuck it away; searching or filtering opens every week. Days with nothing planned share one <strong>Free:</strong> line instead of a row each.',
@@ -22632,7 +22634,7 @@ const _TAB_TIPS = {
     title: 'Timesheet — Tips',
     tips: [
       'Completed tasks auto-log here with actual hours from timers.',
-      'Click <strong>+ Log time</strong> to add manual entries. Type hours any way you like — <strong>1.5</strong>, <strong>1,5</strong>, <strong>1:30</strong> or <strong>90m</strong>.',
+      '<strong>⏱ Log time</strong> in the header (or <strong>L</strong>) adds time from any screen — against a task, which stays open, or against a code with no task. <strong>+ Log</strong> on a day row pre-fills that day. Type hours any way you like — <strong>1.5</strong>, <strong>1,5</strong>, <strong>1:30</strong> or <strong>90m</strong>.',
       'A <strong>🔒</strong> row was logged by ticking a step: un-tick the step on its task to change it. A relay-leg row can have its hours, date and note corrected, but not its code.',
       'The completion form\'s <strong>date worked</strong> starts on today; <strong>Today / Yesterday / planned day</strong> are one click.',
       '<strong>Pay Period</strong> view shows the 1st–15th and 16th–EOM billing windows and says how many hours are <strong>not yet logged</strong> against the target (that is not free time); <strong>Month</strong> shows the year as <strong>booked</strong> (logged + planned) and <strong>free</strong>.',

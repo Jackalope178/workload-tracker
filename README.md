@@ -120,6 +120,7 @@ These look like inconsistencies or bugs but are intentional. Violating them is a
 30. **Keyboard and readability.** Escape closes whatever is on top, one layer per press. Ctrl+Z while typing undoes the typing. Enter saves the completion and Log Time forms. Priority badges and buttons meet 4.5:1 contrast. Projects stacks on a phone-width screen.
 31. **Free text never rides raw in a click handler.** Person names and other free text go through `jsArg()`; ids or indexes are preferred. The sign-in screen warns loudly when the app is pointed at a non-default server.
 32. **Log time from anywhere, with one form.** ⏱ Log time in the header (every tab), the **L** key, the timer strip's Stop & log, and "Log time…" in row menus all open the same form: pick a task (or none), hours, date. **Log time keeps the task open** — the hours are recorded as a done step called "Logged time", so they come off what is left and are never counted twice; un-tick that step to take them back. **Log & finish task** completes it as usual.
+33. **One word per quantity.** Logged + planned against capacity is "booked"; what remains is "free"; capacity minus logged-only (the Timesheet's billing view) is "not yet logged"; budget remaining is "budget left". Setup screens are "Project codes", "People" and "Sub-codes" wherever they are opened from, and every "+ Add Task" opens the same form.
 
 ## Sync architecture
 
