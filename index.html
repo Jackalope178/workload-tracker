@@ -3,6 +3,11 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<!-- No Referer header on any outgoing request (CDNs, fonts, Supabase, links).
+     A Content-Security-Policy is deliberately NOT set here yet: it cannot be
+     tested against the real CDNs and Supabase from the build sandbox, and a
+     wrong one would blank the live app. -->
+<meta name="referrer" content="no-referrer">
 <title>PM Workload Tracker</title>
 <style>
   @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Syne:wght@400;500;600;700;800&display=swap');
@@ -62,6 +67,19 @@
   [data-theme="light"] .p-med    { background: #eff6ff; }
   [data-theme="light"] .p-low    { background: #f0fdf4; }
   [data-theme="light"] .p-meeting { background: #f5f3ff; }
+  /* Readable text on the light theme (Dec 2026 audit: the dark-theme pastels
+     measured 1.6–2.5:1 here). Every pair below is ≥ 4.5:1 (WCAG AA). */
+  [data-theme="light"] .p-urgent  { color: #b91c1c; border-color: #b91c1c; }
+  [data-theme="light"] .p-high    { color: #92400e; border-color: #b45309; }
+  [data-theme="light"] .p-med     { color: #1d4ed8; border-color: #1d4ed8; }
+  [data-theme="light"] .p-low     { color: #15803d; border-color: #15803d; }
+  [data-theme="light"] .p-meeting { color: #6d28d9; border-color: #6d28d9; }
+  [data-theme="light"] .wins-chip { color: #15803d; }
+  [data-theme="light"] .wins-chip .streak { color: #b45309; }
+  [data-theme="light"] .btn.primary { background: #2563eb; border-color: #2563eb; }
+  [data-theme="light"] .btn.primary:hover { background: #1d4ed8; border-color: #1d4ed8; }
+  [data-theme="light"] .task-waiting { color: #b45309; }
+  [data-theme="light"] .relay-act.primary { background: #2563eb; border-color: #2563eb; }
   [data-theme="light"] .s-need-delegate { background: #fef9ee; color: #be185d; border-color: #f9a8d4; }
   [data-theme="light"] .s-in-progress   { background: #eff6ff; color: #1d4ed8; border-color: #93c5fd; }
   [data-theme="light"] .s-ready-review  { background: #fffbeb; color: #7e22ce; border-color: #d8b4fe; }
@@ -72,8 +90,6 @@
   [data-theme="light"] .ts-accuracy.warn { background: #fffbeb; color: #a16207; }
   [data-theme="light"] .ts-accuracy.bad  { background: #fef2f2; color: #b91c1c; }
   [data-theme="light"] .ts-accuracy.over { background: #fef2f2; color: #b91c1c; }
-  [data-theme="light"] .review-card.accepted { border-color: var(--success); background: #f0fdf4; }
-  [data-theme="light"] .review-card.accepted .review-toggle { background: #dcfce7; }
   [data-theme="light"] .modal-overlay { background: rgba(0,0,0,0.35); }
   [data-theme="light"] .day-toggle input:checked + span { background: #ede9fe; border-color: #7c3aed; color: #7c3aed; }
   [data-theme="light"] .delegate-pill.selected { background: #ede9fe; }
@@ -1942,7 +1958,7 @@
   }
   .team-notes-full.open { display: block; }
 
-  /* BRAIN DUMP / SETTINGS / REVIEW MODALS */
+  /* WIDE MODALS */
   .modal-wide { width: 600px; max-width: 95vw; }
 
   .modal-xl {
@@ -1960,93 +1976,6 @@
     margin-bottom: 4px;
   }
 
-  .brain-dump-textarea {
-    background: var(--bg3);
-    border: 1px solid var(--border);
-    color: var(--text);
-    font-family: 'Inter', sans-serif;
-    font-size: 12px;
-    padding: 10px;
-    border-radius: 4px;
-    width: 100%;
-    height: 210px;
-    resize: vertical;
-    outline: none;
-    transition: border-color 0.15s;
-    line-height: 1.6;
-  }
-  .brain-dump-textarea:focus { border-color: var(--accent); }
-  .brain-dump-textarea::placeholder { color: var(--text3); }
-
-  /* REVIEW CARDS */
-  .review-section-label {
-    font-size: 10px;
-    font-weight: 700;
-    letter-spacing: 0.1em;
-    text-transform: uppercase;
-    color: var(--text3);
-    margin-bottom: 8px;
-    margin-top: 4px;
-    display: flex;
-    align-items: center;
-    gap: 8px;
-  }
-
-  .review-card {
-    border-radius: 5px;
-    margin-bottom: 5px;
-    border: 1px solid var(--border);
-    transition: all 0.12s;
-  }
-  .review-card.accepted { border-color: var(--success); background: #061a0f; }
-  .review-card.rejected { border-color: var(--border); background: var(--bg3); opacity: 0.5; }
-
-  .review-card-inner {
-    display: flex;
-    align-items: flex-start;
-    padding: 9px 10px;
-    gap: 10px;
-  }
-
-  .review-toggle {
-    width: 22px;
-    height: 22px;
-    border-radius: 4px;
-    border: 1.5px solid var(--border2);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    cursor: pointer;
-    flex-shrink: 0;
-    transition: all 0.12s;
-    font-size: 11px;
-    margin-top: 1px;
-  }
-  .review-card.accepted .review-toggle { border-color: var(--success); background: #0d2a1a; color: var(--success); }
-  .review-card.rejected .review-toggle { border-color: var(--border2); background: var(--bg3); color: var(--text3); }
-
-  .review-card-body { flex: 1; min-width: 0; }
-
-  .review-item-name { font-size: 13px; color: var(--text); margin-bottom: 5px; font-weight: 500; }
-
-  .review-item-meta { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 3px; }
-
-  .review-tag {
-    font-size: 10px;
-    color: var(--text3);
-    background: var(--bg4);
-    border: 1px solid var(--border);
-    padding: 1px 6px;
-    border-radius: 3px;
-  }
-
-  .review-notes { font-size: 11px; color: var(--text3); margin-top: 2px; }
-
-  .review-change { font-size: 11px; color: var(--text3); margin-bottom: 2px; }
-  .review-field { color: var(--text2); font-weight: 600; }
-  .review-old { text-decoration: line-through; color: var(--danger); opacity: 0.7; }
-  .review-new { color: var(--success); }
-
   /* SETTINGS */
   .settings-input {
     background: var(--bg3);
@@ -2061,28 +1990,6 @@
     transition: border-color 0.15s;
   }
   .settings-input:focus { border-color: var(--accent); }
-
-  /* SPINNER */
-  @keyframes bd-spin { to { transform: rotate(360deg); } }
-  .bd-spinner {
-    display: inline-block;
-    width: 11px;
-    height: 11px;
-    border: 2px solid rgba(255,255,255,0.25);
-    border-top-color: #fff;
-    border-radius: 50%;
-    animation: bd-spin 0.7s linear infinite;
-    vertical-align: middle;
-    margin-right: 5px;
-  }
-
-  /* BD processing state */
-  .bd-status {
-    font-size: 11px;
-    color: var(--text3);
-    margin-top: 8px;
-    min-height: 16px;
-  }
 
   /* FLOATING DROPDOWN */
   .dropdown-menu {
@@ -2905,6 +2812,30 @@
     .active-timer-strip { font-size: 10px; padding: 4px 8px; }
   }
 
+  /* Projects tab on a phone (Dec 2026 audit): the 230px code list used to sit
+     beside the content and squeeze Dash / Timeline / Boards into a ~150px
+     sliver. It stacks instead: a short scrollable list on top (◀ still
+     collapses it to a one-line bar), the content full width below and the
+     page scrolls. Tablet and desktop are untouched. */
+  @media (max-width: 600px) {
+    .proj-split-wrap { flex-direction: column; height: auto; overflow: visible; }
+    .proj-left-panel {
+      width: 100%; min-width: 0; max-width: none; max-height: 32vh;
+      border-right: none; border-bottom: 1px solid var(--border);
+    }
+    .proj-left-header button { transform: rotate(90deg); }
+    .proj-panel-toggle {
+      width: 100%; height: 30px; writing-mode: horizontal-tb;
+      border-right: none; border-bottom: 1px solid var(--border);
+    }
+    .proj-panel-toggle::after { content: ' Project codes'; font-size: 11px; margin-left: 4px; }
+    .proj-cap-panel {
+      flex: none; width: 100%; min-width: 0; max-width: none; max-height: 60vh;
+      border-right: none; border-bottom: 1px solid var(--border);
+    }
+    .proj-right-panel { overflow-x: auto; overflow-y: hidden; min-width: 0; padding: 12px 4px; }
+  }
+
   /* ── Auth Screen ── */
   .auth-screen {
     position: fixed; inset: 0;
@@ -3574,8 +3505,6 @@ if (typeof XLSX === 'undefined') {
         <option value="waiting">Waiting on someone's step</option>
         <option value="active">Not waiting on anyone</option>
       </select>
-      <!-- Brain Dump disabled — re-enable by removing display:none -->
-      <button class="btn" onclick="openBrainDumpModal()" style="display:none;border-color:#7c3aed;color:#a78bfa;" title="AI-powered task import from free text">⚡ Brain Dump</button>
       <button class="btn" id="focusModeBtn" onclick="toggleFocusMode()" title="Overdue + Today in full, urgent first — everything else parks below as one-line counts you can peek into">🎯 Focus</button>
       <button class="btn" id="taskViewToggle" onclick="toggleTaskView()" title="Switch between the task list and the week planner">📅 Week</button>
       <button class="btn primary" onclick="openAddTaskForProject('overhead','')">+ Add Task</button>
@@ -3765,7 +3694,7 @@ if (typeof XLSX === 'undefined') {
     <div class="modal-title">Reschedule this occurrence</div>
     <div class="modal-subtitle">All other occurrences stay on their original schedule.</div>
     <div class="modal-row" style="margin-top:12px;">
-      <span class="modal-label">New date</span>
+      <label class="modal-label" for="rescheduleInput">New date</label>
       <span style="display:flex;gap:4px;align-items:center;"><input type="date" id="rescheduleInput" class="edit-input" style="width:auto;"><button type="button" class="btn" onclick="capPickForInput(this,'rescheduleInput',null,'Reschedule occurrence')" title="Pick a day with free capacity in view" style="padding:4px 8px;">◷</button></span>
     </div>
     <div class="modal-actions">
@@ -3781,7 +3710,7 @@ if (typeof XLSX === 'undefined') {
     <div class="modal-title">Time off &amp; overhead</div>
     <div class="modal-subtitle">Both feed the ⏩ forward fill only. Time-off days count as 0h room; overhead is the weekly hours of meetings and admin churn that never become tasks. The Capacity month bars and Timesheet targets are unchanged — leave is billed to its own code here, so subtracting it twice would double-count.</div>
     <div class="modal-row" style="margin-top:12px;">
-      <span class="modal-label">Overhead per week</span>
+      <label class="modal-label" for="overheadWeeklyInput">Overhead per week</label>
       <span style="display:flex;gap:6px;align-items:center;"><input type="number" id="overheadWeeklyInput" class="edit-input" min="0" step="0.25" style="width:80px;" onchange="setOverheadWeekly(this.value)"> h</span>
     </div>
     <div class="modal-label" style="margin-top:14px;">Time off</div>
@@ -3842,11 +3771,11 @@ if (typeof XLSX === 'undefined') {
       <span class="modal-value" id="compVariance">—</span>
     </div>
     <div class="modal-row">
-      <span class="modal-label">Sub-code</span>
+      <label class="modal-label" for="compSubCode">Sub-code</label>
       <select id="compSubCode" class="edit-input" style="padding:6px 8px;font-size:12px;width:auto;min-width:160px;"></select>
     </div>
     <div class="modal-row" style="margin-top:8px;">
-      <span class="modal-label">Billable hours</span>
+      <label class="modal-label" for="compBillable">Billable hours</label>
       <span style="display:flex;align-items:center;gap:6px;">
         <input class="bill-input" type="number" id="compBillable" step="0.25" min="0" oninput="_compBillInput()">
         <button type="button" class="btn" onclick="_compSetZero()" style="padding:3px 8px;font-size:10px;white-space:nowrap;" title="Bill nothing — keep what's already logged and cancel the remaining plan.">0h</button>
@@ -3854,7 +3783,7 @@ if (typeof XLSX === 'undefined') {
     </div>
     <div id="compZeroHint" style="font-size:10px;color:var(--text3);line-height:1.5;padding:5px 0 0;"></div>
     <div class="modal-row" style="border-bottom:none;">
-      <span class="modal-label">Date completed</span>
+      <label class="modal-label" for="compDate">Date completed</label>
       <input class="bill-input" type="date" id="compDate" style="width:auto;min-width:140px;">
     </div>
     <div class="modal-actions">
@@ -3871,19 +3800,19 @@ if (typeof XLSX === 'undefined') {
     <div style="margin-bottom:14px;"></div>
     <div class="edit-form-grid">
       <div class="edit-form-group full">
-        <label class="edit-label">Task Name</label>
+        <label class="edit-label" for="editName">Task Name</label>
         <input class="edit-input" id="editName">
       </div>
       <div class="edit-form-group">
-        <label class="edit-label">Project</label>
+        <label class="edit-label" for="editProject">Project</label>
         <select class="edit-input" id="editProject" onchange="populateSubCodeSelect('editSubCode', this.value)"></select>
       </div>
       <div class="edit-form-group">
-        <label class="edit-label">Sub-Code</label>
+        <label class="edit-label" for="editSubCode">Sub-Code</label>
         <select class="edit-input" id="editSubCode"></select>
       </div>
       <div class="edit-form-group">
-        <label class="edit-label">Priority</label>
+        <label class="edit-label" for="editPriority">Priority</label>
         <select class="edit-input" id="editPriority">
           <option value="meeting">Meeting</option>
           <option value="urgent">Urgent</option>
@@ -3893,15 +3822,15 @@ if (typeof XLSX === 'undefined') {
         </select>
       </div>
       <div class="edit-form-group">
-        <label class="edit-label">Est. Hours <label class="edit-ms-toggle" title="A milestone is a date with no hours — it draws as its own flag on the timeline"><input type="checkbox" id="editMilestone" onchange="_syncMilestoneUi()"> ◆ milestone</label></label>
+        <label class="edit-label" for="editEst">Est. Hours <label class="edit-ms-toggle" title="A milestone is a date with no hours — it draws as its own flag on the timeline"><input type="checkbox" id="editMilestone" onchange="_syncMilestoneUi()"> ◆ milestone</label></label>
         <input class="edit-input" type="number" id="editEst" step="0.25" min="0" oninput="_syncStepsSummary();_syncEditPreview()">
       </div>
       <div class="edit-form-group">
-        <label class="edit-label">Start <span style="font-weight:400;font-size:9px;color:var(--text3);">(optional — where the timeline bar begins)</span></label>
+        <label class="edit-label" for="editStart">Start <span style="font-weight:400;font-size:9px;color:var(--text3);">(optional — where the timeline bar begins)</span></label>
         <input class="edit-input" type="date" id="editStart" oninput="_syncEditSecButtons()">
       </div>
       <div class="edit-form-group">
-        <label class="edit-label">Due Date</label>
+        <label class="edit-label" for="editDue">Due Date</label>
         <div style="display:flex;gap:4px;"><input class="edit-input" type="date" id="editDue" style="flex:1;min-width:0;" oninput="_syncEditSecButtons()"><button type="button" class="btn" onclick="capPickForInput(this,'editDue','editEst','Due date','editProject','editSubCode')" title="Pick a day with free capacity in view" style="padding:4px 8px;flex-shrink:0;">◷</button></div>
       </div>
       <div class="edit-form-group full" id="editRecurMissedRow" style="display:none;">
@@ -3915,7 +3844,7 @@ if (typeof XLSX === 'undefined') {
         <div class="tlp-text" id="editTlPreviewText"></div>
       </div>
       <div class="edit-form-group full" id="editStepsGroup">
-        <label class="edit-label">Steps <span style="font-weight:400;font-size:9px;color:var(--text3);">(the bites that get this done — a step with a date and hours lands on that day; everything else rides the due date; 👤 gives a step to someone — entirely theirs, and its hours leave your Capacity)</span></label>
+        <label class="edit-label" for="editStepNew">Steps <span style="font-weight:400;font-size:9px;color:var(--text3);">(the bites that get this done — a step with a date and hours lands on that day; everything else rides the due date; 👤 gives a step to someone — entirely theirs, and its hours leave your Capacity)</span></label>
         <div id="editBlocksList"></div>
         <div class="step-add-row">
           <input class="edit-input" type="text" id="editStepNew" placeholder="Add a step… (Enter)" maxlength="160" onkeydown="if(event.key==='Enter'){event.preventDefault();event.stopPropagation();stepAddFromInput();}">
@@ -3925,7 +3854,7 @@ if (typeof XLSX === 'undefined') {
         <div id="editBlocksSummary" style="font-size:10px;color:var(--text3);margin-top:3px;"></div>
       </div>
       <div class="edit-form-group full">
-        <label class="edit-label">Notes <span style="font-weight:400;color:var(--text3);">(shows inline on the task row)</span></label>
+        <label class="edit-label" for="editNotes">Notes <span style="font-weight:400;color:var(--text3);">(shows inline on the task row)</span></label>
         <input class="edit-input" type="text" id="editNotes">
       </div>
       <div class="edit-form-group full" id="editTimerRow" style="display:none;">
@@ -3948,15 +3877,15 @@ if (typeof XLSX === 'undefined') {
       <div class="edit-form-group full edit-sec" id="editSecSchedule">
         <div class="edit-form-grid" style="margin-bottom:0;">
           <div class="edit-form-group">
-            <label class="edit-label">Work on <span style="font-weight:400;font-size:9px;color:var(--text3);">(optional — when you'll do it)</span></label>
+            <label class="edit-label" for="editWorkDate">Work on <span style="font-weight:400;font-size:9px;color:var(--text3);">(optional — when you'll do it)</span></label>
             <div style="display:flex;gap:4px;"><input class="edit-input" type="date" id="editWorkDate" style="flex:1;min-width:0;" onchange="_syncEditSecButtons()"><button type="button" class="btn" onclick="capPickForInput(this,'editWorkDate','editEst','Work date','editProject','editSubCode')" title="Pick a day with free capacity in view" style="padding:4px 8px;flex-shrink:0;">◷</button></div>
           </div>
           <div class="edit-form-group">
-            <label class="edit-label">Hold Month <span style="font-weight:400;font-size:9px;color:var(--text3);">(capacity)</span></label>
+            <label class="edit-label" for="editAllocMonth">Hold Month <span style="font-weight:400;font-size:9px;color:var(--text3);">(capacity)</span></label>
             <input class="edit-input" type="month" id="editAllocMonth" onchange="_syncEditSecButtons()">
           </div>
           <div class="edit-form-group">
-            <label class="edit-label">After <span style="font-weight:400;font-size:9px;color:var(--text3);">(waits for this task — timeline only)</span></label>
+            <label class="edit-label" for="editDependsOn">After <span style="font-weight:400;font-size:9px;color:var(--text3);">(waits for this task — timeline only)</span></label>
             <select class="edit-input" id="editDependsOn" onchange="_syncEditSecButtons()"><option value="">— none —</option></select>
           </div>
           <div class="edit-form-group full">
@@ -3981,7 +3910,7 @@ if (typeof XLSX === 'undefined') {
       <div class="edit-form-group full edit-sec" id="editSecRepeat">
         <div class="edit-form-grid" style="margin-bottom:0;">
       <div class="edit-form-group full">
-        <label class="edit-label">Repeats</label>
+        <label class="edit-label" for="editRecurType">Repeats</label>
         <select class="edit-input" id="editRecurType" onchange="onRecurTypeChange()">
           <option value="">Does not repeat</option>
           <option value="monthly">Monthly</option>
@@ -4013,12 +3942,12 @@ if (typeof XLSX === 'undefined') {
       </div>
       <!-- Monthly-date: pick day number -->
       <div class="edit-form-group" id="editRecurMonthDayGroup" style="display:none;">
-        <label class="edit-label">Day of month</label>
+        <label class="edit-label" for="editRecurMonthDay">Day of month</label>
         <input type="number" class="edit-input" id="editRecurMonthDay" min="1" max="31" placeholder="e.g. 15">
       </div>
       <!-- Monthly-weekday: pick which week + day -->
       <div class="edit-form-group" id="editRecurWeekOfMonthGroup" style="display:none;">
-        <label class="edit-label">Which occurrence</label>
+        <label class="edit-label" for="editRecurWeekOfMonth">Which occurrence</label>
         <select class="edit-input" id="editRecurWeekOfMonth">
           <option value="1">1st</option>
           <option value="2">2nd</option>
@@ -4028,7 +3957,7 @@ if (typeof XLSX === 'undefined') {
         </select>
       </div>
       <div class="edit-form-group" id="editRecurMonthWeekdayGroup" style="display:none;">
-        <label class="edit-label">Day of week</label>
+        <label class="edit-label" for="editRecurMonthWeekday">Day of week</label>
         <select class="edit-input" id="editRecurMonthWeekday">
           <option value="0">Sunday</option>
           <option value="1">Monday</option>
@@ -4040,7 +3969,7 @@ if (typeof XLSX === 'undefined') {
         </select>
       </div>
       <div class="edit-form-group" id="editRecurEndDateGroup" style="display:none;">
-        <label class="edit-label">Ends on <span style="font-weight:400;color:var(--text3);">(leave blank = never)</span></label>
+        <label class="edit-label" for="editRecurEndDate">Ends on <span style="font-weight:400;color:var(--text3);">(leave blank = never)</span></label>
         <input type="date" class="edit-input" id="editRecurEndDate">
       </div>
         </div>
@@ -4061,7 +3990,7 @@ if (typeof XLSX === 'undefined') {
     <div style="margin-bottom:14px;"></div>
     <div class="edit-form-grid">
       <div class="edit-form-group full">
-        <label class="edit-label">Task / Deliverable</label>
+        <label class="edit-label" for="teamAddName">Task / Deliverable</label>
         <input class="edit-input" id="teamAddName">
       </div>
       <div class="edit-form-group full">
@@ -4069,19 +3998,19 @@ if (typeof XLSX === 'undefined') {
         <div id="teamAddOwnerPills" style="display:flex;flex-wrap:wrap;gap:6px;padding:6px 0;min-height:28px;"></div>
       </div>
       <div class="edit-form-group">
-        <label class="edit-label">Project</label>
+        <label class="edit-label" for="teamAddProject">Project</label>
         <select class="edit-input" id="teamAddProject" onchange="populateSubCodeSelect('teamAddSubCode', this.value)"></select>
       </div>
       <div class="edit-form-group">
-        <label class="edit-label">Sub-Code</label>
+        <label class="edit-label" for="teamAddSubCode">Sub-Code</label>
         <select class="edit-input" id="teamAddSubCode"></select>
       </div>
       <div class="edit-form-group">
-        <label class="edit-label">Due Date</label>
+        <label class="edit-label" for="teamAddDue">Due Date</label>
         <input class="edit-input" type="date" id="teamAddDue">
       </div>
       <div class="edit-form-group">
-        <label class="edit-label">Status</label>
+        <label class="edit-label" for="teamAddStatus">Status</label>
         <select class="edit-input" id="teamAddStatus">
           <option value="need-delegate">Delegate</option>
           <option value="in-progress">In Progress</option>
@@ -4092,7 +4021,7 @@ if (typeof XLSX === 'undefined') {
         </select>
       </div>
       <div class="edit-form-group">
-        <label class="edit-label">Priority</label>
+        <label class="edit-label" for="teamAddPriority">Priority</label>
         <select class="edit-input" id="teamAddPriority">
           <option value="urgent">Urgent</option>
           <option value="high">High</option>
@@ -4101,15 +4030,15 @@ if (typeof XLSX === 'undefined') {
         </select>
       </div>
       <div class="edit-form-group">
-        <label class="edit-label">Est. Hours <span style="font-weight:400;color:var(--text3);">(for capacity)</span></label>
+        <label class="edit-label" for="teamAddEst">Est. Hours <span style="font-weight:400;color:var(--text3);">(for capacity)</span></label>
         <input class="edit-input" type="number" min="0" step="0.5" id="teamAddEst" placeholder="e.g. 4">
       </div>
       <div class="edit-form-group full">
-        <label class="edit-label">Waiting On <span style="font-weight:400;color:var(--text3);">(optional)</span></label>
+        <label class="edit-label" for="teamAddWaiting">Waiting On <span style="font-weight:400;color:var(--text3);">(optional)</span></label>
         <input class="edit-input" id="teamAddWaiting" placeholder="Who or what is blocking this?">
       </div>
       <div class="edit-form-group full">
-        <label class="edit-label">Notes</label>
+        <label class="edit-label" for="teamAddNotes">Notes</label>
         <input class="edit-input" id="teamAddNotes">
       </div>
     </div>
@@ -4127,15 +4056,15 @@ if (typeof XLSX === 'undefined') {
     <div style="font-size:12px;color:var(--text2);margin:6px 0 14px;">Log your time on <strong id="relayPassLeg">this leg</strong> for <strong id="relayPassName">—</strong> <span id="relayPassTail">before it moves on.</span></div>
     <div class="edit-form-grid">
       <div class="edit-form-group">
-        <label class="edit-label">Hours</label>
+        <label class="edit-label" for="relayPassHours">Hours</label>
         <input class="edit-input" type="number" min="0" step="0.25" id="relayPassHours" placeholder="e.g. 0.5">
       </div>
       <div class="edit-form-group">
-        <label class="edit-label">Bills to</label>
+        <label class="edit-label" for="relayPassBill">Bills to</label>
         <input class="edit-input" id="relayPassBill" value="—" readonly style="color:var(--text3);">
       </div>
       <div class="edit-form-group full" id="relayPassNextWrap">
-        <label class="edit-label">Next due <span id="relayPassNextWho" style="font-weight:400;color:var(--text3);"></span></label>
+        <label class="edit-label" for="relayPassNextDue">Next due <span id="relayPassNextWho" style="font-weight:400;color:var(--text3);"></span></label>
         <input class="edit-input" type="date" id="relayPassNextDue">
       </div>
     </div>
@@ -4154,19 +4083,19 @@ if (typeof XLSX === 'undefined') {
     <div style="margin-bottom:14px;"></div>
     <div class="edit-form-grid">
       <div class="edit-form-group full">
-        <label class="edit-label">Project Name</label>
+        <label class="edit-label" for="projAddName">Project Name</label>
         <input class="edit-input" id="projAddName">
       </div>
       <div class="edit-form-group">
-        <label class="edit-label">Linked Project</label>
+        <label class="edit-label" for="projAddProject">Linked Project</label>
         <select class="edit-input" id="projAddProject" onchange="populateSubCodeSelect('projAddDefaultSubCode', this.value)"></select>
       </div>
       <div class="edit-form-group">
-        <label class="edit-label">Default Sub-Code</label>
+        <label class="edit-label" for="projAddDefaultSubCode">Default Sub-Code</label>
         <select class="edit-input" id="projAddDefaultSubCode"></select>
       </div>
       <div class="edit-form-group full">
-        <label class="edit-label">Work Sessions (one per line: date | description | hours)</label>
+        <label class="edit-label" for="projAddSessions">Work Sessions (one per line: date | description | hours)</label>
         <textarea class="edit-input" id="projAddSessions" rows="5" placeholder="2026-06-01 | Review draft | 2&#10;2026-06-03 | Revise content | 1.5"></textarea>
       </div>
     </div>
@@ -4249,23 +4178,23 @@ if (typeof XLSX === 'undefined') {
     <div style="margin-bottom:14px;"></div>
     <div class="edit-form-grid">
       <div class="edit-form-group full">
-        <label class="edit-label">Project Title</label>
+        <label class="edit-label" for="editBigProjName">Project Title</label>
         <input class="edit-input" id="editBigProjName">
       </div>
       <div class="edit-form-group">
-        <label class="edit-label">Linked Project Code</label>
+        <label class="edit-label" for="editBigProjProject">Linked Project Code</label>
         <select class="edit-input" id="editBigProjProject"></select>
       </div>
       <div class="edit-form-group">
-        <label class="edit-label">Default Sub-Code <span style="font-weight:400;color:var(--text3);">(for new items)</span></label>
+        <label class="edit-label" for="editBigProjDefaultSubCode">Default Sub-Code <span style="font-weight:400;color:var(--text3);">(for new items)</span></label>
         <select class="edit-input" id="editBigProjDefaultSubCode"></select>
       </div>
       <div class="edit-form-group">
-        <label class="edit-label">Custom Color</label>
+        <label class="edit-label" for="editBigProjColor">Custom Color</label>
         <input type="color" class="edit-input" id="editBigProjColor" style="height:36px;padding:2px 4px;cursor:pointer;">
       </div>
       <div class="edit-form-group full">
-        <label class="edit-label">Team Members <span style="font-weight:400;color:var(--text3);">(used in delegate dropdowns)</span></label>
+        <label class="edit-label" for="editBigProjMemberInput">Team Members <span style="font-weight:400;color:var(--text3);">(used in delegate dropdowns)</span></label>
         <div id="editBigProjMembersList" style="display:flex;flex-wrap:wrap;gap:6px;min-height:28px;margin-bottom:8px;"></div>
         <div style="display:flex;gap:6px;">
           <input class="edit-input" id="editBigProjMemberInput" placeholder="Add person…" style="flex:1;" onkeydown="if(event.key==='Enter'){event.preventDefault();addProjMember();}">
@@ -4288,15 +4217,15 @@ if (typeof XLSX === 'undefined') {
     <div style="margin-bottom:14px;"></div>
     <div class="edit-form-grid">
       <div class="edit-form-group full">
-        <label class="edit-label">Description</label>
+        <label class="edit-label" for="editSessionDesc">Description</label>
         <input class="edit-input" id="editSessionDesc" placeholder="What needs to be done?">
       </div>
       <div class="edit-form-group">
-        <label class="edit-label">Date <span style="font-weight:400;font-size:9px;color:var(--text3);">(deadline)</span></label>
+        <label class="edit-label" for="editSessionDate">Date <span style="font-weight:400;font-size:9px;color:var(--text3);">(deadline)</span></label>
         <div style="display:flex;gap:4px;"><input class="edit-input" type="date" id="editSessionDate" style="flex:1;min-width:0;"><button type="button" class="btn" onclick="capPickForSessionDate(this)" title="Pick a day with free capacity in view" style="padding:4px 8px;flex-shrink:0;">◷</button></div>
       </div>
       <div class="edit-form-group">
-        <label class="edit-label">Work on <span style="font-weight:400;font-size:9px;color:var(--text3);">(optional — when you'll do it)</span></label>
+        <label class="edit-label" for="editSessionWorkDate">Work on <span style="font-weight:400;font-size:9px;color:var(--text3);">(optional — when you'll do it)</span></label>
         <div style="display:flex;gap:4px;"><input class="edit-input" type="date" id="editSessionWorkDate" style="flex:1;min-width:0;"><button type="button" class="btn" onclick="capPickForInput(this,'editSessionWorkDate','editSessionHours','Work date')" title="Pick a day with free capacity in view" style="padding:4px 8px;flex-shrink:0;">◷</button></div>
       </div>
       <div class="edit-form-group full">
@@ -4305,19 +4234,19 @@ if (typeof XLSX === 'undefined') {
         </label>
       </div>
       <div class="edit-form-group">
-        <label class="edit-label">Hold Month <span style="font-weight:400;font-size:9px;color:var(--text3);">(capacity)</span></label>
+        <label class="edit-label" for="editSessionAllocMonth">Hold Month <span style="font-weight:400;font-size:9px;color:var(--text3);">(capacity)</span></label>
         <input class="edit-input" type="month" id="editSessionAllocMonth">
       </div>
       <div class="edit-form-group">
-        <label class="edit-label">Hours</label>
+        <label class="edit-label" for="editSessionHours">Hours</label>
         <input class="edit-input" type="number" id="editSessionHours" min="0.25" step="0.25" placeholder="1">
       </div>
       <div class="edit-form-group">
-        <label class="edit-label">Sub-Code</label>
+        <label class="edit-label" for="editSessionSubCode">Sub-Code</label>
         <select class="edit-input" id="editSessionSubCode"></select>
       </div>
       <div class="edit-form-group">
-        <label class="edit-label">Priority</label>
+        <label class="edit-label" for="editSessionPriority">Priority</label>
         <select class="edit-input" id="editSessionPriority">
           <option value="urgent">Urgent</option>
           <option value="high">High</option>
@@ -4326,7 +4255,7 @@ if (typeof XLSX === 'undefined') {
         </select>
       </div>
       <div class="edit-form-group full">
-        <label class="edit-label">Waiting On <span style="font-weight:400;color:var(--text3);">(optional)</span></label>
+        <label class="edit-label" for="editSessionWaiting">Waiting On <span style="font-weight:400;color:var(--text3);">(optional)</span></label>
         <input class="edit-input" type="text" id="editSessionWaiting" placeholder="Who or what is this blocked on?">
       </div>
       <div class="edit-form-group full">
@@ -4346,7 +4275,7 @@ if (typeof XLSX === 'undefined') {
         </div>
       </div>
       <div class="edit-form-group full" style="margin-top:4px;padding-top:10px;border-top:1px solid var(--border);">
-        <label class="edit-label">Repeats</label>
+        <label class="edit-label" for="editSessionRecurType">Repeats</label>
         <select class="edit-input" id="editSessionRecurType" onchange="onSessionRecurTypeChange()">
           <option value="">Does not repeat</option>
           <option value="monthly">Monthly</option>
@@ -4375,11 +4304,11 @@ if (typeof XLSX === 'undefined') {
         </div>
       </div>
       <div class="edit-form-group" id="editSessionRecurMonthDayGroup" style="display:none;">
-        <label class="edit-label">Day of month</label>
+        <label class="edit-label" for="editSessionRecurMonthDay">Day of month</label>
         <input type="number" class="edit-input" id="editSessionRecurMonthDay" min="1" max="31" placeholder="e.g. 15">
       </div>
       <div class="edit-form-group" id="editSessionRecurWeekOfMonthGroup" style="display:none;">
-        <label class="edit-label">Which occurrence</label>
+        <label class="edit-label" for="editSessionRecurWeekOfMonth">Which occurrence</label>
         <select class="edit-input" id="editSessionRecurWeekOfMonth">
           <option value="1">1st</option>
           <option value="2">2nd</option>
@@ -4389,7 +4318,7 @@ if (typeof XLSX === 'undefined') {
         </select>
       </div>
       <div class="edit-form-group" id="editSessionRecurMonthWeekdayGroup" style="display:none;">
-        <label class="edit-label">Day of week</label>
+        <label class="edit-label" for="editSessionRecurMonthWeekday">Day of week</label>
         <select class="edit-input" id="editSessionRecurMonthWeekday">
           <option value="0">Sunday</option>
           <option value="1">Monday</option>
@@ -4401,7 +4330,7 @@ if (typeof XLSX === 'undefined') {
         </select>
       </div>
       <div class="edit-form-group" id="editSessionRecurEndGroup" style="display:none;">
-        <label class="edit-label">End date <span style="font-weight:400;color:var(--text3);">(optional)</span></label>
+        <label class="edit-label" for="editSessionRecurEnd">End date <span style="font-weight:400;color:var(--text3);">(optional)</span></label>
         <input type="date" class="edit-input" id="editSessionRecurEnd">
       </div>
     </div>
@@ -4420,23 +4349,23 @@ if (typeof XLSX === 'undefined') {
     <div style="margin-bottom:12px;"></div>
     <div class="edit-form-grid">
       <div class="edit-form-group" style="grid-column:1/-1;">
-        <label class="edit-label">Task</label>
+        <label class="edit-label" for="tsEntryName">Task</label>
         <input class="edit-input" id="tsEntryName" placeholder="What did you work on?">
       </div>
       <div class="edit-form-group">
-        <label class="edit-label">Project</label>
+        <label class="edit-label" for="tsEntryProject">Project</label>
         <select class="edit-input" id="tsEntryProject" onchange="populateSubCodeSelect('tsEntrySubCode', this.value)"></select>
       </div>
       <div class="edit-form-group">
-        <label class="edit-label">Sub-code</label>
+        <label class="edit-label" for="tsEntrySubCode">Sub-code</label>
         <select class="edit-input" id="tsEntrySubCode"></select>
       </div>
       <div class="edit-form-group">
-        <label class="edit-label">Date</label>
+        <label class="edit-label" for="tsEntryDate">Date</label>
         <input class="edit-input" type="date" id="tsEntryDate">
       </div>
       <div class="edit-form-group">
-        <label class="edit-label">Hours</label>
+        <label class="edit-label" for="tsEntryActual">Hours</label>
         <input class="edit-input" type="number" id="tsEntryActual" min="0" step="0.25" placeholder="1">
       </div>
     </div>
@@ -4456,7 +4385,7 @@ if (typeof XLSX === 'undefined') {
     <div style="margin-bottom:14px;"></div>
     <div class="edit-form-grid">
       <div class="edit-form-group full">
-        <label class="edit-label">Task / Deliverable</label>
+        <label class="edit-label" for="editTeamName">Task / Deliverable</label>
         <input class="edit-input" id="editTeamName">
       </div>
       <div class="edit-form-group full">
@@ -4464,23 +4393,23 @@ if (typeof XLSX === 'undefined') {
         <div id="editTeamOwnerPills" style="display:flex;flex-wrap:wrap;gap:6px;padding:6px 0;min-height:28px;"></div>
       </div>
       <div class="edit-form-group">
-        <label class="edit-label">Project</label>
+        <label class="edit-label" for="editTeamProject">Project</label>
         <select class="edit-input" id="editTeamProject" onchange="populateSubCodeSelect('editTeamSubCode', this.value)"></select>
       </div>
       <div class="edit-form-group">
-        <label class="edit-label">Sub-Code</label>
+        <label class="edit-label" for="editTeamSubCode">Sub-Code</label>
         <select class="edit-input" id="editTeamSubCode"></select>
       </div>
       <div class="edit-form-group">
-        <label class="edit-label">Due Date</label>
+        <label class="edit-label" for="editTeamDue">Due Date</label>
         <div style="display:flex;gap:4px;"><input class="edit-input" type="date" id="editTeamDue" style="flex:1;min-width:0;"><button type="button" class="btn" onclick="capPickForInput(this,'editTeamDue',null,'Deliverable due date','editTeamProject','editTeamSubCode')" title="Pick a day with free capacity in view" style="padding:4px 8px;flex-shrink:0;">◷</button></div>
       </div>
       <div class="edit-form-group">
-        <label class="edit-label">Hold Month <span style="font-weight:400;font-size:9px;color:var(--text3);">(capacity)</span></label>
+        <label class="edit-label" for="editTeamAllocMonth">Hold Month <span style="font-weight:400;font-size:9px;color:var(--text3);">(capacity)</span></label>
         <input class="edit-input" type="month" id="editTeamAllocMonth">
       </div>
       <div class="edit-form-group">
-        <label class="edit-label">Status</label>
+        <label class="edit-label" for="editTeamStatus">Status</label>
         <select class="edit-input" id="editTeamStatus">
           <option value="need-delegate">Delegate</option>
           <option value="in-progress">In Progress</option>
@@ -4491,7 +4420,7 @@ if (typeof XLSX === 'undefined') {
         </select>
       </div>
       <div class="edit-form-group">
-        <label class="edit-label">Priority</label>
+        <label class="edit-label" for="editTeamPriority">Priority</label>
         <select class="edit-input" id="editTeamPriority">
           <option value="urgent">Urgent</option>
           <option value="high">High</option>
@@ -4500,11 +4429,11 @@ if (typeof XLSX === 'undefined') {
         </select>
       </div>
       <div class="edit-form-group">
-        <label class="edit-label">Est. Hours <span style="font-weight:400;color:var(--text3);">(for capacity)</span></label>
+        <label class="edit-label" for="editTeamEst">Est. Hours <span style="font-weight:400;color:var(--text3);">(for capacity)</span></label>
         <input class="edit-input" type="number" min="0" step="0.5" id="editTeamEst" placeholder="e.g. 4">
       </div>
       <div class="edit-form-group full" id="editTeamBatonGroup">
-        <label class="edit-label">Ball in court <span style="font-weight:400;color:var(--text3);">(pass the baton — whose turn now; everyone stays an owner)</span><span class="info-i" onclick="showInfoPopover(event,'relay')" title="How do relays work?">i</span></label>
+        <label class="edit-label" for="editTeamBaton">Ball in court <span style="font-weight:400;color:var(--text3);">(pass the baton — whose turn now; everyone stays an owner)</span><span class="info-i" onclick="showInfoPopover(event,'relay')" title="How do relays work?">i</span></label>
         <select class="edit-input" id="editTeamBaton"></select>
       </div>
       <div class="edit-form-group full">
@@ -4515,11 +4444,11 @@ if (typeof XLSX === 'undefined') {
         <button type="button" class="btn" style="font-size:10px;padding:4px 10px;margin-top:6px;" onclick="_relayAddStage()">+ Add stage</button>
       </div>
       <div class="edit-form-group full">
-        <label class="edit-label">Waiting On <span style="font-weight:400;color:var(--text3);">(optional)</span></label>
+        <label class="edit-label" for="editTeamWaiting">Waiting On <span style="font-weight:400;color:var(--text3);">(optional)</span></label>
         <input class="edit-input" id="editTeamWaiting" placeholder="Who or what is blocking this?">
       </div>
       <div class="edit-form-group full">
-        <label class="edit-label">Notes</label>
+        <label class="edit-label" for="editTeamNotes">Notes</label>
         <input class="edit-input" id="editTeamNotes">
       </div>
     </div>
@@ -4583,42 +4512,6 @@ if (typeof XLSX === 'undefined') {
   </div>
 </div>
 
-<!-- BRAIN DUMP MODAL (disabled) -->
-<div class="modal-overlay" id="brainDumpModal" style="display:none !important;">
-  <div class="modal modal-wide">
-    <div class="modal-title">Brain Dump</div>
-    <div class="modal-subtitle">Paste notes, a messy to-do list, or upload a spreadsheet. Claude will parse it against your current tasks.</div>
-    <div style="display:flex;gap:8px;margin-bottom:10px;align-items:center;">
-      <label class="btn" style="font-size:11px;padding:5px 12px;cursor:pointer;" id="bdFileLabel">
-        📎 Upload XLS / CSV
-        <input type="file" accept=".xlsx,.xls,.csv" id="bdFileInput" onchange="handleBrainDumpFile(event)" style="display:none;">
-      </label>
-      <span id="bdFileName" style="font-size:11px;color:var(--text3);"></span>
-      <button class="btn" id="bdFileClear" style="font-size:10px;padding:2px 8px;display:none;" onclick="clearBrainDumpFile()">✕</button>
-    </div>
-    <textarea class="brain-dump-textarea" id="brainDumpText" placeholder="e.g. Need to follow up with Marcus on DOEE eval forms, he said he'd have them by Thursday. Also set up a kick-off call for the new cohort lead…"></textarea>
-    <div class="bd-status" id="bdStatus"></div>
-    <div class="modal-actions" style="margin-top:10px;">
-      <button class="btn" onclick="closeBrainDumpModal()">Cancel</button>
-      <button class="btn primary" id="brainDumpSubmitBtn" onclick="submitBrainDump()">⚡ Process Brain Dump</button>
-    </div>
-  </div>
-</div>
-
-<!-- BRAIN DUMP REVIEW MODAL (disabled) -->
-<div class="modal-overlay" id="reviewModal">
-  <div class="modal modal-xl">
-    <div class="modal-title">Review Proposed Changes</div>
-    <div class="modal-subtitle">Toggle each item to accept ✓ or reject ✗. Only accepted items will be written to your task list.</div>
-    <div class="modal-scroll-body" id="reviewContent"></div>
-    <div class="modal-actions">
-      <button class="btn" style="margin-right:auto;" onclick="toggleAllReview()">Toggle All</button>
-      <button class="btn" onclick="closeReviewModal()">Cancel</button>
-      <button class="btn primary" id="reviewConfirmBtn" onclick="confirmImport()">Confirm Import</button>
-    </div>
-  </div>
-</div>
-
 <!-- SETTINGS MODAL -->
 <div class="modal-overlay" id="settingsModal">
   <div class="modal" style="max-width:480px;">
@@ -4658,18 +4551,8 @@ if (typeof XLSX === 'undefined') {
       <div id="backupStatus" style="font-size:10px;margin-top:6px;"></div>
     </div>
 
-    <!-- API Key (hidden — Brain Dump disabled) -->
-    <div style="display:none;">
-      <div class="modal-subtitle" style="margin-bottom:6px;">Anthropic API key for Brain Dump.</div>
-      <div style="margin-bottom:14px;">
-        <label class="edit-label" style="display:block;margin-bottom:6px;">Anthropic API Key</label>
-        <input class="settings-input" type="password" id="settingsApiKey" placeholder="sk-ant-api03-...">
-        <div style="font-size:10px;color:var(--text3);margin-top:6px;">Key is sent only to api.anthropic.com. Never logged or shared.</div>
-      </div>
-    </div>
     <div class="modal-actions">
-      <button class="btn" onclick="closeSettingsModal()">Cancel</button>
-      <button class="btn primary" onclick="saveApiKeyFromModal()">Save</button>
+      <button class="btn primary" onclick="closeSettingsModal()">Close</button>
     </div>
   </div>
 </div>
@@ -5013,7 +4896,7 @@ async function saveSupabaseConfigFromSettings() {
     const { error } = await testClient.auth.getSession();
     if (error) throw error;
   } catch (e) {
-    statusEl.innerHTML = '<span style="color:var(--danger);">Failed: ' + (e.message || 'Check URL/key.') + '</span>';
+    statusEl.innerHTML = '<span style="color:var(--danger);">Failed: ' + escHtml((e && e.message) || 'Check URL/key.') + '</span>';
     return;
   }
 
@@ -5263,6 +5146,9 @@ function backToSignIn() {
 // NOTE: 'wt_api_key' is deliberately excluded — the Anthropic API key is a
 // secret and is kept device-local (localStorage only). Do not add it here, or
 // it will be synced to the cloud and written into exported backup files.
+// (The Brain Dump feature that used it was removed Dec 2026; a value left
+// over on a device is deleted below so no script can read it.)
+try { localStorage.removeItem('wt_api_key'); } catch (e) {}
 const SYNC_KEYS = [
   'wt_tasks', 'wt_bigprojs', 'wt_team', 'wt_completed',
   'wt_projects_meta', 'wt_project_order', 'wt_allocations',
@@ -9119,7 +9005,7 @@ function inlineEditEst(el, type, id1, id2, id3) {
   input.addEventListener('blur', commit);
   input.addEventListener('keydown', e => {
     if (e.key === 'Enter') { e.preventDefault(); input.blur(); }
-    if (e.key === 'Escape') { el.textContent = currentVal ? currentVal + 'h' : '—'; }
+    if (e.key === 'Escape') { e.preventDefault(); el.textContent = currentVal ? currentVal + 'h' : '—'; }
   });
 
   el.textContent = '';
@@ -13242,7 +13128,7 @@ function renderTeam() {
     const pStatus = _relayInfo ? _relayInfo.col : (forPerson ? teamPersonStatus(item, forPerson) : item.status);
     const _pLabel = _relayInfo ? _relayInfo.label : (STATUS_LABELS[pStatus] || pStatus);
     let _statusFn;
-    if (forPerson) _statusFn = `showPersonStatusDropdown(event,'${_teamRowKey(item)}','${(forPerson || '').replace(/'/g, "\\'").replace(/"/g,'&quot;')}')`;
+    if (forPerson) _statusFn = `showPersonStatusDropdown(event,'${_teamRowKey(item)}',${jsArg(forPerson || '')})`;
     else if (item._delegated) _statusFn = item._isSubtask ? `showDelegatedStatusDropdown(event,'${item._projId}','${item._sessionId}','${item._subtaskId}')` : `showDelegatedStatusDropdown(event,'${item._projId}','${item._sessionId}')`;
     else if (item._stepId) _statusFn = `showDelegatedStepStatusDropdown(event,'${item._taskId}','${item._stepId}')`;
     else if (item._taskDelegated) _statusFn = `showDelegatedTaskStatusDropdown(event,'${item._taskId}')`;
@@ -13338,7 +13224,7 @@ function renderTeam() {
       const group = document.createElement('div');
       group.className = 'team-person-group';
 
-      let html = `<div class="team-person-header" onclick="_toggleTeamPersonCollapse('${person.replace(/'/g,"\\'").replace(/"/g,'&quot;')}')">
+      let html = `<div class="team-person-header" onclick="_toggleTeamPersonCollapse(${jsArg(person)})">
         <span class="team-person-chevron${isCollapsed ? '' : ' open'}">›</span>
         <span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:${pc.bg};border:1px solid ${pc.border};"></span>
         <span class="team-person-name">${escHtml(_relayWho(person))}</span>
@@ -13437,7 +13323,7 @@ function renderTeamBoard(visible, boardPerson, container) {
     const backlog = active.reduce((s, i) => s + estFor(i), 0);
     const noEst = active.filter(i => !(totalEstFor(i) > 0)).length;
     const pc = personColor(boardPerson);
-    const personEsc = boardPerson.replace(/'/g, "\\'").replace(/"/g, '&quot;');
+    const personArg = jsArg(boardPerson);   // JS string literal for inline handlers (Security invariant #2)
 
     // ── Allocation meters: what I've allocated to this person per billing code
     // for the selected month, drained by completed work, with planned overlaid. ──
@@ -13484,7 +13370,7 @@ function renderTeamBoard(visible, boardPerson, container) {
       const color = escHtml(projColor(projKey));
       const scLbl = scId ? (getSubCodeLabel(projKey, scId) || scId) : '';
       const status = over ? `⚠ ${fmtQ(done + planned - total)}h over` : `${fmtQ(Math.max(0, total - done - planned))}h open`;
-      return `<div class="pa-bar-row" onclick="openPersonAllocModal('${personEsc}','${projKey}','${scId}')" title="Click to edit this allocation">
+      return `<div class="pa-bar-row" onclick="openPersonAllocModal(${personArg},'${projKey}','${scId}')" title="Click to edit this allocation">
         <span class="project-dot" style="background:${color};"></span>
         <span class="pa-bar-label">${escHtml(projLabel(projKey))}${scLbl ? ` · ${escHtml(scLbl)}` : ' <span style="color:var(--text3);font-weight:400;">· catch-all</span>'}</span>
         <div class="cap-bar-dual pa-bar-track">
@@ -13508,7 +13394,7 @@ function renderTeamBoard(visible, boardPerson, container) {
           <button class="btn" onclick="_teamAllocShift(-1)" title="Previous month">‹</button>
           <span class="pa-month-label">${ymLabel}</span>
           <button class="btn" onclick="_teamAllocShift(1)" title="Next month">›</button>
-          <button class="btn primary" style="font-size:10px;padding:3px 10px;" onclick="openPersonAllocModal('${personEsc}')" title="Allocate monthly hours to this person for a billing code">+ Allocation</button>
+          <button class="btn primary" style="font-size:10px;padding:3px 10px;" onclick="openPersonAllocModal(${personArg})" title="Allocate monthly hours to this person for a billing code">+ Allocation</button>
         </div>
       </div>
       <div class="pa-bars">
@@ -13633,7 +13519,7 @@ function teamBoardCard(item, forPerson, showProj) {
     : item._taskDelegated ? `openEditModal('${item._taskId}')` : `openEditTeamModal('${item.id}')`;
   const rowKey = _teamRowKey(item);
   let statusFn;
-  if (forPerson) statusFn = `showPersonStatusDropdown(event,'${rowKey}','${forPerson.replace(/'/g, "\\'").replace(/"/g,'&quot;')}')`;
+  if (forPerson) statusFn = `showPersonStatusDropdown(event,'${rowKey}',${jsArg(forPerson)})`;
   else if (item._delegated) statusFn = item._isSubtask ? `showDelegatedStatusDropdown(event,'${item._projId}','${item._sessionId}','${item._subtaskId}')` : `showDelegatedStatusDropdown(event,'${item._projId}','${item._sessionId}')`;
   else if (item._stepId) statusFn = `showDelegatedStepStatusDropdown(event,'${item._taskId}','${item._stepId}')`;
   else if (item._taskDelegated) statusFn = `showDelegatedTaskStatusDropdown(event,'${item._taskId}')`;
@@ -13706,7 +13592,7 @@ function teamBoardCard(item, forPerson, showProj) {
       ${(item.priority === 'meeting' && pStatus !== 'complete') ? '' : statusBadge}
       ${relay
         ? relayActions
-        : `<span style="display:inline-flex;gap:5px;">${handoffBtn}<button class="team-board-reassign" onclick="event.stopPropagation();showReassignDropdown(event,'${rowKey}','${fromPerson.replace(/'/g, "\\'").replace(/"/g,'&quot;')}')" title="Reassign / delegate to another team member">⇄</button></span>`}
+        : `<span style="display:inline-flex;gap:5px;">${handoffBtn}<button class="team-board-reassign" onclick="event.stopPropagation();showReassignDropdown(event,'${rowKey}',${jsArg(fromPerson)})" title="Reassign / delegate to another team member">⇄</button></span>`}
     </div>
   </div>`;
 }
@@ -14261,7 +14147,7 @@ function populateTeamOwnerPills(containerId, selected) {
     const sel = current.includes(m);
     const style = sel ? `background:${c.bg};border-color:${c.border};color:${c.text};font-weight:600;` : '';
     return `<span class="delegate-pill${sel ? ' selected' : ''}" style="${style}"
-      onclick="toggleTeamOwnerPill(this,'${m.replace(/'/g,"\\'").replace(/"/g,'&quot;')}','${c.bg}','${c.text}','${c.border}')"
+      onclick="toggleTeamOwnerPill(this,${jsArg(m)},'${c.bg}','${c.text}','${c.border}')"
     >${sel ? '✓ ' : ''}${escHtml(m)}</span>`;
   }).join('');
 }
@@ -18386,7 +18272,7 @@ function _aipRenderPreviewBody() {
             <span style="margin-left:auto;display:flex;align-items:center;gap:6px;">
               ${archHint}
               <label for="${id}" style="display:flex;align-items:center;gap:4px;font-size:11px;color:var(--danger);cursor:pointer;font-weight:600;" title="Archive the project: closes it out, drops it from forward views, but keeps all historical time logs and completed tasks. Reversible from the Projects tab.">
-                <input type="checkbox" id="${id}" ${willArchive ? 'checked' : ''} onchange="_aipSetPreservedProjArchive('${_aipEsc(projKey)}', this.checked)" style="cursor:pointer;">
+                <input type="checkbox" id="${id}" ${willArchive ? 'checked' : ''} onchange="_aipSetPreservedProjArchive(${jsArg(projKey)}, this.checked)" style="cursor:pointer;">
                 Archive project
               </label>
             </span>
@@ -18563,7 +18449,7 @@ function _aipRenderRow(row, idx) {
     const sk = _suggestProject(row.jobLabel);
     if (sk && PROJECTS[sk]) {
       const sp = PROJECTS[sk];
-      suggestHtml = `<div style="margin-top:4px;padding-left:98px;font-size:11px;color:var(--warn);">↪ A similar project already exists: <strong>${_aipEsc(sp.label)}${sp.billingCode ? ' (' + _aipEsc(sp.billingCode) + ')' : ''}</strong> <button class="btn" onclick="_aipSetRowProj(${idx}, '${_aipEsc(sk)}')" style="font-size:10px;padding:2px 8px;margin-left:4px;">⇄ Merge into it</button></div>`;
+      suggestHtml = `<div style="margin-top:4px;padding-left:98px;font-size:11px;color:var(--warn);">↪ A similar project already exists: <strong>${_aipEsc(sp.label)}${sp.billingCode ? ' (' + _aipEsc(sp.billingCode) + ')' : ''}</strong> <button class="btn" onclick="_aipSetRowProj(${idx}, ${jsArg(sk)})" style="font-size:10px;padding:2px 8px;margin-left:4px;">⇄ Merge into it</button></div>`;
     }
   }
 
@@ -18606,7 +18492,7 @@ function _aipRenderPreserved(p, action, projWillArchive) {
 
   const seg = (val, label, color, tip) => {
     const sel = action === val;
-    return `<button type="button" onclick="_aipTogglePreserved('${_aipEsc(p.combo)}','${val}')" title="${_aipEsc(tip)}"
+    return `<button type="button" onclick="_aipTogglePreserved(${jsArg(p.combo)},'${val}')" title="${_aipEsc(tip)}"
       style="background:${sel ? color : 'var(--bg)'};color:${sel ? '#fff' : color};border:1px solid ${color};
       padding:2px 8px;font-size:10px;font-weight:600;text-transform:uppercase;letter-spacing:0.3px;cursor:pointer;
       ${projWillArchive ? 'opacity:0.4;pointer-events:none;' : ''}">${label}</button>`;
@@ -19488,7 +19374,7 @@ function _tsaRenderPreviewBody() {
             <option value="create-new"${r.userProjOverride === 'create-new' || !r.userProjOverride ? ' selected' : ''}>➕ Create new project</option>
             ${projOpts}
           </select>
-          ${suggestion && !r.userProjOverride ? `<button class="btn" style="font-size:10px;padding:3px 8px;" onclick="_tsaSetGroupProj(${r.idx}, '${escHtml(suggestion)}')">⇄ Merge into ${escHtml(PROJECTS[suggestion].label)}</button>` : ''}
+          ${suggestion && !r.userProjOverride ? `<button class="btn" style="font-size:10px;padding:3px 8px;" onclick="_tsaSetGroupProj(${r.idx}, ${jsArg(suggestion)})">⇄ Merge into ${escHtml(PROJECTS[suggestion].label)}</button>` : ''}
         </div>
       </div>`;
     });
@@ -20889,37 +20775,99 @@ function _updateHelpContext() {
 // KEYBOARD SHORTCUTS
 // =============================================
 
+// A field where Ctrl+Z means "undo my typing": text-like inputs, textareas
+// and anything contentEditable (sticky editor).
+function _isTextEditable(el) {
+  if (!el || !el.tagName) return false;
+  if (el.isContentEditable) return true;
+  if (el.tagName === 'TEXTAREA') return true;
+  if (el.tagName !== 'INPUT') return false;
+  return !/^(checkbox|radio|button|submit|reset|file|color|range|hidden|image)$/i.test(el.type || 'text');
+}
+
+// Escape closes exactly one layer per press, topmost first. Transient popups
+// (dropdowns, the row ⋯ menu, assign picker, ⓘ popover, date picker, sub-code
+// popup) come before panels; among the rest the highest z-index wins, and the
+// later element in the page on a tie (that is what paints on top). A modal is
+// closed by clicking its OWN Cancel / Close button, so every form keeps its
+// existing close behaviour — Escape never adds a new way to lose typing.
+function _escLayers() {
+  const shown = el => !!el && el.isConnected && getComputedStyle(el).display !== 'none' && getComputedStyle(el).visibility !== 'hidden';
+  const L = [];
+  const add = (el, close, popup) => { if (el) L.push({ el, close, popup }); };
+  const byId = id => document.getElementById(id);
+  if (byId('dropdownMenu')?.classList.contains('open')) add(byId('dropdownMenu'), closeDropdown, true);
+  if (byId('assignDropdown')?.classList.contains('open')) add(byId('assignDropdown'), closeAssignDropdown, true);
+  if (shown(byId('infoPopover'))) add(byId('infoPopover'), closeInfoPopover, true);
+  if (typeof _capPick !== 'undefined' && _capPick) add(byId('capDatePicker'), closeCapacityDatePicker, true);
+  if (shown(byId('scActionPopup'))) add(byId('scActionPopup'), _scPopupClose, true);
+  document.querySelectorAll('.modal-overlay').forEach(m => { if (shown(m)) add(m, () => _escCloseModal(m), false); });
+  if (byId('helpPanel')?.classList.contains('open')) add(byId('helpPanel'), closeHelpPanel, false);
+  if (shown(byId('welcomeOverlay'))) add(byId('welcomeOverlay'), closeWelcome, false);
+  return L;
+}
+function _escCloseTopmost() {
+  const L = _escLayers();
+  if (!L.length) return false;
+  const z = el => parseInt(getComputedStyle(el).zIndex, 10) || 0;
+  L.sort((a, b) => (a.popup !== b.popup) ? (a.popup ? -1 : 1)
+    : (z(b.el) - z(a.el)) || ((a.el.compareDocumentPosition(b.el) & Node.DOCUMENT_POSITION_FOLLOWING) ? 1 : -1));
+  L[0].close();
+  return true;
+}
+// A modal's own dismiss button: a handler that ONLY closes/cancels (so a
+// "closeX();relayAdvance()" combo button is never picked), else a visible
+// Cancel / Close / Done button; with neither, the overlay is just hidden.
+function _escCloseModal(m) {
+  const pure = /^\s*(?:event\.stopPropagation\(\);\s*)?_?(?:close|cancel)\w*\(\)\s*;?\s*$/i;
+  const btns = [...m.querySelectorAll('[onclick]')].filter(b => b.offsetParent !== null);
+  const b = btns.find(x => pure.test(x.getAttribute('onclick')))
+    || btns.find(x => x.tagName === 'BUTTON' && /^(cancel|close|done)$/i.test(x.textContent.trim()));
+  if (b) { b.click(); return; }
+  m.classList.remove('open');
+  if (m.style.display && m.style.display !== 'none') m.style.display = 'none';
+}
+
+// Enter in a single-line field submits these forms (Dec 2026 audit). It is
+// attached to the MODAL, not to particular inputs, so it keeps working
+// whatever type the hours/date fields become. 'actions' = the modal's primary
+// button; 'row' = the primary button beside the field (the add-person box),
+// never the modal's Done. A field that already handles Enter itself marks
+// the event handled and is left alone. Textareas, selects and buttons never
+// submit.
+const _ENTER_SUBMIT = { completionModal: 'actions', tsEntryModal: 'actions', managePersonsModal: 'row' };
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Enter' || e.defaultPrevented || e.isComposing || e.shiftKey || e.altKey || e.ctrlKey || e.metaKey) return;
+  const t = e.target;
+  if (!t || t.tagName !== 'INPUT' || !_isTextEditable(t)) return;
+  const m = t.closest('.modal-overlay');
+  const mode = m && _ENTER_SUBMIT[m.id];
+  if (!mode) return;
+  let btn = null;
+  if (mode === 'row') btn = t.parentElement && t.parentElement.querySelector('.btn.primary');
+  else btn = m.querySelector('.modal-actions .btn.primary');
+  if (!btn || btn.disabled || btn.offsetParent === null) return;
+  e.preventDefault();
+  btn.click();
+});
+
 document.addEventListener('keydown', e => {
   // Don't intercept when typing in inputs/textareas
   const tag = document.activeElement?.tagName;
   const inInput = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
 
-  // Escape: close the info popover / capacity date picker first, then any open modal
+  // Escape: close ONE layer — whatever is on top (see _escCloseTopmost).
+  // A field that handles its own Escape (sticky editor, inline hours edit)
+  // marks the event handled, and then nothing else closes.
   if (e.key === 'Escape') {
-    const infoPop = document.getElementById('infoPopover');
-    if (infoPop && infoPop.style.display !== 'none') {
-      closeInfoPopover();
-      e.preventDefault();
-      return;
-    }
-    if (_capPick) {
-      closeCapacityDatePicker();
-      e.preventDefault();
-      return;
-    }
-    const openModal = document.querySelector('.modal-overlay.open');
-    if (openModal) {
-      // Find the close/cancel button and click it
-      const closeBtn = openModal.querySelector('.btn[onclick*="close"], .btn[onclick*="Close"]');
-      if (closeBtn) closeBtn.click();
-      else openModal.classList.remove('open');
-      e.preventDefault();
-      return;
-    }
+    if (e.defaultPrevented) return;
+    if (_escCloseTopmost()) { e.preventDefault(); return; }
   }
 
-  // Ctrl/Cmd+Z: undo last delete
-  if ((e.ctrlKey || e.metaKey) && e.key === 'z' && !e.shiftKey) {
+  // Ctrl/Cmd+Z: undo the last undoable action — only when focus is NOT in a
+  // text field. Inside a text box, textarea or sticky being edited it is the
+  // browser's own text undo and nothing else.
+  if ((e.ctrlKey || e.metaKey) && (e.key === 'z' || e.key === 'Z') && !e.shiftKey && !_isTextEditable(e.target)) {
     if (_undoSlot) {
       e.preventDefault();
       _undoLast();
@@ -21405,7 +21353,7 @@ function _renderAssignOptions(menu, current, personsList, onClickFn) {
     const c = personColor(name);
     const checked = current.includes(name);
     const label = name === 'Me' ? '📌 Me' : name;
-    return `<div class="assign-dd-item" onclick="${onClickFn}('${name.replace(/'/g,"\\'").replace(/"/g,'&quot;')}')" style="${checked ? `background:${c.bg};` : ''}" title="${name === 'Me' ? 'Tag yourself too — the item then STAYS on My Tasks (co-assigned)' : 'Click to toggle; the item leaves My Tasks unless 📌 Me is also tagged'}">
+    return `<div class="assign-dd-item" onclick="${onClickFn}(${jsArg(name)})" style="${checked ? `background:${c.bg};` : ''}" title="${name === 'Me' ? 'Tag yourself too — the item then STAYS on My Tasks (co-assigned)' : 'Click to toggle; the item leaves My Tasks unless 📌 Me is also tagged'}">
       <span class="assign-dd-check" style="${checked ? `color:${c.text};` : ''}">${checked ? '✓' : ''}</span>
       <span style="${checked ? `color:${c.text};font-weight:600;` : ''}">${escHtml(label)}</span>
     </div>`;
@@ -21508,7 +21456,7 @@ function _handoffOpenPicker(e, persons, onPickFn) {
   menu.style.top  = (rect.bottom + 4) + 'px';
   menu.style.left = rect.left + 'px';
   menu.innerHTML = `<div style="padding:6px 10px 4px;font-size:10px;font-weight:700;letter-spacing:0.05em;text-transform:uppercase;color:var(--text3);">Hand off to…</div>` +
-    persons.map(name => `<div class="assign-dd-item" onclick="${onPickFn}('${name.replace(/'/g,"\\'").replace(/"/g,'&quot;')}')">
+    persons.map(name => `<div class="assign-dd-item" onclick="${onPickFn}(${jsArg(name)})">
       <span class="assign-dd-check">→</span>
       <span>${escHtml(name)}</span>
     </div>`).join('');
@@ -21904,7 +21852,7 @@ function populateSessionDelegatePills(members, selected, containerId) {
     const label = m === 'Me' ? '📌 Me' : m;
     const style = sel ? `background:${c.bg};border-color:${c.border};color:${c.text};font-weight:600;` : '';
     return `<span class="delegate-pill${sel ? ' selected' : ''}" style="${style}"
-      onclick="toggleDelegatePill(this,'${m.replace(/'/g,"\\'").replace(/"/g,'&quot;')}','${c.bg}','${c.text}','${c.border}')"
+      onclick="toggleDelegatePill(this,${jsArg(m)},'${c.bg}','${c.text}','${c.border}')"
       title="${m === 'Me' ? 'Tag yourself too — the item then STAYS on My Tasks (co-assigned)' : 'The item leaves My Tasks unless 📌 Me is also tagged'}"
     >${sel ? '✓ ' : ''}${escHtml(label)}</span>`;
   }).join('');
@@ -22479,7 +22427,7 @@ function renderProjectMetaList() {
       <div class="proj-tags-row">
         <span style="font-size:10px;color:var(--text3);font-weight:600;min-width:60px;">Tags:</span>
         <div class="proj-tags-wrap" id="projTags-${key}">
-          ${(proj.tags || []).map(tag => `<span class="proj-tag-chip">${escHtml(tag)}<button onclick="removeProjTag('${key}','${tag.replace(/'/g,"\\'").replace(/"/g,'&quot;')}')" title="Remove">×</button></span>`).join('')}
+          ${(proj.tags || []).map(tag => `<span class="proj-tag-chip">${escHtml(tag)}<button onclick="removeProjTag('${key}',${jsArg(tag)})" title="Remove">×</button></span>`).join('')}
           <input class="proj-tag-input" type="text" placeholder="+ add tag" id="projTagInput-${key}"
             onkeydown="if(event.key==='Enter'){event.preventDefault();addProjTag('${key}');}">
         </div>
@@ -22871,15 +22819,7 @@ boot();
 // SETTINGS
 // =============================================
 
-const BD_KEY_STORE = 'wt_api_key';
-
-function loadApiKey() {
-  return load(BD_KEY_STORE, '') || '';
-}
-
 function openSettingsModal() {
-  document.getElementById('settingsApiKey').value = loadApiKey();
-
   // Populate Supabase config fields
   const cfg = getSupabaseConfig();
   document.getElementById('settingsSupabaseUrl').value = cfg ? cfg.url : '';
@@ -22919,402 +22859,21 @@ function closeSettingsModal() {
   document.getElementById('settingsModal').classList.remove('open');
 }
 
-function saveApiKeyFromModal() {
-  const val = document.getElementById('settingsApiKey').value.trim();
-  if (val) save(BD_KEY_STORE, val);
-  else { localStorage.removeItem(BD_KEY_STORE); if (_supabase && _currentUser) cloudSave(BD_KEY_STORE, '').catch(() => {}); }
-  closeSettingsModal();
-}
-
-// =============================================
-// BRAIN DUMP — INPUT MODAL
-// =============================================
-
-// Spreadsheet text buffer for Brain Dump file uploads
-let _bdFileText = '';
-
-function openBrainDumpModal() {
-  if (!loadApiKey()) {
-    openSettingsModal();
-    document.getElementById('settingsModal').querySelector('.modal-subtitle').textContent =
-      'Set your API key first, then use Brain Dump.';
-    return;
-  }
-  document.getElementById('brainDumpText').value = '';
-  document.getElementById('bdStatus').textContent = '';
-  clearBrainDumpFile();
-  const btn = document.getElementById('brainDumpSubmitBtn');
-  btn.disabled = false;
-  btn.innerHTML = '⚡ Process Brain Dump';
-  document.getElementById('brainDumpModal').classList.add('open');
-  setTimeout(() => document.getElementById('brainDumpText').focus(), 80);
-}
-
-function closeBrainDumpModal() {
-  document.getElementById('brainDumpModal').classList.remove('open');
-}
-
-function handleBrainDumpFile(event) {
-  const file = event.target.files[0];
-  if (!file) return;
-
-  document.getElementById('bdFileName').textContent = file.name;
-  document.getElementById('bdFileClear').style.display = '';
-  document.getElementById('bdStatus').textContent = 'Reading spreadsheet…';
-
-  const reader = new FileReader();
-  reader.onload = function(e) {
-    try {
-      if (typeof XLSX === 'undefined') throw new Error('SheetJS not loaded.');
-      const wb = XLSX.read(e.target.result, { type: 'array' });
-      // Convert all sheets to readable text
-      const parts = [];
-      wb.SheetNames.forEach(name => {
-        const ws = wb.Sheets[name];
-        const rows = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '' });
-        if (rows.length < 2) return;
-
-        parts.push(`[Sheet: ${name}]`);
-        // Header
-        const header = rows[0].map(h => String(h || '').trim());
-        parts.push(header.join('\t'));
-        // Data rows
-        for (let r = 1; r < rows.length; r++) {
-          const cells = rows[r].map((v, i) => {
-            if (v instanceof Date || (typeof v === 'object' && v && v.getTime)) {
-              return new Date(v).toISOString().slice(0, 10);
-            }
-            return String(v ?? '');
-          });
-          // Skip fully empty rows
-          if (cells.every(c => !c.trim())) continue;
-          parts.push(cells.join('\t'));
-        }
-        parts.push('');
-      });
-
-      _bdFileText = parts.join('\n');
-      document.getElementById('bdStatus').textContent = `Loaded ${file.name} — ${wb.SheetNames.length} sheet(s). Add any extra notes in the text box, then process.`;
-      // Pre-fill the textarea with a hint if empty
-      if (!document.getElementById('brainDumpText').value.trim()) {
-        document.getElementById('brainDumpText').value = '';
-        document.getElementById('brainDumpText').placeholder = 'Optional: add notes like "mark KC tasks as urgent" or "only import rows for T-21-010"…';
-      }
-    } catch (err) {
-      document.getElementById('bdStatus').textContent = '⚠ Could not read file: ' + err.message;
-      _bdFileText = '';
-    }
-  };
-  reader.readAsArrayBuffer(file);
-}
-
-function clearBrainDumpFile() {
-  _bdFileText = '';
-  document.getElementById('bdFileInput').value = '';
-  document.getElementById('bdFileName').textContent = '';
-  document.getElementById('bdFileClear').style.display = 'none';
-  document.getElementById('brainDumpText').placeholder = 'e.g. Need to follow up with Marcus on DOEE eval forms…';
-}
-
-async function submitBrainDump() {
-  // Brain Dump feature is currently disabled
-  showSyncToast('Brain Dump is currently disabled.', 'warn');
-  return;
-  const text = document.getElementById('brainDumpText').value.trim();
-  const hasFile = !!_bdFileText;
-  if (!text && !hasFile) { _formError('brainDumpText', 'Please enter some text or upload a file first.'); return; }
-
-  const apiKey = loadApiKey();
-  if (!apiKey) { openSettingsModal(); return; }
-
-  const btn = document.getElementById('brainDumpSubmitBtn');
-  const statusEl = document.getElementById('bdStatus');
-  btn.disabled = true;
-  btn.innerHTML = '<span class="bd-spinner"></span>Processing…';
-  statusEl.textContent = 'Sending to Claude…';
-
-  const activeTasks = tasks.filter(t => !t.completed).map(t => ({
-    id: t.id, name: t.name, project: t.project,
-    priority: t.priority, due: t.due, est: t.est,
-    category: t.category, waiting: t.waiting, notes: t.notes
-  }));
-
-  const projectList = Object.entries(PROJECTS).map(([k, v]) => `${k} = "${v.label}"`).join(', ');
-
-  const systemPrompt =
-`You are a task management assistant for a program manager. You will receive:
-1. A JSON array of the user's current active tasks (each has: id, name, project, priority, due, est, category, waiting, notes).
-2. Either a free-text "brain dump" (notes, thoughts, voice transcript, messy to-do list) OR tab-separated spreadsheet data from an uploaded file, possibly with additional user instructions.
-
-Your job: parse the input and reconcile it against the existing task list. For spreadsheet data, treat each non-empty row as a potential task — use column headers to map fields (task name, due date, estimated hours, project, priority, status, etc.). Skip header rows, totals rows, and empty rows.
-
-Return ONLY a single valid JSON object — no preamble, no markdown, no code fences — with exactly these three keys:
-
-{
-  "new_tasks": [...],
-  "updates": [...],
-  "duplicates": [...]
-}
-
-Definitions:
-- new_tasks: Array of full task objects for items that don't match anything existing. Fields: name (string), project (must be one of the project codes listed below — choose the best fit; use "overhead" if unclear), priority ("meeting" | "urgent" | "high" | "med" | "low"), due ("YYYY-MM-DD" or ""), est (number of hours or 0), category (string), waiting (string), notes (string). Use "meeting" priority for meetings, conferences, and blocked calendar time.
-
-Project codes and their tags/abbreviations (use these to match shorthand in the brain dump):
-${Object.keys(PROJECTS).map(k => { const p = PROJECTS[k]; const tags = (p.tags || []).length ? ' [tags: ' + p.tags.join(', ') + ']' : ''; return k + ' = "' + p.label + '"' + tags; }).join('\n')}
-- updates: Array of change objects. Each must include id (matching an existing task's id) plus ONLY the fields that should change (omit unchanged fields).
-- duplicates: Array of {name: string, note: string} for items that clearly already exist in the task list unchanged.
-
-Matching rules:
-- Use name similarity, context, and keywords to match brain dump items to existing tasks.
-- If a brain dump item modifies an existing task (priority change, adds notes, changes due date), emit an update.
-- If it clearly refers to a task that already exists with no changes, emit a duplicate.
-- If it's genuinely new, emit a new_task.
-- When uncertain, prefer new_task over update.
-- Return empty arrays if a category has no items. Never omit any of the three keys.`;
-
-  let userMessage = `Current active tasks (JSON):\n${JSON.stringify(activeTasks, null, 2)}\n\n`;
-
-  if (_bdFileText) {
-    // Truncate spreadsheet data to ~12000 chars to stay within context limits
-    const maxChars = 12000;
-    const sheetData = _bdFileText.length > maxChars
-      ? _bdFileText.slice(0, maxChars) + '\n[... truncated — ' + _bdFileText.length + ' chars total]'
-      : _bdFileText;
-    userMessage += `Spreadsheet data (tab-separated):\n${sheetData}\n\n`;
-    if (text) userMessage += `Additional instructions from user:\n${text}\n`;
-    else userMessage += `Instructions: Parse the spreadsheet rows as tasks. Each row that looks like a deliverable, to-do, or action item should become a task. Use column headers to map fields (name, due date, hours, project, priority, etc.). Match project codes/names to the known project list.\n`;
-  } else {
-    userMessage += `Brain dump text:\n${text}`;
-  }
-
-  try {
-    const response = await fetch('https://api.anthropic.com/v1/messages', {
-      method: 'POST',
-      headers: {
-        'content-type': 'application/json',
-        'x-api-key': apiKey,
-        'anthropic-version': '2023-06-01',
-        'anthropic-dangerous-direct-browser-access': 'true'
-      },
-      body: JSON.stringify({
-        model: 'claude-sonnet-4-20250514',
-        max_tokens: 8192,
-        system: systemPrompt,
-        messages: [{ role: 'user', content: userMessage }]
-      })
-    });
-
-    if (!response.ok) {
-      let msg = `API error ${response.status}`;
-      try { const e = await response.json(); msg = e.error?.message || msg; } catch (_) {}
-      throw new Error(msg);
-    }
-
-    const data = await response.json();
-    let rawText = data.content?.[0]?.text || '';
-
-    // Strip markdown code fences if present (```json ... ``` or ``` ... ```)
-    rawText = rawText.replace(/^```(?:json)?\s*\n?/i, '').replace(/\n?```\s*$/i, '').trim();
-
-    let diff;
-    try {
-      diff = JSON.parse(rawText);
-    } catch (_) {
-      // Try extracting the outermost JSON object
-      const m = rawText.match(/\{[\s\S]*\}/);
-      if (!m) throw new Error('Response was not valid JSON. Raw: ' + rawText.slice(0, 200));
-      try {
-        diff = JSON.parse(m[0]);
-      } catch (_2) {
-        throw new Error('Could not parse JSON from response. Raw: ' + rawText.slice(0, 200));
-      }
-    }
-
-    closeBrainDumpModal();
-    showReviewModal(diff);
-
-  } catch (err) {
-    statusEl.textContent = '⚠ ' + err.message;
-    btn.disabled = false;
-    btn.innerHTML = '⚡ Process Brain Dump';
-  }
-}
-
-// =============================================
-// BRAIN DUMP — REVIEW MODAL
-// =============================================
-
-let reviewDiff = null;
-let reviewAccepted = {};
-
-function showReviewModal(diff) {
-  reviewDiff = {
-    new_tasks:  Array.isArray(diff.new_tasks)  ? diff.new_tasks  : [],
-    updates:    Array.isArray(diff.updates)    ? diff.updates    : [],
-    duplicates: Array.isArray(diff.duplicates) ? diff.duplicates : []
-  };
-  reviewAccepted = {};
-  // Default: accept new tasks + updates, reject duplicates
-  reviewDiff.new_tasks.forEach((_,  i) => { reviewAccepted[`new_${i}`] = true; });
-  reviewDiff.updates.forEach((_,   i) => { reviewAccepted[`upd_${i}`] = true; });
-  reviewDiff.duplicates.forEach((_,i) => { reviewAccepted[`dup_${i}`] = false; });
-
-  renderReviewContent();
-  document.getElementById('reviewModal').classList.add('open');
-}
-
-function renderReviewContent() {
-  const container = document.getElementById('reviewContent');
-  container.innerHTML = '';
-
-  const { new_tasks, updates, duplicates } = reviewDiff;
-  const total = new_tasks.length + updates.length + duplicates.length;
-
-  if (!total) {
-    container.innerHTML = '<div class="empty-state">Claude found no changes from your brain dump.</div>';
-    updateReviewBtn();
-    return;
-  }
-
-  function makeSection(label, items, prefix, renderItem) {
-    if (!items.length) return;
-    const wrap = document.createElement('div');
-    wrap.style.marginBottom = '14px';
-    wrap.innerHTML = `<div class="review-section-label">${label} <span style="color:var(--text2);font-weight:400;">(${items.length})</span></div>`;
-    items.forEach((item, i) => {
-      const key = `${prefix}_${i}`;
-      const accepted = reviewAccepted[key];
-      const card = document.createElement('div');
-      card.className = `review-card ${accepted ? 'accepted' : 'rejected'}`;
-      card.innerHTML = `
-        <div class="review-card-inner">
-          <div class="review-toggle" onclick="toggleReviewItem('${key}')" title="${accepted ? 'Click to reject' : 'Click to accept'}">${accepted ? '✓' : '✗'}</div>
-          <div class="review-card-body">${renderItem(item)}</div>
-        </div>`;
-      wrap.appendChild(card);
-    });
-    container.appendChild(wrap);
-  }
-
-  makeSection('New Tasks', new_tasks, 'new', item => {
-    const tags = [
-      item.project ? `<span class="review-tag">${escHtml(PROJECTS[item.project]?.label || item.project)}</span>` : '',
-      item.priority ? `<span class="review-tag">${escHtml(item.priority)}</span>` : '',
-      item.due      ? `<span class="review-tag">Due ${fmtDate(item.due)}</span>` : '',
-      item.est      ? `<span class="review-tag">${escHtml(String(item.est))}h</span>` : '',
-      item.category ? `<span class="review-tag">${escHtml(item.category)}</span>` : '',
-      item.waiting  ? `<span class="review-tag">⏳ ${escHtml(item.waiting)}</span>` : ''
-    ].filter(Boolean).join('');
-    return `<div class="review-item-name">${escHtml(item.name || '(unnamed)')}</div>
-            <div class="review-item-meta">${tags}</div>
-            ${item.notes ? `<div class="review-notes">${escHtml(item.notes)}</div>` : ''}`;
-  });
-
-  makeSection('Updates to Existing Tasks', updates, 'upd', item => {
-    const existing = tasks.find(t => t.id === item.id);
-    const taskName = existing ? existing.name : `(id: ${item.id})`;
-    const changes = Object.entries(item)
-      .filter(([k]) => k !== 'id')
-      .map(([k, v]) => {
-        const old = existing ? (existing[k] ?? '—') : '?';
-        return `<div class="review-change"><span class="review-field">${escHtml(k)}:</span> <span class="review-old">${escHtml(String(old))}</span> → <span class="review-new">${escHtml(String(v))}</span></div>`;
-      }).join('');
-    return `<div class="review-item-name">${escHtml(taskName)}</div>
-            <div style="margin-top:4px;">${changes || '<span style="color:var(--text3);font-size:11px;">(no field changes)</span>'}</div>`;
-  });
-
-  makeSection('Already Exists / Duplicates', duplicates, 'dup', item => {
-    return `<div class="review-item-name">${escHtml(item.name || '(unnamed)')}</div>
-            <div class="review-notes">${escHtml(item.note || '')}</div>`;
-  });
-
-  updateReviewBtn();
-}
-
 function escHtml(str) {
   return String(str)
     .replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')
     .replace(/"/g,'&quot;').replace(/'/g,'&#39;').replace(/`/g,'&#96;');
 }
 
-function toggleReviewItem(key) {
-  reviewAccepted[key] = !reviewAccepted[key];
-  renderReviewContent();
-}
-
-function toggleAllReview() {
-  const anyAccepted = Object.values(reviewAccepted).some(Boolean);
-  // If any are accepted, reject all; otherwise accept all
-  Object.keys(reviewAccepted).forEach(k => { reviewAccepted[k] = !anyAccepted; });
-  renderReviewContent();
-}
-
-function updateReviewBtn() {
-  const count = Object.values(reviewAccepted).filter(Boolean).length;
-  const btn = document.getElementById('reviewConfirmBtn');
-  if (btn) btn.textContent = `Confirm Import (${count} change${count !== 1 ? 's' : ''})`;
-}
-
-function closeReviewModal() {
-  document.getElementById('reviewModal').classList.remove('open');
-  reviewDiff = null;
-  reviewAccepted = {};
-}
-
-function confirmImport() {
-  if (!reviewDiff) return;
-
-  const { new_tasks, updates } = reviewDiff;
-  let count = 0;
-
-  new_tasks.forEach((item, i) => {
-    if (!reviewAccepted[`new_${i}`]) return;
-    tasks.unshift({
-      id: uid(),
-      name: item.name || 'Untitled',
-      project: PROJECTS[item.project] ? item.project : 'overhead',
-      priority: ['meeting','urgent','high','med','low'].includes(item.priority) ? item.priority : 'med',
-      due: item.due || '',
-      est: parseFloat(item.est) || 0,
-      category: item.category || '',
-      // tasks carry no waiting field anymore — fold anything the AI
-      // extracted into notes, same shape as _migrateTaskWaitingNotes
-      waiting: '',
-      notes: [item.waiting && ('⏳ ' + item.waiting), item.notes].filter(Boolean).join(' · '),
-      timer: 0, timerStart: null, completed: false
-    });
-    count++;
-  });
-
-  updates.forEach((item, i) => {
-    if (!reviewAccepted[`upd_${i}`]) return;
-    const task = tasks.find(t => t.id === item.id);
-    if (!task) return;
-    const { id, ...changes } = item;
-    if (changes.waiting) {   // fold AI-suggested waiting into notes (field retired)
-      changes.notes = ['⏳ ' + changes.waiting, changes.notes ?? task.notes ?? ''].filter(Boolean).join(' · ');
-      changes.waiting = '';
-    }
-    Object.assign(task, changes);
-    count++;
-  });
-
-  if (count > 0) {
-    save('wt_tasks', tasks);
-    renderTasks();
-    updateHeaderMeta();
-  }
-
-  closeReviewModal();
-
-  if (count > 0) {
-    // Brief visual feedback via the header meta
-    const el = document.getElementById('headerMeta');
-    const prev = el.textContent;
-    el.textContent = `✓ Imported ${count} change${count !== 1 ? 's' : ''}`;
-    el.style.color = 'var(--success)';
-    setTimeout(() => { el.style.color = ''; updateHeaderMeta(); }, 3000);
-  }
+// A free-text value (person name, tag, import label…) passed as an argument
+// inside an inline handler: onclick="fn(${jsArg(name)})" — NO quotes around
+// it. JSON.stringify makes a complete JS string literal (quotes, backslashes,
+// newlines escaped); escHtml then protects the double-quoted attribute. The
+// HTML parser decodes the entities BEFORE the JS runs, which is exactly why a
+// hand-rolled "backslash the quotes" recipe is bypassable (Security invariant
+// #2). Prefer an index or id where one exists; use this where it cannot.
+function jsArg(v) {
+  return escHtml(JSON.stringify(String(v == null ? '' : v)));
 }
 
 </script>
