@@ -98,7 +98,9 @@ const COMPLETED = [{ id: '_e1', name: 'Old work', project: 'overhead', subCode: 
     step('restore of an exported file succeeds', /Restored/.test(msg), msg);
     step('round trip is lossless (every exported key identical)', diff.length === 0, diff);
     const live = await c.page.evaluate(() => ({ cap: personWeeklyCap('Josh'), n: tasks.length, api: localStorage.getItem('wt_api_key') }));
-    step('restored state is live (person capacity, tasks) and the device-local API key untouched', live.cap === 32 && live.n === first.wt_tasks.length && live.api === '"sk-never-export"', live);
+    // The Brain Dump feature is gone: a leftover API key is deleted at
+    // start-up, and a restore must never bring one back.
+    step('restored state is live (person capacity, tasks) and no API key exists on the device', live.cap === 32 && live.n === first.wt_tasks.length && live.api === null, live);
 
     // ── 2. Restore = replace: a store missing from the file is emptied ──
     c.dialogs.length = 0;

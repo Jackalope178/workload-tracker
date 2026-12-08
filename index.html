@@ -3795,7 +3795,7 @@ if (typeof XLSX === 'undefined') {
     </div>
     <div id="compZeroHint" style="font-size:10px;color:var(--text3);line-height:1.5;padding:5px 0 0;"></div>
     <div class="modal-row" style="border-bottom:none;">
-      <label class="modal-label" for="compDate">Date worked</label>
+      <label class="modal-label" for="compDate" style="white-space:nowrap;">Date worked</label>
       <span style="display:flex;align-items:center;gap:4px;flex-wrap:wrap;justify-content:flex-end;">
         <input class="bill-input" type="date" id="compDate" style="width:auto;min-width:140px;">
         <span id="compDateChips" style="display:flex;gap:4px;flex-wrap:wrap;"></span>
@@ -4708,7 +4708,7 @@ if (typeof XLSX === 'undefined') {
 
     <div class="welcome-step" data-step="6">
       <h3>Shortcuts & Getting Help</h3>
-      <div class="welcome-tip"><span class="welcome-tip-icon">⌨</span><span><strong>N</strong> = quick capture &nbsp; <strong>Shift+N</strong> = full task form &nbsp; <strong>1-6</strong> = switch tabs &nbsp; <strong>/</strong> = search &nbsp; <strong>Esc</strong> = close modal &nbsp; <strong>Ctrl+Z</strong> = undo delete</span></div>
+      <div class="welcome-tip"><span class="welcome-tip-icon">⌨</span><span><strong>N</strong> = quick capture &nbsp; <strong>Shift+N</strong> = full task form &nbsp; <strong>1-6</strong> = switch tabs &nbsp; <strong>/</strong> = search &nbsp; <strong>Esc</strong> = close what is on top &nbsp; <strong>Enter</strong> = save a log form &nbsp; <strong>Ctrl+Z</strong> = undo (outside text boxes)</span></div>
       <div class="welcome-tip"><span class="welcome-tip-icon">ⓘ</span><span>Look for the small <strong>ⓘ icons</strong> next to meters and boards — click one for a plain-English explanation of exactly what that component counts.</span></div>
       <div class="welcome-tip"><span class="welcome-tip-icon">☁</span><span>Your data syncs to the cloud automatically. Click the <strong>cloud icon</strong> in the header to force a sync.</span></div>
       <div class="welcome-tip"><span class="welcome-tip-icon">ℹ</span><span>Click the <strong>(i)</strong> button in the bottom-right corner anytime for tips on the current tab — or to replay this tour.</span></div>
@@ -4743,7 +4743,8 @@ if (typeof XLSX === 'undefined') {
     <div class="help-item"><span class="help-kbd">Shift</span>+<span class="help-kbd">N</span> New task (full form)</div>
     <div class="help-item"><span class="help-kbd">1</span>–<span class="help-kbd">6</span> Switch tabs</div>
     <div class="help-item"><span class="help-kbd">/</span> Focus search</div>
-    <div class="help-item"><span class="help-kbd">Esc</span> Close modal</div>
+    <div class="help-item"><span class="help-kbd">Esc</span> Close what is on top</div>
+    <div class="help-item"><span class="help-kbd">Enter</span> Save a log form</div>
     <div class="help-item"><span class="help-kbd">Ctrl</span>+<span class="help-kbd">Z</span> Undo delete</div>
     <div class="help-item"><span class="help-kbd">?</span> Quick shortcut reminder</div>
   </div>
@@ -17034,13 +17035,20 @@ function _renderForwardFill() {
   const ff = forwardFill();
   const w = _ffLastWhatIf ? ffWhatIf(_ffLastWhatIf.hours, _ffLastWhatIf.by) : null;
   const nRisk = ff.atRisk.length;
+  // "Every deadline fits" must not read as "nothing is late": a deadline
+  // that already passed re-enters the fill as due today, so say it.
+  let nLate = 0;
+  try { nLate = _lateWork(today()).length; } catch (e) { /* display only */ }
+  const fitsTxt = nLate
+    ? `<span class="ff-risk">${nLate} already late</span> · <span class="ff-ok">the rest fits</span>`
+    : '<span class="ff-ok">every deadline fits</span>';
   const headline = !ff.results.length
     ? 'Nothing dated to place — every open item is pinned, undated, or done.'
     : ff.bookedThrough
       ? `Dated work is placed through <strong>${fmtDate(ff.bookedThrough)}</strong>`
       : 'Open work is dated but nothing could be placed';
   const sub = ff.results.length
-    ? `${fmtQ(ff.totalFlex)}h to place · ${fmtQ(ff.fixedTotal)}h already pinned · ${nRisk ? `<span class="ff-risk">${nRisk} at risk</span>` : '<span class="ff-ok">every deadline fits</span>'} · ${fmtQ(ff.freeBefore)}h free before then`
+    ? `${fmtQ(ff.totalFlex)}h to place · ${fmtQ(ff.fixedTotal)}h already pinned · ${nRisk ? `<span class="ff-risk">${nRisk} at risk</span>` : fitsTxt} · ${fmtQ(ff.freeBefore)}h free before then`
     : '';
   let html = `<div class="ff-head">
     <span class="ff-title">⏩ Forward fill<span class="info-i" onclick="showInfoPopover(event,'forwardFill')" title="How is this computed?">i</span></span>
@@ -21960,11 +21968,11 @@ const INFO_COPY = {
   },
   forwardFill: {
     title: 'Forward fill — how booked am I, and when could X land?',
-    body: 'Every open dated item ahead is either <strong>pinned</strong> (a set work date, a spread plan, a dated step, a recurring occurrence — it stays on its day) or <strong>flexible</strong> (placed on its deadline only: a plain due date, a month hold, a future relay leg). Flexible hours are packed <strong>earliest deadline first</strong> into the free room of coming working days — room = hours/day minus weekly overhead ÷ 5, zero on weekends and time off, minus what is already pinned. "Placed through" is the last day that packing needs. An item whose packing runs past its own deadline is <strong>at risk</strong>, with the working days it is late. <strong>What if</strong> drops a hypothetical item into the same packing: "Yes/No", the day it would land, and which existing deadlines it would push — plus the honest answer if you refuse to push anything. Overdue items enter as due today. Nothing here writes; <strong>📅 Plan</strong> commits one item to its placed start as a work date + spread through the normal placement path. Time off and overhead affect only this fill — the month bars and Timesheet targets are deliberately unchanged, because leave is billed to its own code here.'
+    body: 'Every open dated item ahead is either <strong>pinned</strong> (a set work date, a spread plan, a dated step, a recurring occurrence — it stays on its day) or <strong>flexible</strong> (placed on its deadline only: a plain due date, a month hold, a future relay leg). Flexible hours are packed <strong>earliest deadline first</strong> into the free room of coming working days — room = hours/day minus weekly overhead ÷ 5, zero on weekends and time off, minus what is already pinned. "Placed through" is the last day that packing needs. An item whose packing runs past its own deadline is <strong>at risk</strong>, with the working days it is late. <strong>What if</strong> drops a hypothetical item into the same packing: "Yes/No", the day it would land, and which existing deadlines it would push — plus the honest answer if you refuse to push anything. Overdue items enter as due today. Nothing here writes; <strong>📅 Plan</strong> commits one item to its placed start as a work date + spread through the normal placement path. Time off and overhead affect only this fill — the month bars and Timesheet targets are deliberately unchanged, because leave is billed to its own code here. <strong>Overdue work is never dropped:</strong> anything of yours whose day has passed — a missed spread day, a past-dated step, a relay leg — enters the fill as due today. Room per day rounds down to the quarter hour.'
   },
   dash: {
     title: 'Dash — every program at a glance',
-    body: 'The <strong>This week</strong> line on top answers the big questions in one glance: what is <strong>late</strong>, what is <strong>due by Saturday</strong>, whether it all <strong>fits</strong>, and who is <strong>waiting on whom</strong>. Every chip is the same number the screen behind it shows (Late = the tiles\' overdue counts added up, Due = your planned hours for today–Saturday, Fits = the Capacity tab\'s forward fill) and clicking a chip takes you there. Below it: one tile per active program, <strong>worst first</strong> (red → amber → green); programs with nothing open and no hours this month sit as small chips in a <strong>Quiet</strong> row at the bottom — still there, just not competing. Each tile says three things for the current month: <strong>burn vs plan</strong> (logged solid + planned light against the month\'s allocation — the same numbers as the Allocations Reconcile view; "no budget set" when nothing is allocated), <strong>your next deadline</strong> or the reason it needs attention (overdue, over budget, blocked, to delegate, waiting, Inbox items to triage — in that order), and <strong>who holds a baton</strong> on its deliverables. Deadlines count only work that is yours: an item delegated entirely to someone else is not your deadline. Click a tile to open that program\'s boards — the same three signals sit on each sub-code tile there.'
+    body: 'The <strong>This week</strong> line on top answers the big questions in one glance: what is <strong>late</strong>, what is <strong>due by Saturday</strong>, whether it all <strong>fits</strong>, and who is <strong>waiting on whom</strong>. Every chip is the same number the screen behind it shows (Late = the tiles\' overdue counts added up, Due = your planned hours for today–Saturday, Fits = the Capacity tab\'s forward fill) and clicking a chip takes you there. Below it: one tile per active program, <strong>worst first</strong> (red → amber → green); programs with nothing open and no hours this month sit as small chips in a <strong>Quiet</strong> row at the bottom — still there, just not competing. Each tile says three things for the current month: <strong>burn vs plan</strong> (logged solid + planned light against the month\'s allocation — the same numbers as the Allocations Reconcile view; "no budget set" when nothing is allocated), <strong>your next deadline</strong> or the reason it needs attention (overdue, over budget, blocked, to delegate, waiting, Inbox items to triage — in that order), and <strong>who holds a baton</strong> on its deliverables. Deadlines count only work that is yours: an item delegated entirely to someone else is not your deadline. Click a tile to open that program\'s boards — the same three signals sit on each sub-code tile there. <strong>Late</strong> means the <strong>deadline</strong> has passed (a missed work day with a live deadline is not late), and a tile shows hours <strong>overdue carried in</strong> separately from this month\'s plan.'
   },
   boards: {
     title: 'Boards — the thinking surface for a project',
@@ -21976,15 +21984,15 @@ const INFO_COPY = {
   },
   tsAudit: {
     title: 'Import & Audit — reconciling against your spreadsheet',
-    body: 'Treats your timesheet spreadsheet as the <strong>source of truth</strong> and compares it against logged time (<code>wt_completed</code>) <strong>code by code, day by day</strong> — only inside the sheet\'s own date range, so nothing outside it is judged. Comparison is by <strong>daily total per billing code</strong>, not line by line: three tracker entries against one code on one day are compared as their sum, which is the only honest reading. Days the tracker <strong>under-logged</strong> are pre-selected to top up; days it logged more, or logged work absent from the sheet, are <strong>flagged but never pre-selected</strong> — removing billed time is always your explicit call. A day whose hours belong to a logged <strong>step</strong> (or a work session from before those were retired) shows 🔒 and can\'t be touched here: un-tick the step at source instead, so its own record stays true. Applying is one undoable step, and re-importing the same sheet reads as in sync rather than doubling anything. <strong>Granularity follows your sheet</strong>: an export with no sub-code / category column only asserts totals per billing code, so the comparison drops to <strong>project level</strong> rather than flagging everything. If the sheet names several staff it picks one (never importing a colleague\'s hours by accident), and <strong>non-chargeable</strong> lines are included by default with a toggle to leave them out.'
+    body: 'Treats your timesheet spreadsheet as the <strong>source of truth</strong> and compares it against logged time (<code>wt_completed</code>) <strong>code by code, day by day</strong> — only inside the sheet\'s own date range, so nothing outside it is judged. Comparison is by <strong>daily total per billing code</strong>, not line by line: three tracker entries against one code on one day are compared as their sum, which is the only honest reading. Days the tracker <strong>under-logged</strong> are pre-selected to top up; days it logged more, or logged work absent from the sheet, are <strong>flagged but never pre-selected</strong> — removing billed time is always your explicit call. A day whose hours belong to a logged <strong>step</strong> (or a work session from before those were retired) shows 🔒 and can\'t be touched here: un-tick the step at source instead, so its own record stays true. Applying is one undoable step, and re-importing the same sheet reads as in sync rather than doubling anything. <strong>Granularity follows your sheet</strong>: an export with no sub-code / category column only asserts totals per billing code, so the comparison drops to <strong>project level</strong> rather than flagging everything. If the sheet names several staff it picks one (never importing a colleague\'s hours by accident), and <strong>non-chargeable</strong> lines are included by default with a toggle to leave them out. <strong>↩ Undo Audit</strong> reverses only what that import changed, and refuses if those entries were edited since.'
   },
   tsViews: {
     title: 'Pay Period vs Month — two different meters',
-    body: '<strong>Pay Period</strong> bars count logged hours only against the period target — a backward-looking billing record. <strong>Month</strong> bars count logged + planned against capacity — forward-looking headroom. This difference is deliberate. Month-view week rows measure the true Sun–Sat week, so a week straddling two months pulls days from both and appears under both — week bars don\'t sum to the month bar.'
+    body: '<strong>Pay Period</strong> bars count logged hours only against the period target — a backward-looking billing record. <strong>Month</strong> bars count logged + planned against capacity — forward-looking headroom. This difference is deliberate. Month-view week rows measure the true Sun–Sat week, so a week straddling two months pulls days from both and appears under both — week bars don\'t sum to the month bar. A <strong>🔒</strong> row was logged by ticking a step — change it by un-ticking the step on its task.'
   },
   capacityMeters: {
     title: 'What a Capacity month counts',
-    body: 'Your <strong>next 12 months</strong>, starting with this month and running into next year (‹ › move 12 months at a time, never back before this month). Each bar = <strong>logged + planned hours vs weekdays × hours/day</strong>. Recurring items are expanded into every future occurrence so the load is real, <strong>upcoming relay legs</strong> (review/send stages that haven\'t reached you yet) hold their stage due dates (◖ in the drill-down), and an item sits on its <strong>work date</strong> when one is set (its deadline otherwise). <strong>Month holds</strong> — items parked in a month with no date — count in the month total but never pin to a day. Different job than Allocations: Capacity is your personal headroom, Allocations is project budget tracking.'
+    body: 'Your <strong>next 12 months</strong>, starting with this month and running into next year (‹ › move 12 months at a time, never back before this month). Each bar = <strong>logged + planned hours vs weekdays × hours/day</strong>. Recurring items are expanded into every future occurrence so the load is real, <strong>upcoming relay legs</strong> (review/send stages that haven\'t reached you yet) hold their stage due dates (◖ in the drill-down), and an item sits on its <strong>work date</strong> when one is set (its deadline otherwise). <strong>Month holds</strong> — items parked in a month with no date — count in the month total but never pin to a day. Different job than Allocations: Capacity is your personal headroom, Allocations is project budget tracking. The current month also shows <strong>overdue carried in</strong> — open work whose day passed before this month began — as its own orange figure, never mixed into planned.'
   },
   schedBacklog: {
     title: 'The backlog — everything needing a home',
@@ -21996,15 +22004,15 @@ const INFO_COPY = {
   },
   relay: {
     title: 'Relays — pass the baton through stages',
-    body: 'A relay moves one deliverable through ordered stages (<strong>work ✎ / review 👁 / send ✉</strong>), each with an assignee, estimate, and due date. The current stage\'s assignee <strong>holds the baton</strong>; everyone else sees "Waiting on …". When a stage is yours (KME), a mirror task appears in <strong>My Tasks</strong> and counts in Capacity; passing it logs your hours to the deliverable\'s billing code <strong>exactly once</strong>. Your <strong>upcoming</strong> legs already hold their dates in Capacity before the baton arrives, so accepting review work always reserves the time. If the deliverable ↔ My Tasks link ever drifts, the app <strong>re-syncs every mirror on load</strong> ("Baton sync" toast). You can also start a relay straight from a task: <strong>⇄ Hand off as deliverable</strong> in its edit form moves it here pre-seeded with their work leg and your review leg.'
+    body: 'A relay moves one deliverable through ordered stages (<strong>work ✎ / review 👁 / send ✉</strong>), each with an assignee, estimate, and due date. The current stage\'s assignee <strong>holds the baton</strong>; everyone else sees "Waiting on …". When a stage is yours (KME), a mirror task appears in <strong>My Tasks</strong> and counts in Capacity; passing it logs your hours to the deliverable\'s billing code <strong>exactly once</strong>. Your <strong>upcoming</strong> legs already hold their dates in Capacity before the baton arrives, so accepting review work always reserves the time. If the deliverable ↔ My Tasks link ever drifts, the app <strong>re-syncs every mirror on load</strong> ("Baton sync" toast). You can also start a relay straight from a task: <strong>⇄ Hand off as deliverable</strong> in its edit form moves it here pre-seeded with their work leg and your review leg. Passing a leg asks for the hours and the <strong>date worked</strong>. If a leg is sent back, what you logged stays logged and only the remainder is planned again.'
   },
   allocGrid: {
     title: 'Reading the allocation grid',
-    body: 'The number in each cell is your <strong>budget</strong> (allocated hours) for that project/sub-code and month — type to set it. The bars beneath show <strong>logged</strong> (completed work) and <strong>planned</strong> (scheduled work) against that budget. Click any cell for the item-by-item breakdown and to <strong>roll unspent budget forward</strong> to the next month. Colors compare logged vs allocated: green under 80%, yellow 80–99%, red over.'
+    body: 'The number in each cell is your <strong>budget</strong> (allocated hours) for that project/sub-code and month — type to set it. The bars beneath show <strong>logged</strong> (completed work) and <strong>planned</strong> (scheduled work) against that budget. Click any cell for the item-by-item breakdown and to <strong>roll unspent budget forward</strong> to the next month. Colors compare logged vs allocated: green under 80%, yellow 80–99%, red over. Hours logged with <strong>no project</strong> get their own row, so the total always matches the Timesheet. Rolling an overspend forward only borrows budget next month already holds.'
   },
   reconcile: {
     title: 'Reconcile — plan vs budget, one month',
-    body: 'One row per project: the bar is this month\'s <strong>committed hours</strong> (solid = logged, lighter = planned) and the <strong>tick is the budget line</strong>. Sorted worst-first — over budget, then budgeted-but-nothing-scheduled, then missing budgets; healthy rows dim. Click a row for the full breakdown.'
+    body: 'One row per project: the bar is this month\'s <strong>committed hours</strong> (solid = logged, lighter = planned) and the <strong>tick is the budget line</strong>. Sorted worst-first — over budget, then budgeted-but-nothing-scheduled, then missing budgets; healthy rows dim. Click a row for the full breakdown. Open work left over from before this month shows separately as <strong>overdue carried in</strong>.'
   }
 };
 
@@ -22070,7 +22078,8 @@ const _TAB_TIPS = {
       '<strong>⇄ Hand off as deliverable</strong> (edit modal) moves a task to Team Deliverables with a ready-made relay — their work leg, then your review. It leaves your list and Capacity; your review leg mirrors back in when the baton reaches you. Recurring tasks can\'t move — <strong>Assign to</strong> tags them on every occurrence instead.',
       'A <strong>↩ team</strong> task is your relay leg — clicking it opens the <strong>deliverable\'s</strong> editor, since stage hours/dates live on the relay. <strong>Pass →</strong> shows only when someone is next in the chain; on the final leg just tick ✓ — logging your time closes the relay.',
       'Grey <strong>◖ rows</strong> are your <strong>upcoming</strong> relay legs — the baton is still with a teammate (the ⏳ badge names who and which stage is in progress). They hold their dates and hours in your day bars, Capacity, and allocations before the baton arrives; click one to open the deliverable.',
-      'Use the <strong>priority filter</strong> to focus on urgent work.',
+      'Use the <strong>priority filter</strong> to focus on urgent work. <strong>Waiting on someone\'s step</strong> shows tasks whose next step belongs to someone else.',
+      'A <strong>spread</strong> task keeps one row; a muted ⇶ line on each other day of the spread shows that day\'s share, and it counts in the day total.',
       'Drag tasks to <strong>reorder</strong> within each section.'
     ]
   },
@@ -22095,7 +22104,7 @@ const _TAB_TIPS = {
       '<strong>⇄ Hand off as deliverable</strong> (👥 in the task form) moves a task to Team Deliverables with a ready-made relay — their work leg, then your review. It leaves this project\'s planning, and steps already logged are left out of the hand-off estimate so nothing counts twice.',
       'The <strong>✓ Completed</strong> toggle in the header hides or shows completed rows — the "open / total" counts on each sub-code header always count everything either way. The setting is per-device.',
       '<strong>Hide</strong> inactive projects to keep the view clean.',
-      'Manage project codes, billing codes, and colors in <strong>Settings → Manage Projects</strong>.'
+      'Manage project codes, billing codes, and colors in <strong>Settings → Manage Projects</strong>. A project with open work cannot be deleted (archive it); deleting a sub-code asks first, can be undone, and its items stay in ☰ List under <strong>Removed sub-code</strong> until you move them.'
     ]
   },
   team: {
@@ -22103,7 +22112,7 @@ const _TAB_TIPS = {
     tips: [
       'Track <strong>cross-team assignments</strong> — who owns what and its status.',
       '<strong>Relays</strong> pass a deliverable through ordered stages (work ✎ / review 👁 / send ✉) — the current stage\'s person holds the baton; everyone else sees "Waiting on …".',
-      'When a relay leg is <strong>yours (KME)</strong>, it mirrors into My Tasks, counts in Capacity, and bills once when you pass it on. A toast announces every baton arrival, and the app re-syncs all mirrors on load ("Baton sync") — completing or deleting a deliverable always retires its My Tasks leg.',
+      'When a relay leg is <strong>yours (KME)</strong>, it mirrors into My Tasks, counts in Capacity, and bills once when you pass it on. A toast announces every baton arrival, and the app repairs any missing or leftover mirror on load (it tells you only when it changed something) — completing or deleting a deliverable always retires its My Tasks leg.',
       'Delegating your own task? <strong>⇄ Hand off as deliverable</strong> in its edit modal moves it here as a relay — their work leg, then your review — and removes it from My Tasks.',
       'The board\'s <strong>Sort toggle</strong> orders each column by 🗂 <strong>Project</strong> (grouped under headers) or 📅 <strong>Due date</strong> (flat, nearest first — each card keeps its project name and color dot).',
       'The board is always a <strong>person\'s board</strong> — pick who from the dropdown to see their cockpit and allocation meters: hours you\'ve budgeted them per billing code for the month, drained by completed work with planned overlaid. <strong>+ Allocation</strong> adds a code; click a bar to edit it. A no-sub-code bar is a <strong>catch-all</strong> for the whole project. <strong>+ Add Deliverable</strong> from someone\'s board pre-selects them as owner.',
@@ -22111,14 +22120,17 @@ const _TAB_TIPS = {
       '<strong>Meetings</strong> have their own board column — tag teammates on a meeting task and it (and its hours) shows on their board.',
       'Hover a relay stage row in the editor to add a <strong>📝 note</strong> — it shows on the card in yellow while that leg is active, so "Work" can say what the work actually is.',
       'Click a deliverable to <strong>edit</strong> its stages, owner, status, and notes.',
-      'Use <strong>filters</strong> to view by person, project, or status.'
+      'Use <strong>filters</strong> to view by person, project, or status.',
+      '<strong>Manage Persons</strong>: renaming someone updates every task, step, deliverable and allocation; the <strong>h/wk</strong> box sets their weekly capacity for the "who has room" line. A person who still holds a relay stage cannot be deleted until it is reassigned.'
     ]
   },
   timesheet: {
     title: 'Timesheet — Tips',
     tips: [
       'Completed tasks auto-log here with actual hours from timers.',
-      'Click <strong>+ Log time</strong> to add manual entries.',
+      'Click <strong>+ Log time</strong> to add manual entries. Type hours any way you like — <strong>1.5</strong>, <strong>1,5</strong>, <strong>1:30</strong> or <strong>90m</strong>.',
+      'A <strong>🔒</strong> row was logged by ticking a step: un-tick the step on its task to change it. A relay-leg row can have its hours, date and note corrected, but not its code.',
+      'The completion form\'s <strong>date worked</strong> starts on today; <strong>Today / Yesterday / planned day</strong> are one click.',
       '<strong>Pay Period</strong> view shows the 1st–15th and 16th–EOM billing windows; <strong>Month</strong> shows the year.',
       'Each period\'s target is <strong>weekdays × your h/day</strong> (80h or 88h). Weekend overtime counts as logged — running over flags flex time.',
       'All hours snap to <strong>quarter-hour increments</strong> automatically.',
@@ -22331,7 +22343,7 @@ document.addEventListener('keydown', e => {
   // ?: show keyboard shortcuts help
   if (e.key === '?' && !e.ctrlKey && !e.metaKey) {
     e.preventDefault();
-    showSyncToast('Keys: N=quick capture, Shift+N=full task, 1-6=tabs, /=search, Esc=close, Ctrl+Z=undo', 'success');
+    showSyncToast('Keys: N=quick capture, Shift+N=full task, 1-6=tabs, /=search, Esc=close what is on top, Enter=save, Ctrl+Z=undo (outside text boxes)', 'success');
   }
 });
 
