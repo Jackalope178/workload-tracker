@@ -89,7 +89,7 @@ Tab switching: `_switchTab(tab)`; active tab persists in `wt_active_tab`.
 | `wt_tasks` | Personal tasks: `{ id, name, project, subCode, priority, due, est, category, notes, recurrence, timer, timerStart, completed }`. **`waiting` retired (Sep 2026)** — `_migrateTaskWaitingNotes` folds any legacy value into `notes` at every init (`⏳ `-prefixed), and notes render **inline on the task row** in the old waiting-chip yellow (`task-note-inline`); sessions/subtasks/deliverables keep their own `waiting` field. Quick-captured tasks additionally carry `inbox: true` (awaiting triage in the 📥 Inbox section; cleared by saving the edit modal or setting a date inline). Delegation fields: `delegatedTo[]` (lightweight tag — task stays here but renders on the Team tab and leaves your Capacity) and `_deliverableId` (this task IS a relay-mirror leg of that `wt_team` item). Timeline-only fields (Sep 2026): `createdAt` (entry date, stamped on user-facing create paths — the bar's default start), `start` (explicit bar start) and `dependsOn` (a task id — the bar starts no earlier than that task's `due`); nothing in hours or placement math reads them. `milestone: true` (Dec 2026) marks a date with no hours — est is forced 0, it refuses steps and recurrence, completes at 0h, and draws as its own ◆ shape on the timeline. **Steps** (Dec 2026 — the old "work blocks", same store): `blocks[]` = `{ id, desc, date, hours, done, entryId? }` — the bites that get the task done. A step may be a bare checklist line (no date, no hours) or a dated/houred bite; only a step that is **dated or done** takes its hours out of the parent's remainder (`_childPlannedHours`), so an undated step's hours keep riding the due date. A logged block's `wt_completed` entry carries `_blockRef` (`taskId_blockId`) and the block stores `entryId` — the linkage that lets un-ticking retract the entry (see Math invariant #8). **Step people** (Dec 2026): a step may carry `delegatedTo[]` (same `'Me'` rule as tasks), plus `completedAt` (stamped when a step with people is done — feeds the person meters) and the Team-tab fields `status` / `ownerStatus` / `ownerStatusAt`; see Math invariant #13. The ORDER of `blocks[]` is meaningful — it is the order steps render everywhere and what "waiting on" reads. |
 | `wt_team` | Team deliverables: `{ id, name, owner, owners[], project, subCode, due, status, waiting, notes }` + relay fields (`relay[]`, `relayStage`, `activeOwner`, `reviewTaskId`, `relayLog[]`) |
 | `wt_bigprojs` | **Retired Dec 2026** — "big projects" (sessions and their subtasks). Normally `[]`: `_migrateBigProjsToTasks` converts anything left into tasks with steps at every init (Math invariant #12) and nothing in the UI creates them any more. The key **stays in `SYNC_KEYS`** so the emptied value reaches other devices. The only thing that can remain is a done session that still has open subtasks (the owner resolves it in ☰ List). The session/subtask code paths still exist for those rows until the dead-code removal (Stage C of `docs/session-retirement-plan-2026-12.md`). |
-| `wt_completed` | Archive of completed items — also the **billing ledger** (Timesheet/Allocations actuals read from here). Entry shape: `{ id, name, project, subCode, dateCompleted, estHours, actualHours, category }`. Provenance markers link an entry back to what billed it: `_blockRef` (work block), `_srcRef` (session/subtask), `_tsaRef` (created by a timesheet audit import) — the first two make an entry **locked** (see Math invariants #8 and #10) |
+| `wt_completed` | Archive of completed items — also the **billing ledger** (Timesheet/Allocations actuals read from here). Entry shape: `{ id, name, project, subCode, dateCompleted, estHours, actualHours, category }`. Provenance markers link an entry back to what billed it: `_blockRef` (work block), `_srcRef` (session/subtask), `_tsaRef` (created by a timesheet audit import), and `_relayRef` (`<deliverableId>#<stageId>`) + `_deliverableId` on every relay / baton leg (Dec 2026) — `_blockRef` / `_srcRef` make an entry **locked at source**, the relay pair makes it **code-locked** (see Math invariants #8, #10 and #14) |
 | `wt_projects_meta` | Project definitions: `{ label, color, billingCode, subCodes[], tags[] }` |
 | `wt_persons` | Team roster |
 | `wt_allocations` | Monthly budget allocations, keyed `projKey|scId|YYYY-MM` |
@@ -97,6 +97,7 @@ Tab switching: `_switchTab(tab)`; active tab persists in `wt_active_tab`.
 | `wt_boards` | Whiteboards: `{ id, projKey, scId, createdAt }` — one per sub-code plus `scId: ''` (the project's **Loose thoughts** board). Auto-created by `_ensureBoards` the first time a project's boards render; boards of inactive/removed sub-codes stay listed while they hold cards (never hide a thought). **Meeting boards** (Sep 2026) add `meetingTaskId` (a meeting-priority task's id) plus `title`/`date` snapshots: created on first open from the 📅 Meetings list, never listed as sub-code tiles (`_boardsForProject` filters them), and kept reachable under "Past" while they hold cards even after the meeting task is deleted. |
 | `wt_time_off` | Time-off ranges `{ id, from, to, label }` — 0h room in the forward fill only (see Math invariant #11). |
 | `wt_overhead_weekly` | Hours per week of meetings/admin churn that never become tasks — subtracted (÷5 per day) from forward-fill room only. |
+| `wt_person_capacity` | `{ name: hoursPerWeek }` — set from the "h/wk" box in Manage Persons (`setPersonWeeklyCapByIdx`), read by `personWeeklyCap` / `_teamRoomWeek`. Synced and in backups since Dec 2026. |
 | `wt_board_cards` | Stickies: `{ id, boardId, kind: 'note' \| 'heading' \| 'ref' \| 'meeting', x, y, w, h, color, z, text, urgent, important, createdAt, updatedAt }`. `color` is a palette NAME (`BOARD_COLORS`), never a hex — it is rendered as a CSS class. `urgent`/`important` (`null` = unsorted) drive the ⊞ Sort 2×2 view (`_boardQuadOf`). **`ref` cards** (Sep 2026) carry `ref: { type: 'task' \| 'team' \| 'session' \| 'subtask', id, projId?, sessionId?, label }` and NO text — `_boardRefResolve` looks the item up on every render (due/status/who are never copied); `label` is only the fallback name shown when the item no longer exists. **`meeting` cards** carry `date` and `url` (rendered as a link only when `_boardSafeUrl` accepts an http(s) URL). **Cards carry no hours** — a task created from a card keeps est/dates/code on the task, and the task carries `_boardCard` (the sticky it came from; 💭 chip → `boardRevealCard`). |
 
 Plus ~20 smaller preference/UI keys (`wt_theme`, `wt_ts_capacity`, collapse
@@ -438,6 +439,52 @@ These look like inconsistencies or bugs but are intentional. Violating them is a
    toolbar (`.proj-list-tools`) wraps rather than squeezing its buttons
    (scenario 37).
 
+15. **People, projects, sub-codes and Undo never leave orphans** (Dec 2026
+   audit). **Renaming a person rewrites every reference in one pass**
+   (`_renamePersonEverywhere`: task and step `delegatedTo` /
+   `ownerStatus` / `ownerStatusAt`, deliverable `owner` / `owners` /
+   `activeOwner`, `relay[].who`, `relayLog`, `handoffLog`,
+   `wt_person_allocs` keys parsed from the END, colours, capacity,
+   `wt_team_board_person`); `_personNameProblem` refuses an empty name, a
+   case-insensitive duplicate, and `Me` / `KME`. **Deleting a person** is
+   refused while they hold a current or later relay stage or own an open
+   non-relay deliverable (`_personBlockingItems` names the items);
+   otherwise it warns with counts, takes them off open tasks and steps (an
+   item left with nobody becomes mine again), leaves history alone, and is
+   undoable. **Deleting a sub-code never rewrites items**: it asks when
+   anything uses it (`_subCodeUsage`), is undoable, and its items stay
+   visible in ☰ List under "Removed sub-code — move these items to a
+   current one" (never hidden, not draggable, not a drop target).
+   **A project with open items cannot be deleted** — the toast points to
+   Archive; otherwise delete warns with counts, keeps the ledger and
+   completed items, and is undoable. **Archive works on every open item**
+   of the project whatever its date (overdue and undated included).
+   **Undo is one slot** (`_registerUndo(label, restore)` / `_undoLast()`):
+   every undoable action registers its own restore, the toast always names
+   what Undo / Ctrl+Z will reverse, and the slot clears when the toast
+   hides — the old separate mechanisms could undo the wrong action.
+   **Promoting a sticky loses no text** (`_boardTaskName`: first line as
+   the name, the rest — or the whole text when the name was shortened —
+   in notes, joined with " · " because the notes field is single-line).
+   The My Tasks "Waiting on someone's step" filter reads `_taskWaitingOn`
+   (the retired task `waiting` field filtered everything out). Scenarios
+   46 and 47 enforce this.
+16. **Keyboard and readability** (Dec 2026 audit). **Escape closes one
+   layer per press, topmost first** (`_escCloseTopmost` / `_escLayers`):
+   small popups, then the highest modal / help panel / tour. A modal is
+   closed by clicking its own button whose handler ONLY closes or cancels
+   (`_escCloseModal`) — never a combined "act + close" button (Escape in
+   a relay deliverable's editor used to fire ↩ Back). A field that
+   handles Escape itself calls `preventDefault`. **Ctrl/Cmd+Z runs the
+   app's Undo only outside editable fields** (`_isTextEditable`); inside
+   one it is the browser's text undo. **Enter submits** the completion
+   and Log Time forms and the add-person box from a single-line field
+   (`_ENTER_SUBMIT`; never from a textarea). Light-theme text stays at
+   4.5:1 contrast or better via `[data-theme="light"]` overrides (the
+   priority badges were 1.6–2.5:1). Modal labels carry `for=` (ids never
+   renamed — code reads fields by id). At ≤ 600px the Projects split
+   stacks. Scenario 49 enforces this.
+
 ## Math Invariants (July 2026 audit)
 
 `docs/math-audit-2026-07.md` is the full audit record — 11 verified findings,
@@ -484,12 +531,27 @@ preserve:
    subtask closed at 0h archives a 0h entry (the archive row survives,
    sums are untouched); `_logRelayLeg` at 0 writes nothing. The 0.25 floor
    applies only to hours actually > 0. Don't reintroduce the minimum.
-   **The completion modal's "date worked" never defaults to a future day**
-   (Dec 2026 — `_compDefaultDate`): it pre-fills the planned day
-   (`workDate || due`, or a step's date) only when that day is today or
-   earlier, else today — finishing tomorrow's task today is today's time.
-   And **time is never logged against a task with no project**
-   (`_compNeedsProject`; 0h still closes it).
+   **The completion modal's "date worked" defaults to today** (Dec 2026
+   audit — `_compDefaultDate` returns `today()`; it used to keep a past
+   planned day, which billed an overdue task to its old due date and the
+   wrong pay period). Today / Yesterday / the planned day (only when that
+   is a different, past day — never a future one) are one-click chips
+   (`_dateChipsHtml` / `_setDateChips`); the relay pass form has the same
+   field and chips. And **time is never logged against a task with no
+   project** (`_compNeedsProject`; 0h still closes it).
+   **Every typed hours value goes through one parser** (Dec 2026 audit —
+   `_parseHours(val, {max})` / `_readHoursInput(id, opts)`): it accepts
+   `1.5`, `1,5`, `1:30`, `90m`, `1h 30m`; refuses anything else, negatives
+   and more than `max` (`HOURS_MAX_ENTRY` 24 per log entry,
+   `HOURS_MAX_EST` 1000 for estimates and stages, `HOURS_MAX_ALLOC` 744
+   for allocations) with a plain sentence; `enforceQuarter` applies after
+   it. Hours boxes are `type="text" inputmode="decimal"`, **never
+   `type="number"`** — the number input silently turned `1,5` into 15 and
+   `1:30` into 130. A zero estimate pre-fills an empty box (not 0.25) and
+   the Log form refuses 0h. Timer pre-fill is `_timerPrefill`: under one
+   minute → nothing from the timer; over 12h (`TIMER_FORGOTTEN_SECS`) →
+   the estimate plus a one-line warning; otherwise the quarter-rounded
+   reading with no 0.25 floor.
 5. **Person-board meters are allocation meters** (July 2026 — replaced the
    weekly-capacity gauge): bar = `wt_person_allocs` for the selected month,
    solid fill = `_personCompletedHoursByCode` (relay `relayLog` pass hours —
@@ -717,6 +779,90 @@ preserve:
    hours would vanish or be handed to the new person). Scenario 31
    enforces all of this.
 
+14. **The Timesheet respects locks, and no hours vanish** (Dec 2026 audit —
+   `docs/full-audit-2026-12.md`). `_tsEntryLockKind(e)`: **`'source'`**
+   (`_blockRef` / `_srcRef`) — the Timesheet can neither edit nor delete
+   it; the row shows 🔒 and says to un-tick the step on its task (Math
+   invariant #8 is the only honest way to change those hours).
+   **`'relay'`** (`_relayRef` / `_deliverableId`) — hours, date and
+   description may be corrected there (a relay leg has no un-tick path),
+   project and sub-code never (one billing code per deliverable), delete
+   asks first. Editing any entry keeps an archived, deleted or empty
+   project unless the user picks another (`_tsKeepOption`). A new entry
+   needs a date, a project and more than 0h. Hours whose project is empty
+   or unknown show under **"No project"** on the Timesheet
+   (`_ledgerProjCode`) and as a "No project" row counted in the
+   Allocations TOTAL — never silently dropped. **↩ Undo Audit reverses
+   only what that import did** (`_tsAuditUndo.added / cut / removed`),
+   refuses when any of those entries changed since, and never restores a
+   whole snapshot (the old snapshot wiped everything logged afterwards).
+   **An Undo that would put a step's entry back is void** when the step
+   was logged again or removed since. **Ticking a step, or passing a
+   relay leg, uses and then clears the running timer** on that task /
+   mirror, so timer time bills once; deleting a task with a minute or
+   more of unlogged timer time asks first (`_timerDeleteOk`).
+   **Relay legs bill by the completion form's rules**: `enforceQuarter`
+   rounding (not `roundToQuarter`), a date worked, refused when the
+   deliverable has no project (0h passes), `relayLog` hours for Me legs
+   equal what was billed, and **after ↩ Back a leg's logged entries stay**
+   while the mirror, the pass pre-fill and the `_relayFuture` plan carry
+   only `_relayStageLeft` (estimate minus `_relayStageBilled`) — pass,
+   Back, pass can no longer bill the same time twice. **Complete from the
+   Team tab on a task whose people include `'Me'` opens the completion
+   form** (same rule as `_stepSetDoneFromTeam`); someone else's work never
+   bills to me. **Rolling a month forward never creates budget**
+   (`_rollBucket`): an overspend borrows only what next month already
+   holds and is refused when it holds nothing. The audit-import parsers
+   reject impossible values (`1:75`, `1e9`, 30 February —
+   `_tsaParseHours` uses the shared parser, `_tsaRealDate` checks the
+   calendar). Scenarios 42 and 43 enforce all of this.
+
+15. **Open work placed before today is never lost, and "late" has one
+   definition** (Dec 2026 audit). `plannedItems(from, to)` keeps its
+   window (Math invariant #2). `_openWorkBefore(cutoff)` is its mirror on
+   the other side: my open work placed before `cutoff` — plain,
+   work-dated and spread shares, past-dated open steps, my step inside a
+   task handed to others (Math invariant #13), Me relay legs whose stage
+   date has passed. Missed recurring occurrences, past month holds,
+   delegated-away work and archived programs stay out; nothing is in both
+   lists. **The forward fill** reads it through `_ffOverdueFlex` (a
+   passed deadline enters as overdue, due today; a past share in front of
+   a live deadline is flexible up to that deadline) — before this, such
+   work simply vanished and the fill said "✓ fits". **The CURRENT month
+   alone carries work placed before its first day as "overdue carried
+   in"** (`_carryInItems` / `_carryInRows` / `_carryInHours`,
+   `allocGetCarryIn`, `allocGetAllProjectCarryIn`): always labelled,
+   never folded into "planned"; shown on the Capacity row, drill-down and
+   summary, the header's booked %, the Timesheet month row, the
+   Allocations cells and Reconcile, and the Dash tiles
+   (`_projSignals().carry`); **never** on pay-period, week or day bars or
+   any other month, and never in the ledger. **`_lateWork(t0)`** is the
+   one "late": an open item of mine whose DEADLINE has passed (due, else
+   work date) — a passed work date with a live deadline is not late; also
+   my past-dated open steps, my step in a handed-off task, a passed Me
+   relay leg, and a recurring task with a missed occurrence; each item
+   once. `_projSignals().overdue`, the strip's Late (Σ tiles +
+   `lateNoProgram`) and the fill's overdue rows all follow it.
+   **Recurrence (extends #9):** rescheduling an occurrence never moves
+   the anchor — `confirmReschedule` used to advance it, which made the
+   moved occurrence disappear everywhere; `_recurMissedDates` walks every
+   natural date before today; catch-up re-anchors to the earliest
+   unresolved occurrence; when the task form changes a series' date or
+   pattern it starts on its first natural date (`_recurFirstOnOrAfter`,
+   with a toast). **Placement (extends #3):** a drop after the deadline
+   sets `workDate` only and names the deadline (`_afterDueToast`; steps:
+   `_stepAfterDueToast`); `capMoveItem` refuses past months and never
+   lands on a passed day. **My Tasks:** a spread task keeps one row, and
+   its share on every other day of the spread counts in the day and week
+   totals, the Free line and parked stubs (`_spreadExtra`; the muted
+   `.spread-cont-row` line is display only). **Auto-plan** counts the
+   task's own dated steps as load (`packIntoFreeDays` `opts.extraLoad`)
+   and skips `wt_time_off` days. **Forward-fill room rounds DOWN** to the
+   quarter hour (extends #11); overhead above capacity shows 0 room,
+   never a negative. Allocations reads "today" and "this month" from
+   `today()` like every other screen (`today()` itself stays pinned to
+   America/New_York on purpose). Scenarios 44 and 45 enforce all of this.
+
 Known-open minor item (deliberate — see the audit's Minor section): `fmtQ`
 snaps legacy non-quarter values for display only (sums use raw values). The
 audit's other minor items (rounded color thresholds, negative import
@@ -758,13 +904,21 @@ allocations, weekend 15th in `capMoveItem`) were subsequently fixed.
 |---|---|
 | Personal tasks, recurrence, timers | `function renderTasks`, `renderWeekPlanner`, `confirmComplete`, `nextRecurrenceAfter` |
 | Task modal sections / inline notes / retired waiting | `_editSecToggle`, `_syncEditSecButtons`, `_migrateTaskWaitingNotes`, `task-note-inline` |
-| Per-occurrence recurrence actions (skip/move/catch-up) | `skipRecurOccurrence`, `openRescheduleModal`, `catchUpRecurrence`, `_recurMissedDates`, `_occDate` |
+| Per-occurrence recurrence actions (skip/move/catch-up) | `skipRecurOccurrence`, `openRescheduleModal`, `confirmReschedule`, `catchUpRecurrence`, `_recurMissedDates`, `_recurFirstOnOrAfter`, `_occDate` |
 | Steps (task `blocks[]`): editor, logging, lock-in, rows, checklist | `openBlockCompletionModal`, `_renderBlockEditor`, `_syncStepsSummary`, `stepAddFromInput`, `stepsSpaceEvenly`, `blkAutoFill`, `_blkUpd`, `_childPlannedHours`, `blocksBadgeHtml`, `_stepsChecklistHtml`, `_blockRef` |
 | Step people (assign a step, capacity, Team rows, waiting-on) | `_stepWho`, `_stepTheirs`, `_stepsOwnPeopleHours`, `_stepsTheirsOpenHours`, `_stepWaitingOn`, `_taskWaitingOn`, `stepWhoMenu`, `showStepAssignDropdown`, `stepWhoToggle`, `_stepAssignToast`, `_stepAssignBtn`, `_stepSetDoneFromTeam`, `showDelegatedStepStatusDropdown`, `_stepId` |
 | ☰ List order / drag-reorder (tasks and steps) | `_projRowKeys`, `_projRowCmp`, `reorderItemInSection`, `reorderStepInTask`, `_projDropOnStep`, `dropItemToSubCode`, `_projCapDropAssign`, `_dragItemData` |
 | Milestones / task-form preview | `editMilestone`, `_syncMilestoneUi`, `_syncEditPreview`, `milestone` |
 | Pinch points / team room | `_tlPinch`, `_tlPinchHtml`, `_teamRoomWeek`, `personWeeklyCap` |
-| Completion modal defaults / guards | `_compDefaultDate`, `_compNeedsProject`, `openCompletionModal`, `openBlockCompletionModal`, `confirmComplete` |
+| Completion modal defaults / guards | `_compDefaultDate`, `_compNeedsProject`, `_dateChipsHtml`, `_setDateChips`, `openCompletionModal`, `openBlockCompletionModal`, `confirmComplete` |
+| Typed hours / timer pre-fill | `_parseHours`, `_readHoursInput`, `HOURS_MAX_ENTRY`, `_timerPrefill`, `_timerSecs`, `_setTimerWarn`, `_timerDeleteOk` |
+| Timesheet entry locks / "No project" | `_tsEntryLockKind`, `_tsEntryActionHtml`, `_tsKeepOption`, `_ledgerProjCode`, `_ledgerProjKnown`, `alloc-noproj-row`, `_tsaEntryLocked` |
+| Overdue carry-in / one "late" / past open work | `_openWorkBefore`, `_lateWork`, `_carryInItems`, `_carryInRows`, `_carryInHours`, `allocGetCarryIn`, `allocGetAllProjectCarryIn`, `lateNoProgram`, `_ffOverdueFlex` |
+| Spread shares in My Tasks / after-deadline drops | `_spreadExtra`, `_spreadRowShare`, `_spreadContEls`, `_afterDueToast`, `_stepAfterDueToast`, `extraLoad` |
+| People rename / delete, sub-code and project delete, Undo | `_renamePersonEverywhere`, `_personNameProblem`, `_personBlockingItems`, `setPersonWeeklyCapByIdx`, `_subCodeUsage`, `_removedSc`, `_registerUndo`, `_undoLast`, `_undoSlot`, `_boardTaskName` |
+| Keyboard (Escape / Ctrl+Z / Enter) | `_escCloseTopmost`, `_escLayers`, `_escCloseModal`, `_isTextEditable`, `_ENTER_SUBMIT` |
+| Storage shape guard / recovery / backup validation | `_STORE_SHAPES`, `_STORE_LABELS`, `_shapeGuard`, `_quarantineStore`, `_showStoreNotice`, `_wtShowRecovery`, `_validateBackup`, `_BK_CLEAR_EXEMPT`, `importBackup`, `wt_quarantine` |
+| Supabase address override / reserved keys / handler args | `_renderSbWarning`, `sbResetToDefault`, `_validSbUrl`, `_hasProj`, `_safeNewProjKey`, `_isReservedProjKey`, `jsArg` |
 | ADHD ergonomics (capture/inbox, wins, focus, day-fit) | `quickCaptureAdd`, `_celebrateWin`, `_focusMode`, `_fitStatus`, `_startNextQueue` |
 | My Tasks list shape (parked far weeks, single heading row, free-days line, row ⋯ menu) | `renderParkedStub`, `_focusPeek`, `_focusPeekToggle`, `renderFutureWeek`, `listHeadEl`, `week-free-days`, `taskRowMenu`, `_taskRowMenuPick`, `stepRowMenu` |
 | Team board, statuses, relay/hand-offs | `renderTeamBoard`, `relayStatusInfo`, `_relaySync`, `relayAdvance` |
@@ -772,12 +926,12 @@ allocations, weekend 15th in `capMoveItem`) were subsequently fixed.
 | KME mirror tasks / My-Tasks ↔ Team link | `_syncBatonMirror`, `_closeBatonMirror`, `_auditBatonMirrors`, `_taskRelayPassBtn`, `_deliverableId` |
 | Session/subtask retirement (one-time conversion at init) | `_migrateBigProjsToTasks`, `_BP_BACKUP_KEY`, `wt_bigprojs_premigration`, `_cloudLoadFailed`, `docs/session-retirement-plan-2026-12.md` |
 | Task/session → deliverable hand-off (delegation) | `_handoffCreateDeliverable`, `handoffTaskAsDeliverable`, `handoffSessionAsDeliverable`, `delegatedTo`, `capDelegateItem` |
-| Billing / logged hours | `_logRelayLeg`, `wt_completed`, `roundToQuarter`, `enforceQuarter` |
+| Billing / logged hours | `_logRelayLeg`, `_relayLegRef`, `_relayStageBilled`, `_relayStageLeft`, `wt_completed`, `roundToQuarter`, `enforceQuarter`, `_rollBucket` |
 | Timesheet bars & colors | `renderTimesheet`, `renderTsCapacityBar`, `mCls`, `wCls`, `payPeriodOf` |
 | Capacity planner / drill-down / scheduler | `renderCapacity`, `_capWinOffset`, `_capWindowMonths`, `_capOffsetFor`, `capOpenMonth`, `plannedItems`, `capMoveItem`, `capDelegateItem`, `_allocHold`, `_capAssignOne` |
 | Forward fill / what-if / time off & overhead | `forwardFill`, `_ffOverdueFlex`, `ffWhatIf`, `_renderForwardFill`, `_ffDetailsHtml`, `ffCommit`, `_ffDayCap`, `openTimeOffModal`, `timeOffAdd`, `setOverheadWeekly`, `wt_time_off`, `wt_overhead_weekly` |
 | Allocations / Excel import / rollovers | `renderAllocations`, `handleAllocImport`, `allocKey`, `_rollRemainingForward` |
-| Timesheet audit import (spreadsheet ↔ ledger) | `handleTsAuditImport`, `_buildTsAuditPlan`, `_tsaComputeGroups`, `_tsaActiveRows`, `_commitTsAuditPlan`, `_tsaEntryLocked`, `_tsaParseHours`, `_tsaParseDate`, `_tsaDetectColumns`, `_tsaIsTotalsRow` |
+| Timesheet audit import (spreadsheet ↔ ledger) | `handleTsAuditImport`, `_buildTsAuditPlan`, `_tsaComputeGroups`, `_tsaActiveRows`, `_commitTsAuditPlan`, `_tsaEntryLocked`, `_tsaParseHours`, `_tsaParseDate`, `_tsaRealDate`, `_tsaDetectColumns`, `_tsaIsTotalsRow`, `_tsAuditUndo` |
 | Import row ↔ project matching / merge suggestions | `_matchProject`, `_suggestProject`, `_parseBillingCode`, `_aipSetRowProj` |
 | Reconcile view (plan vs budget, one month) | `_renderAllocReconcile`, `_allocProjMonthTotals`, `_allocReconShift` |
 | Projects & metadata | `renderProjects`, `renderProjCodeContent`, `wt_projects_meta` |
@@ -809,6 +963,15 @@ allocations, weekend 15th in `capMoveItem`) were subsequently fixed.
   visitors). When structure changes here, keep it in sync.
 - **New persistent state?** Add the key to `SYNC_KEYS` if it should follow the
   user across devices; use the `load`/`save` wrappers, never raw `localStorage`.
+  **`load()` is shape-guarded** (Dec 2026 audit): add every new store to
+  `_STORE_SHAPES` and `_STORE_LABELS`. A wrong-shaped stored value reads as
+  the fallback (an empty container when the fallback is `null`), its raw
+  text goes to the device-local `wt_quarantine` (never in `SYNC_KEYS`), and
+  the user is told once (`_showStoreNotice`) — one bad value used to blank
+  the whole app. If `initApp` still throws, `_wtShowRecovery` shows a
+  recovery screen (download stored data / restore a backup); it is a
+  separate small `<script>` on purpose so it works when the main one
+  fails. Never "simplify" `load()` back to a bare `JSON.parse`. Scenario 40.
 - **Touching relay, the My-Tasks mirror, or team-board status?** Read
   `docs/team-relay-and-kme-flow.md` first and append to its intent log.
 - **Touching any calculation?** Read `docs/math-audit-2026-07.md` first and
@@ -851,30 +1014,43 @@ A change that "cleans up" or "simplifies" any of them reintroduces a real bug.
    so a missed sink = stored XSS (reachable via a crafted `.xlsx` import).
    When in doubt, escape. Rendering via `.textContent` / `.value =` is already
    safe and needs no escaping.
-2. **Person names inside inline `onclick`/`onchange` need dual escaping**, not
-   `escHtml`. Use `.replace(/'/g,"\\'").replace(/"/g,'&quot;')` (see
-   `showPersonStatusDropdown` / `setPersonWeeklyCap` / `showReassignDropdown`
-   call sites; the step picker reuses `_renderAssignOptions`, which
-   dual-escapes the name into `stepWhoToggle('…')`). A plain HTML-escape does NOT protect a JS-string-in-attribute
-   because the parser decodes entities before the JS runs. Never interpolate a
-   free-text value into a handler that then assigns it to `innerHTML`.
+2. **Free text inside an inline handler goes through `jsArg(value)`, never a
+   hand-rolled escape** (Dec 2026 audit). `jsArg` returns
+   `escHtml(JSON.stringify(String(value)))` — a complete JavaScript string
+   literal that is also safe inside the double-quoted attribute. Write it
+   WITHOUT surrounding quotes: `onclick="fn(${jsArg(name)})"`. The HTML
+   parser decodes entities before the JS runs, so the old recipe
+   (`.replace(/'/g,"\\'").replace(/"/g,'&quot;')`) was bypassable
+   (`Kim&#39;);alert(1);//`, `Robin\');alert(1);//` both executed), and
+   `'${escHtml(x)}'` inside a handler is equally wrong. Prefer passing an
+   index or id (invariant #5); use `jsArg` for person names, tags and any
+   other free text where no id exists. Never interpolate a free-text value
+   into a handler that then assigns it to `innerHTML`. Scenario 48 clicks
+   every people control with hostile names.
 3. **`wt_api_key` stays out of `SYNC_KEYS`.** The Anthropic key is device-local
    (localStorage only). Adding it back syncs the secret to Supabase and writes
    it into exported backup JSON. There is a comment on the array — leave it.
+   The Brain Dump feature that used the key was removed (Dec 2026); any
+   leftover `wt_api_key` is deleted at start-up.
 4. **CDN scripts are version-pinned with `integrity="sha384-…"`.** If you bump
    `@supabase/supabase-js` or `xlsx`, you MUST regenerate the SRI hash for the
    new file in the same change or the script silently fails to load and the app
    breaks. Compute from the exact published file, e.g.
    `openssl dgst -sha384 -binary <file> | openssl base64 -A`. The supabase tag
    points at `dist/umd/supabase.js` (not `.min.js`) on purpose — jsDelivr can't
-   give a stable hash for its on-the-fly-minified `.min.js`.
+   give a stable hash for its on-the-fly-minified `.min.js`. The page sets
+   `<meta name="referrer" content="no-referrer">`. A Content-Security-Policy
+   is deliberately NOT set until it can be tested against the live CDNs and
+   Supabase — a wrong one blanks the app. Known open item: `xlsx@0.18.5`
+   has published vulnerabilities fixed in later releases that are not on
+   the pinned CDN path; upgrading needs the new file and its hash.
 5. **Dropdown values never ride in handlers.** The generic dropdown
    (`showDropdown`/`_ddSelect`) references items **by index** — values can be
    free text (person names). Don't reintroduce `_ddSelect('${it.value}')`.
-   Same family: person names in any inline handler need the dual-escape
+   Same family: person names in any inline handler go through `jsArg`
    (invariant #2), and restored-backup project KEYS are sanitized to
-   `[a-z0-9_-]` in `importBackup` because keys are interpolated into handlers
-   app-wide. The timesheet audit preview follows the same rule for the same
+   `[a-z0-9_-]` (and never a reserved name — invariant #9) in
+   `importBackup` because keys are interpolated into handlers app-wide. The timesheet audit preview follows the same rule for the same
    reason: its group keys embed the spreadsheet's own job label, so
    `_tsaToggleDay` / `_tsaToggleGroup` / `_tsaToggleCollapse` address groups
    and days **by index into `groupsCache`**, never by key. Don't "simplify"
@@ -883,3 +1059,24 @@ A change that "cleans up" or "simplifies" any of them reintroduces a real bug.
 6. **RLS is the security boundary.** Data is per-user (`auth.uid() = user_id`);
    the baked-in anon key is public and safe *only* because RLS is enforced.
    Don't add tables/queries that bypass it.
+7. **Restore validates before it writes** (Dec 2026 audit). `importBackup`
+   runs `_validateBackup` first: store shapes must match `_STORE_SHAPES`;
+   every id and id reference must match `[A-Za-z0-9_-]{1,100}` or the file
+   is **refused** (ids are interpolated into handlers everywhere and
+   cross-reference each other, so they are never rewritten); statuses,
+   priorities, stage kinds, card kinds, card colours and `ref.type` fall
+   back to safe defaults; numbers become finite (else 0); colours must be
+   hex; date fields must look like dates. Restore writes **all keys or
+   none** — a quota failure rolls everything back and says the device's
+   storage is full — and it **replaces**: synced stores the file lacks are
+   emptied (except the one-time markers in `_BK_CLEAR_EXEMPT`). Scenario 41.
+8. **The Supabase address override is visible and https-only.** A
+   non-default address always shows `#authSbWarning` on the sign-in screen
+   naming the host, with a one-click reset (`sbResetToDefault`); only
+   `https://` passes `_validSbUrl`; changing it asks for a confirmation
+   that names the host. Otherwise someone at a shared machine could point
+   the sign-in form at their own server and collect the password.
+9. **Reserved project keys.** Project keys made from user or import text go
+   through `_safeNewProjKey` (`constructor`, `__proto__`, … get a `p_`
+   prefix); lookups by user or import text use `_hasProj`; the project map
+   `load()` returns has no prototype.
