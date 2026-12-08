@@ -1,6 +1,7 @@
 // UX fixes from the Dec 2026 fresh-eyes review. Invariants: the completion
-// modal's "date worked" defaults to the planned day but never to a day that
-// has not happened yet; a quick-captured thought has NO project until triage,
+// modal's "date worked" defaults to TODAY (revised by the Dec 2026 audit, G4 —
+// it used to keep a past planned day, billing an overdue task to its old due
+// date), with one-click Today / Yesterday / planned-day chips; a quick-captured thought has NO project until triage,
 // and time cannot be logged against a task with no project (0h still closes
 // it); the task form's Save stays in view however many steps there are; the
 // Team board's five columns fit a laptop-width screen; the ☰ List toolbar
@@ -35,15 +36,20 @@ const steps = n => Array.from({ length: n }, (_, i) => ({ id: '_k' + i, desc: 'S
     wt_completed: [], wt_bigprojs: []
   });
 
-  // 1. Date worked: planned day, never a future day.
+  // 1. Date worked: always today by default (G4), never a future day; the
+  //    past planned day is a chip, not the default.
   let r = await page.evaluate(() => {
-    const d = id => { openCompletionModal(id); const v = document.getElementById('compDate').value; closeCompletionModal(); return v; };
+    const chips = () => [...document.querySelectorAll('#compDateChips [data-date]')].map(x => x.dataset.date);
+    const d = id => { openCompletionModal(id); const v = document.getElementById('compDate').value; const c = chips(); closeCompletionModal(); return [v, c]; };
     const b = (t, k) => { openBlockCompletionModal(t, k); const v = document.getElementById('compDate').value; closeCompletionModal(); return v; };
-    return { fut: d('_fut'), past: d('_past'), wd: d('_wd'), none: d('_none'), stepFut: b('_stp', '_s1'), stepPast: b('_stp', '_s2') };
+    const past = d('_past'), fut = d('_fut');
+    return { fut: fut[0], futChips: fut[1], past: past[0], pastChips: past[1], wd: d('_wd')[0], none: d('_none')[0], stepFut: b('_stp', '_s1'), stepPast: b('_stp', '_s2') };
   });
-  step('finishing tomorrow\'s task (or a task whose work date is tomorrow) defaults the date worked to TODAY; a past planned day is kept; no date → today',
-    r.fut === TODAY && r.wd === TODAY && r.past === YESTERDAY && r.none === TODAY, r);
-  step('the same for steps: a step dated tomorrow logs today by default, a step dated yesterday keeps yesterday', r.stepFut === TODAY && r.stepPast === YESTERDAY, r);
+  step('the date worked defaults to TODAY whatever the planned day (tomorrow, yesterday, a work date, none)',
+    r.fut === TODAY && r.wd === TODAY && r.past === TODAY && r.none === TODAY, r);
+  step('the same for steps: a step dated tomorrow or yesterday logs today by default', r.stepFut === TODAY && r.stepPast === TODAY, r);
+  step('Today and Yesterday are one-click choices; a future planned day is never offered',
+    r.futChips.join() === [TODAY, YESTERDAY].join() && r.pastChips.join() === [TODAY, YESTERDAY].join(), r);
 
   // 2. Quick capture files nothing; time can't be logged without a project.
   r = await page.evaluate(() => {

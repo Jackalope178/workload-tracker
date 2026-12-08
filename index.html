@@ -3686,7 +3686,7 @@ if (typeof XLSX === 'undefined') {
       </select>
       <div style="display:flex;align-items:center;gap:5px;margin-left:auto;">
         <span style="font-size:11px;color:var(--text3);">Capacity:</span>
-        <input type="number" id="tsCapacityInput" min="1" max="168" step="1" style="width:46px;padding:3px 6px;border:1px solid var(--border);border-radius:4px;background:var(--bg2);color:var(--text);font-size:12px;" onchange="saveTsCapacity(this.value)">
+        <input type="text" inputmode="decimal" autocomplete="off" id="tsCapacityInput" style="width:46px;padding:3px 6px;border:1px solid var(--border);border-radius:4px;background:var(--bg2);color:var(--text);font-size:12px;" onchange="saveTsCapacity(this.value)">
         <span style="font-size:11px;color:var(--text3);">h/day</span>
       </div>
       <label class="btn" style="font-size:11px;padding:4px 10px;cursor:pointer;" title="Reconcile a timesheet spreadsheet (BigTime export) against your logged time">
@@ -3713,7 +3713,7 @@ if (typeof XLSX === 'undefined') {
       <button id="capSchedToggle" class="btn" onclick="capToggleScheduler()" style="font-size:11px;padding:4px 10px;" title="Click-to-assign board: place overdue, held, and undated work onto days with room">◷ Schedule work</button>
       <div style="display:flex;align-items:center;gap:4px;font-size:11px;color:var(--text3);margin-left:auto;">
         <label>Capacity</label>
-        <input type="number" id="capHoursInput" min="1" max="24" step="0.5" style="width:48px;font-size:11px;padding:3px 6px;background:var(--bg2);border:1px solid var(--border);color:var(--text);border-radius:4px;text-align:center;" onchange="saveTsCapacity(this.value)">
+        <input type="text" inputmode="decimal" autocomplete="off" id="capHoursInput" style="width:48px;font-size:11px;padding:3px 6px;background:var(--bg2);border:1px solid var(--border);color:var(--text);border-radius:4px;text-align:center;" onchange="saveTsCapacity(this.value)">
         <span>h/day</span>
       </div>
     </div>
@@ -3839,6 +3839,7 @@ if (typeof XLSX === 'undefined') {
       <span class="modal-label">Timer time</span>
       <span class="modal-value" id="compTimer">—</span>
     </div>
+    <div id="compTimerWarn" style="display:none;font-size:11px;color:var(--warn);line-height:1.5;padding:4px 0;"></div>
     <div class="modal-row">
       <span class="modal-label">Variance</span>
       <span class="modal-value" id="compVariance">—</span>
@@ -3850,14 +3851,17 @@ if (typeof XLSX === 'undefined') {
     <div class="modal-row" style="margin-top:8px;">
       <span class="modal-label">Billable hours</span>
       <span style="display:flex;align-items:center;gap:6px;">
-        <input class="bill-input" type="number" id="compBillable" step="0.25" min="0" oninput="_compBillInput()">
+        <input class="bill-input" type="text" inputmode="decimal" autocomplete="off" id="compBillable" placeholder="e.g. 1.5" title="Hours — 1.5, 1:30 or 90m" oninput="_compBillInput()">
         <button type="button" class="btn" onclick="_compSetZero()" style="padding:3px 8px;font-size:10px;white-space:nowrap;" title="Bill nothing — keep what's already logged and cancel the remaining plan.">0h</button>
       </span>
     </div>
     <div id="compZeroHint" style="font-size:10px;color:var(--text3);line-height:1.5;padding:5px 0 0;"></div>
     <div class="modal-row" style="border-bottom:none;">
-      <span class="modal-label">Date completed</span>
-      <input class="bill-input" type="date" id="compDate" style="width:auto;min-width:140px;">
+      <span class="modal-label">Date worked</span>
+      <span style="display:flex;align-items:center;gap:4px;flex-wrap:wrap;justify-content:flex-end;">
+        <input class="bill-input" type="date" id="compDate" style="width:auto;min-width:140px;">
+        <span id="compDateChips" style="display:flex;gap:4px;flex-wrap:wrap;"></span>
+      </span>
     </div>
     <div class="modal-actions">
       <button class="btn" onclick="closeCompletionModal()">Cancel</button>
@@ -3896,7 +3900,7 @@ if (typeof XLSX === 'undefined') {
       </div>
       <div class="edit-form-group">
         <label class="edit-label">Est. Hours <label class="edit-ms-toggle" title="A milestone is a date with no hours — it draws as its own flag on the timeline"><input type="checkbox" id="editMilestone" onchange="_syncMilestoneUi()"> ◆ milestone</label></label>
-        <input class="edit-input" type="number" id="editEst" step="0.25" min="0" oninput="_syncStepsSummary();_syncEditPreview()">
+        <input class="edit-input" type="text" inputmode="decimal" autocomplete="off" id="editEst" oninput="_syncStepsSummary();_syncEditPreview()">
       </div>
       <div class="edit-form-group">
         <label class="edit-label">Start <span style="font-weight:400;font-size:9px;color:var(--text3);">(optional — where the timeline bar begins)</span></label>
@@ -4104,7 +4108,7 @@ if (typeof XLSX === 'undefined') {
       </div>
       <div class="edit-form-group">
         <label class="edit-label">Est. Hours <span style="font-weight:400;color:var(--text3);">(for capacity)</span></label>
-        <input class="edit-input" type="number" min="0" step="0.5" id="teamAddEst" placeholder="e.g. 4">
+        <input class="edit-input" type="text" inputmode="decimal" autocomplete="off" id="teamAddEst" placeholder="e.g. 4">
       </div>
       <div class="edit-form-group full">
         <label class="edit-label">Waiting On <span style="font-weight:400;color:var(--text3);">(optional)</span></label>
@@ -4130,12 +4134,21 @@ if (typeof XLSX === 'undefined') {
     <div class="edit-form-grid">
       <div class="edit-form-group">
         <label class="edit-label">Hours</label>
-        <input class="edit-input" type="number" min="0" step="0.25" id="relayPassHours" placeholder="e.g. 0.5">
+        <input class="edit-input" type="text" inputmode="decimal" autocomplete="off" id="relayPassHours" placeholder="e.g. 0.5" title="Hours — 1.5, 1:30 or 90m">
       </div>
       <div class="edit-form-group">
         <label class="edit-label">Bills to</label>
         <input class="edit-input" id="relayPassBill" value="—" readonly style="color:var(--text3);">
       </div>
+      <div class="edit-form-group full">
+        <label class="edit-label">Date worked</label>
+        <span style="display:flex;align-items:center;gap:4px;flex-wrap:wrap;">
+          <input class="edit-input" type="date" id="relayPassDate" style="width:auto;">
+          <span id="relayPassDateChips" style="display:flex;gap:4px;flex-wrap:wrap;"></span>
+        </span>
+      </div>
+      <div id="relayPassTimer" class="edit-form-group full" style="display:none;font-size:11px;color:var(--text2);"></div>
+      <div id="relayPassWarn" class="edit-form-group full" style="display:none;font-size:11px;color:var(--warn);line-height:1.5;"></div>
       <div class="edit-form-group full" id="relayPassNextWrap">
         <label class="edit-label">Next due <span id="relayPassNextWho" style="font-weight:400;color:var(--text3);"></span></label>
         <input class="edit-input" type="date" id="relayPassNextDue">
@@ -4439,9 +4452,10 @@ if (typeof XLSX === 'undefined') {
       </div>
       <div class="edit-form-group">
         <label class="edit-label">Hours</label>
-        <input class="edit-input" type="number" id="tsEntryActual" min="0" step="0.25" placeholder="1">
+        <input class="edit-input" type="text" inputmode="decimal" autocomplete="off" id="tsEntryActual" placeholder="e.g. 1.5" title="Hours — 1.5, 1:30 or 90m">
       </div>
     </div>
+    <div id="tsEntryLockNote" style="display:none;font-size:11px;color:var(--text2);line-height:1.5;margin-top:8px;"></div>
     <input type="hidden" id="tsEntryEst" value="0">
     <div class="modal-actions" style="margin-top:14px;">
       <button class="btn" id="tsEntryDeleteBtn" style="margin-right:auto;color:var(--danger);border-color:var(--danger);display:none;" onclick="deleteTsEntry()">Delete</button>
@@ -4503,7 +4517,7 @@ if (typeof XLSX === 'undefined') {
       </div>
       <div class="edit-form-group">
         <label class="edit-label">Est. Hours <span style="font-weight:400;color:var(--text3);">(for capacity)</span></label>
-        <input class="edit-input" type="number" min="0" step="0.5" id="editTeamEst" placeholder="e.g. 4">
+        <input class="edit-input" type="text" inputmode="decimal" autocomplete="off" id="editTeamEst" placeholder="e.g. 4">
       </div>
       <div class="edit-form-group full" id="editTeamBatonGroup">
         <label class="edit-label">Ball in court <span style="font-weight:400;color:var(--text3);">(pass the baton — whose turn now; everyone stays an owner)</span><span class="info-i" onclick="showInfoPopover(event,'relay')" title="How do relays work?">i</span></label>
@@ -6069,7 +6083,7 @@ function _paFillMonths() {
     return `<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:4px 0;border-bottom:1px dashed var(--border);">
       <span style="font-size:12px;color:var(--text2);">${MONTH_NAMES[m - 1]} ${y}</span>
       <span style="display:flex;align-items:center;gap:5px;font-size:11px;color:var(--text3);">
-        <input type="number" class="edit-input pa-month-input" data-ym="${ym}" min="0" step="0.25" value="${cur != null ? cur : ''}" placeholder="—" style="width:90px;text-align:right;"> h
+        <input type="text" inputmode="decimal" autocomplete="off" class="edit-input pa-month-input" data-ym="${ym}" value="${cur != null ? cur : ''}" placeholder="—" style="width:90px;text-align:right;"> h
       </span>
     </div>`;
   }).join('');
@@ -6079,9 +6093,13 @@ function savePersonAllocModal() {
   if (_paPerson == null) return;
   const projKey = document.getElementById('paProject').value;
   const scId = document.getElementById('paSubCode').value || '';
-  document.querySelectorAll('.pa-month-input').forEach(inp => {
+  // Validate every month first (shared hours parser) — nothing saves if one is unreadable.
+  const inputs = [...document.querySelectorAll('.pa-month-input')];
+  const bad = inputs.map(inp => _parseHours(inp.value, { max: HOURS_MAX_ALLOC })).find(r => !r.ok);
+  if (bad) { showSyncToast(bad.msg, 'warn'); return; }
+  inputs.forEach(inp => {
     const key = personAllocKey(_paPerson, projKey, scId, inp.dataset.ym);
-    const v = parseFloat(inp.value);
+    const v = _parseHours(inp.value, { max: HOURS_MAX_ALLOC }).h || 0;
     if (v > 0) PERSON_ALLOCS[key] = enforceQuarter(v, 'allocation');
     else delete PERSON_ALLOCS[key];
   });
@@ -6487,6 +6505,102 @@ function enforceQuarter(h, label) {
     showSyncToast(`Rounded ${label || 'hours'} to ${fmtQ(s)}h — quarter-hour increments`, 'warn');
   }
   return s;
+}
+
+// ── One reading of typed hours (Dec 2026 audit G1/L12/F18) ──
+// Every box where hours are typed goes through this. It accepts 1.5, ,5,
+// 1,5 (a decimal comma), 1:30, 90m / 90 min, 1h, 1h 30m; anything else is
+// refused with a plain message — a number input used to drop the
+// punctuation and store "1,5" as 15h and "1:30" as 130h. Negative values are
+// refused, and so is anything above opts.max (24 for one log entry). An
+// empty box is { ok: true, h: null } — each caller decides what blank means.
+// The quarter-hour rules (enforceQuarter) apply AFTER this, at the caller.
+function _parseHours(val, opts) {
+  const max = opts && opts.max != null ? opts.max : 24;
+  if (val === null || val === undefined) return { ok: true, h: null };
+  let h = null;
+  if (typeof val === 'number') {
+    if (!isFinite(val)) return { ok: false, msg: 'That is not a number of hours.' };
+    h = val;
+  } else {
+    const s = String(val).trim().toLowerCase();
+    if (!s) return { ok: true, h: null };
+    const neg = /^-/.test(s);
+    const t = s.replace(/^[-+]\s*/, '');
+    let m;
+    if ((m = t.match(/^(\d*)(?:[.,](\d+))?$/)) && (m[1] || m[2]) && !(t.includes(',') && (m[2] || '').length > 2)) {
+      h = Number((m[1] || '0') + '.' + (m[2] || '0'));                       // 1.5 / 1,5 / .5 / 2
+    } else if ((m = t.match(/^(\d+):([0-5]?\d)$/))) {
+      h = Number(m[1]) + Number(m[2]) / 60;                                    // 1:30
+    } else if ((m = t.match(/^(?:(\d+(?:[.,]\d+)?)\s*(?:h|hr|hrs|hour|hours))?\s*(?:(\d+)\s*(?:m|min|mins|minute|minutes))?$/)) && (m[1] || m[2])) {
+      h = (m[1] ? Number(m[1].replace(',', '.')) : 0) + (m[2] ? Number(m[2]) / 60 : 0);   // 1h 30m / 90m / 1.5h
+    } else {
+      return { ok: false, msg: `Couldn't read “${String(val).trim().slice(0, 20)}” as hours — type it like 1.5, 1:30 or 90m.` };
+    }
+    if (neg && h > 0) return { ok: false, msg: 'Hours can\'t be negative.' };
+  }
+  if (h < 0) return { ok: false, msg: 'Hours can\'t be negative.' };
+  if (h > max) return { ok: false, msg: opts && opts.tooMuch ? opts.tooMuch
+    : max === 24 ? `${fmtQ(h)}h is more than a whole day in one entry — split it across the days it was worked.`
+    : `${fmtQ(h)}h is more than this box allows (${max}h max).` };
+  return { ok: true, h };
+}
+
+// Read an hours box through _parseHours. Returns the number (null when
+// blank) or undefined after showing the error beside the box.
+function _readHoursInput(inputId, opts) {
+  const el = document.getElementById(inputId);
+  const r = _parseHours(el ? el.value : '', opts);
+  if (!r.ok) { _formError(inputId, r.msg); return undefined; }
+  return r.h;
+}
+
+// Upper bounds for typed hours (F18): one entry is one day; an estimate or a
+// stage beyond 1000h is a typo; a monthly allocation beyond 744h (a 31-day
+// month around the clock) cannot be real.
+const HOURS_MAX_ENTRY = 24, HOURS_MAX_EST = 1000, HOURS_MAX_ALLOC = 744;
+
+// ── Timer → billable hours (G2/L12) ──
+// What a timer says to bill: under one minute is nothing (an accidental
+// start); over 12 hours is a timer left running — the estimate is used and
+// the reading shown as a warning instead. Rounds to the quarter, down when
+// at most 5 minutes over one, with NO 0.25 floor (Math invariant #4).
+const TIMER_FORGOTTEN_SECS = 12 * 3600;
+function _timerSecs(t) {
+  if (!t) return 0;
+  return (t.timer || 0) + (t.timerStart ? Math.floor((Date.now() - t.timerStart) / 1000) : 0);
+}
+function _timerPrefill(t) {
+  const secs = _timerSecs(t);
+  if (secs < 60) return { secs, hours: null };
+  if (secs > TIMER_FORGOTTEN_SECS) return { secs, hours: null, forgotten: true };
+  const h = secs / 3600, f = Math.floor(h / 0.25) * 0.25;
+  return { secs, hours: (h - f) <= 5 / 60 + 1e-9 ? f : f + 0.25 };
+}
+function _timerWarnText(tp) {
+  return tp && tp.forgotten
+    ? `⚠ The timer reads ${fmtSecs(tp.secs)} — that looks like a timer left running, so the estimate is filled in instead. Type the real time if it differs.`
+    : '';
+}
+function _setTimerWarn(elId, tp) {
+  const el = document.getElementById(elId);
+  if (!el) return;
+  const txt = _timerWarnText(tp);
+  el.textContent = txt; el.style.display = txt ? '' : 'none';
+}
+
+// ── "Date worked" quick picks (G4) ──
+// The date defaults to today; Today / Yesterday / the planned day (when it is
+// a different, past day) are one click each.
+function _dateChipsHtml(inputId, planned) {
+  const t0 = today(), y = addDays(t0, -1);
+  const chips = [['Today', t0], ['Yesterday', y]];
+  if (planned && /^\d{4}-\d{2}-\d{2}$/.test(planned) && planned < t0 && planned !== y) chips.push([`Planned ${fmtDate(planned)}`, planned]);
+  return chips.map(([lbl, d]) => `<button type="button" class="btn date-chip" data-date="${d}" onclick="document.getElementById('${inputId}').value=this.dataset.date" style="padding:2px 7px;font-size:10px;">${escHtml(lbl)}</button>`).join('');
+}
+function _setDateChips(wrapId, inputId, planned) {
+  const w = document.getElementById(wrapId);
+  if (w) w.innerHTML = _dateChipsHtml(inputId, planned);
 }
 
 function updateActiveStrip() {
@@ -8496,7 +8610,7 @@ function _renderBlockEditor() {
       <span class="step-num">${b.done ? '✓' : i + 1}</span>
       <input class="edit-input step-name" type="text" value="${escHtml(b.desc || '')}" onchange="_blkUpd(${i},'desc',this.value)" placeholder="step" maxlength="160" ${dis}>
       <input class="edit-input step-date" type="date" value="${escHtml(b.date || '')}" onchange="_blkUpd(${i},'date',this.value)" title="When (optional)" ${dis}>
-      <input class="edit-input step-h" type="number" step="0.25" min="0" value="${b.hours ? b.hours : ''}" onchange="_blkUpd(${i},'hours',this.value)" placeholder="h" title="Hours (optional)" ${dis}>
+      <input class="edit-input step-h" type="text" inputmode="decimal" autocomplete="off" value="${b.hours ? b.hours : ''}" onchange="_blkUpd(${i},'hours',this.value)" placeholder="h" title="Hours (optional)" ${dis}>
       <button type="button" class="btn step-who" id="stepWho${i}" data-assign-btn onclick="stepWhoMenu(event,${i})" title="${b.done ? 'Done steps are locked' : 'Who does this step? Hand it entirely to someone else and its hours leave your Capacity.'}" ${dis}>${_stepWhoBtnHtml(b)}</button>
       ${b.done ? '<span class="step-done-lbl">done</span>' : `<button type="button" class="btn step-x" onclick="_blkDel(${i})" title="Remove this step">×</button>`}
     </div>`;
@@ -8596,7 +8710,14 @@ function _syncStepsSummary() {
 // change destroyed the input the user had just tabbed into.
 function _blkUpd(i, field, val) {
   if (!_blockDraft[i]) return;
-  _blockDraft[i][field] = field === 'hours' ? (parseFloat(val) || 0) : val;
+  if (field === 'hours') {
+    // Shared hours parser (G1/F18). An unreadable value is refused and the
+    // row redraws with its last good value — the one re-render on purpose.
+    const r = _parseHours(val, { max: HOURS_MAX_EST });
+    if (!r.ok) { showSyncToast(r.msg, 'warn'); _renderBlockEditor(); return; }
+    val = r.h || 0;
+  }
+  _blockDraft[i][field] = val;
   _syncStepsSummary();
   _syncEditSecButtons();
 }
@@ -8725,6 +8846,10 @@ function saveEditTask() {
     showSyncToast('A milestone is a date, not work — remove its steps or untick ◆ milestone.', 'warn');
     return;
   }
+  // Estimate through the shared hours parser (F18) — refused before anything
+  // is changed: negative, unreadable or absurd (> 1000h) values.
+  const _estTyped = _isMs ? 0 : _readHoursInput('editEst', { max: HOURS_MAX_EST });
+  if (_estTyped === undefined) return;
   if (_isMs && document.getElementById('editRecurType').value) {
     showSyncToast('A milestone can\'t repeat — clear the recurrence or untick ◆ milestone.', 'warn');
     return;
@@ -8798,7 +8923,7 @@ function saveEditTask() {
   task.start = document.getElementById('editStart').value || null;
   const _dep = document.getElementById('editDependsOn').value || null;
   task.dependsOn = _dep && _dep !== task.id ? _dep : null;
-  task.est      = _isMs ? 0 : enforceQuarter(parseFloat(document.getElementById('editEst').value) || 0, 'estimate');
+  task.est      = _isMs ? 0 : enforceQuarter(_estTyped || 0, 'estimate');
   if (_isMs) task.milestone = true; else delete task.milestone;
   // The estimate can never be smaller than the hours its steps claim —
   // otherwise the remainder clamps at 0 and the task plans more than it says.
@@ -9017,16 +9142,19 @@ function deleteEditTask() {
   const id = editingTaskId;
   const deleted = tasks.find(t => t.id === id);
   if (!deleted) return;
+  if (!_timerDeleteOk(deleted)) return;
   closeEditModal();
   _performDelete('Task deleted', () => {
     tasks = tasks.filter(t => t.id !== id);
     save('wt_tasks', tasks);
     renderTasks(); renderProjects(); renderTimesheet(); updateHeaderMeta();
+    _ensureTickerRunning(); updateActiveStrip();
     _mirrorDeleteNote(deleted);
   }, () => {
     tasks.push(deleted);
     save('wt_tasks', tasks);
     renderTasks(); renderProjects(); renderTimesheet(); updateHeaderMeta();
+    _ensureTickerRunning(); updateActiveStrip();
   });
 }
 
@@ -9035,14 +9163,16 @@ function inlineEditEst(el, type, id1, id2, id3) {
   if (el.querySelector('input')) return;
   const currentVal = parseFloat(el.textContent) || 0;
   const input = document.createElement('input');
-  input.type = 'number';
-  input.min = '0';
-  input.step = '0.25';
+  input.type = 'text';
+  input.inputMode = 'decimal';
+  input.autocomplete = 'off';
   input.value = currentVal || '';
   input.style.cssText = 'width:50px;font-size:12px;padding:2px 4px;border:1px solid var(--accent);border-radius:3px;background:var(--bg);color:var(--text);text-align:center;';
 
   function commit() {
-    let val = enforceQuarter(parseFloat(input.value) || 0, 'estimate');
+    const r = _parseHours(input.value, { max: HOURS_MAX_EST });
+    if (!r.ok) { showSyncToast(r.msg + ' The estimate was not changed.', 'warn'); renderTasks(); renderProjects(); return; }
+    let val = enforceQuarter(r.h || 0, 'estimate');
     if (type === 'task') {
       const t = tasks.find(t => t.id === id1);
       if (t) {
@@ -9091,16 +9221,29 @@ function deleteTaskInline(taskId, occurrenceDate) {
     document.getElementById('deleteRecurModalSub').textContent = `"${task.name}" — delete just this occurrence or the entire series?`;
     document.getElementById('deleteRecurModal').style.display = 'flex';
   } else {
+    if (!_timerDeleteOk(task)) return;
     const deleted = JSON.parse(JSON.stringify(task));
     _performDelete('Task deleted', () => {
       tasks = tasks.filter(t => t.id !== taskId);
       save('wt_tasks', tasks); renderTasks(); renderProjects(); updateHeaderMeta();
+      _ensureTickerRunning(); updateActiveStrip();
       _mirrorDeleteNote(deleted);
     }, () => {
       tasks.push(deleted);
       save('wt_tasks', tasks); renderTasks(); renderProjects(); updateHeaderMeta();
+      _ensureTickerRunning(); updateActiveStrip();
     });
   }
+}
+
+// F14: a task's timer holds time not yet logged — deleting the task throws
+// it away (and left the "Timer running" strip naming a task that no longer
+// existed). Ask first, saying how long it ran; under a minute is not worth a
+// question.
+function _timerDeleteOk(task) {
+  const secs = _timerSecs(task);
+  if (secs < 60) return true;
+  return confirm(`The timer on “${task.name}” has ${task.timerStart ? 'been running for' : 'recorded'} ${fmtSecs(secs)} that hasn't been logged. Delete the task and throw that time away?`);
 }
 
 function _closeDeleteRecurModal() {
@@ -9115,13 +9258,16 @@ function _confirmDeleteRecur(choice) {
   _closeDeleteRecurModal();
   if (!task) return;
   if (choice === 'all') {
+    if (!_timerDeleteOk(task)) return;
     const deleted = JSON.parse(JSON.stringify(task));
     _performDelete('Recurring task deleted', () => {
       tasks = tasks.filter(t => t.id !== taskId);
       save('wt_tasks', tasks); renderTasks(); renderProjects(); updateHeaderMeta();
+      _ensureTickerRunning(); updateActiveStrip();
     }, () => {
       tasks.push(deleted);
       save('wt_tasks', tasks); renderTasks(); renderProjects(); updateHeaderMeta();
+      _ensureTickerRunning(); updateActiveStrip();
     });
   } else {
     const occ = occurrenceDate || task.due;
@@ -9156,8 +9302,8 @@ function _compSetHint(text) {
 
 // Live label on the confirm button so 0 never bills by surprise.
 function _compBillInput() {
-  const v = parseFloat(document.getElementById('compBillable')?.value);
-  const zero = isNaN(v) || v <= 0;
+  const r = _parseHours(document.getElementById('compBillable')?.value, { max: HOURS_MAX_ENTRY });
+  const zero = r.ok && !(r.h > 0);
   const isBlock = _completingCtx && _completingCtx.type === 'block';
   const btn = document.getElementById('compConfirmBtn');
   if (btn) btn.textContent = zero
@@ -9193,9 +9339,18 @@ function openBlockCompletionModal(taskId, blockId) {
         save('wt_completed', completed); save('wt_tasks', tasks);
         renderTasks(); renderProjects(); renderTimesheet(); renderCapacity();
       }, () => {
+        // Undo is void when the step moved on since (L2): logged again (a
+        // second entry for one step = double billing), deleted, or its entry
+        // already back. Look the step up afresh — the task may have changed.
+        const t2 = tasks.find(t => t.id === taskId);
+        const b2 = t2 && (t2.blocks || []).find(x => x.id === blockId);
+        if (!b2 || b2.done || completed.some(c => c.id === snap.id || c._blockRef === ref)) {
+          showSyncToast('Undo skipped — this step has changed since (it was logged again or removed), so its old entry was not put back.', 'warn');
+          return;
+        }
         completed.unshift(snap);
-        b.done = true; b.entryId = snap.id;
-        if (_stepWho(b).length) b.completedAt = snap.dateCompleted;
+        b2.done = true; b2.entryId = snap.id;
+        if (_stepWho(b2).length) b2.completedAt = snap.dateCompleted;
         save('wt_completed', completed); save('wt_tasks', tasks);
         renderTasks(); renderProjects(); renderTimesheet(); renderCapacity();
       });
@@ -9230,16 +9385,23 @@ function openBlockCompletionModal(taskId, blockId) {
     return;
   }
   completingTaskId = null;
-  _completingCtx = { type: 'block', taskId, blockId };
+  // The task's timer is this step's time (G2): it pre-fills the box and is
+  // cleared once the step is logged, so the same minutes can't be billed
+  // again when the task itself is ticked.
+  if (task.timerStart) stopTimer(taskId);
+  const tp = _timerPrefill(task);
+  _completingCtx = { type: 'block', taskId, blockId, timerSecs: tp.secs };
   document.getElementById('compModalTitle').textContent = 'Log Step';
   document.getElementById('compModalSub').textContent = task.name + (b.desc ? ' — ' + b.desc : '') + ` (a step of ${fmtQ(task.est || 0)}h total)`;
   document.getElementById('compEst').textContent = b.hours ? fmtQ(b.hours) + 'h' : '—';
-  document.getElementById('compTimer').textContent = 'No timer data';
-  document.getElementById('compBillable').value = b.hours || 0.25;
+  document.getElementById('compTimer').textContent = tp.secs > 0 ? `${fmtSecs(tp.secs)} (task timer — cleared when this step is logged)` : 'No timer data';
+  _setTimerWarn('compTimerWarn', tp);
+  document.getElementById('compBillable').value = tp.hours != null ? (tp.hours || '') : (b.hours || '');
   const varEl = document.getElementById('compVariance');
   varEl.textContent = '—'; varEl.className = 'modal-value';
   populateSubCodeSelect('compSubCode', task.project, task.subCode || '');
   document.getElementById('compDate').value = _compDefaultDate(b.date);
+  _setDateChips('compDateChips', 'compDate', b.date);
   _compSetHint('Logging bills these hours now and marks the step done. <strong>0h</strong> cancels the step instead — nothing is billed and its planned time is removed; steps you already logged keep their entries.');
   document.getElementById('completionModal').classList.add('open');
 }
@@ -9311,14 +9473,18 @@ function openCompletionModal(taskId) {
 
   completingTaskId = taskId;
   _completingCtx = null;
-  const secs = task.timer;
+  const tp = _timerPrefill(task);
+  const secs = tp.secs;
   const rawHours = secsToHours(secs);
   // Blocked tasks prefill the un-blocked remainder, which is legitimately 0
   // when blocks cover the estimate — snapQuarter, NOT roundToQuarter (its
   // 0.25 floor would invent a quarter-hour to bill; math invariant #4).
-  const billable = task.milestone ? 0 : rawHours > 0 ? roundToQuarter(rawHours)
+  // A zero estimate pre-fills an EMPTY box (G3), never a phantom 0.25; a
+  // timer under a minute says nothing and one over 12h is a forgotten timer
+  // (the estimate is used and the reading shown as a warning — G2).
+  const billable = task.milestone ? 0 : tp.hours != null ? (tp.hours || '')
     : (task.blocks || []).length ? Math.max(0, snapQuarter(_ownPlannedHours(task)))
-    : roundToQuarter(task.est || 0);
+    : (task.est > 0 ? Math.max(0, snapQuarter(task.est)) : '');
 
   if (task.recurrence) {
     const nextDate = nextActiveRecurrenceAfter(task, task.due || today());
@@ -9334,13 +9500,14 @@ function openCompletionModal(taskId) {
   }
   document.getElementById('compEst').textContent = task.est ? task.est + 'h' : '—';
   document.getElementById('compTimer').textContent = secs > 0 ? `${fmtSecs(secs)} (${rawHours.toFixed(2)}h)` : 'No timer data';
+  _setTimerWarn('compTimerWarn', tp);
   document.getElementById('compBillable').value = billable;
 
   // Variance — for a blocked task, compare against the un-blocked remainder
   // (the blocks' hours billed with their own entries), not the full est.
   const varEl = document.getElementById('compVariance');
   const varBase = (task.blocks || []).length ? Math.max(0, snapQuarter(_ownPlannedHours(task))) : (task.est || 0);
-  if (varBase > 0) {
+  if (varBase > 0 && billable !== '') {
     const pct = ((billable - varBase) / varBase) * 100;
     const sign = pct >= 0 ? '+' : '';
     varEl.textContent = `${sign}${pct.toFixed(0)}% vs estimate`;
@@ -9352,6 +9519,7 @@ function openCompletionModal(taskId) {
 
   populateSubCodeSelect('compSubCode', task.project, task.subCode || '');
   document.getElementById('compDate').value = _compDefaultDate(task.workDate || task.due);
+  _setDateChips('compDateChips', 'compDate', task.workDate || task.due);
 
   if ((task.blocks || []).length) {
     const blks = task.blocks, doneN = blks.filter(x => x.done).length;
@@ -9382,9 +9550,11 @@ function openSessionCompletionModal(projId, sessionId) {
   completingTaskId = null;
   _completingCtx = { type: 'session', projId, sessionId };
 
-  const secs = s.timer || 0;
+  const tp = _timerPrefill(s);
+  const secs = tp.secs;
   const rawHours = secsToHours(secs);
-  const billable = rawHours > 0 ? roundToQuarter(rawHours) : (s.hours || 0);
+  const billable = tp.hours != null ? (tp.hours || '') : (s.hours || '');
+  _setTimerWarn('compTimerWarn', tp);
 
   if (s.recurrence) {
     const nextDate = nextActiveRecurrenceAfter(s, s.date || today());
@@ -9401,7 +9571,7 @@ function openSessionCompletionModal(projId, sessionId) {
   document.getElementById('compBillable').value = billable;
 
   const varEl = document.getElementById('compVariance');
-  if (s.hours && s.hours > 0 && rawHours > 0) {
+  if (s.hours && s.hours > 0 && rawHours > 0 && billable !== '') {
     const pct = ((billable - s.hours) / s.hours) * 100;
     const sign = pct >= 0 ? '+' : '';
     varEl.textContent = `${sign}${pct.toFixed(0)}% vs estimate`;
@@ -9413,6 +9583,7 @@ function openSessionCompletionModal(projId, sessionId) {
 
   populateSubCodeSelect('compSubCode', proj.project, s.subCode || '');
   document.getElementById('compDate').value = _compDefaultDate(s.workDate || s.date);
+  _setDateChips('compDateChips', 'compDate', s.workDate || s.date);
 
   _compSetHint('<strong>0h</strong> completes it without logging any time.');
   document.getElementById('completionModal').classList.add('open');
@@ -9431,9 +9602,11 @@ function openSubtaskCompletionModal(projId, sessionId, subtaskId) {
   completingTaskId = null;
   _completingCtx = { type: 'subtask', projId, sessionId, subtaskId };
 
-  const secs = st.timer || 0;
+  const tp = _timerPrefill(st);
+  const secs = tp.secs;
   const rawHours = secsToHours(secs);
-  const billable = rawHours > 0 ? roundToQuarter(rawHours) : (st.hours || 0);
+  const billable = tp.hours != null ? (tp.hours || '') : (st.hours || '');
+  _setTimerWarn('compTimerWarn', tp);
 
   if (st.recurrence) {
     const nextDate = nextActiveRecurrenceAfter(st, st.date || today());
@@ -9450,7 +9623,7 @@ function openSubtaskCompletionModal(projId, sessionId, subtaskId) {
   document.getElementById('compBillable').value = billable;
 
   const varEl = document.getElementById('compVariance');
-  if (st.hours && st.hours > 0 && rawHours > 0) {
+  if (st.hours && st.hours > 0 && rawHours > 0 && billable !== '') {
     const pct = ((billable - st.hours) / st.hours) * 100;
     const sign = pct >= 0 ? '+' : '';
     varEl.textContent = `${sign}${pct.toFixed(0)}% vs estimate`;
@@ -9462,18 +9635,20 @@ function openSubtaskCompletionModal(projId, sessionId, subtaskId) {
 
   populateSubCodeSelect('compSubCode', proj.project, st.subCode || '');
   document.getElementById('compDate').value = _compDefaultDate(st.workDate || st.date);
+  _setDateChips('compDateChips', 'compDate', st.workDate || st.date);
 
   _compSetHint('<strong>0h</strong> completes it without logging any time.');
   document.getElementById('completionModal').classList.add('open');
 }
 
-// The day the time was worked defaults to the planned day — but never to a
-// day that has not happened yet: finishing tomorrow's task today is today's
-// time. (It used to pre-fill the future due date, logging hours ahead of the
-// calendar unless the user noticed and changed it.)
+// The day the time was worked defaults to TODAY (Dec 2026 audit G4). It used
+// to pre-fill a past planned day, so finishing an overdue task on the 8th
+// billed its time to the old due date on the 4th (and before that it
+// pre-filled future due dates). Today / Yesterday / the planned day are
+// one-click chips beside the field (_dateChipsHtml), so backdating stays one
+// click away.
 function _compDefaultDate(planned) {
-  const t0 = today();
-  return planned && planned <= t0 ? planned : t0;
+  return today();
 }
 
 // Logged time needs a billing code. A quick-captured thought has no project
@@ -9493,11 +9668,14 @@ function closeCompletionModal() {
 
 function confirmComplete() {
   let _confirmCancelledNote = '';
-  const rawBillable = parseFloat(document.getElementById('compBillable')?.value);
+  // One hours parser for every form (G1): "1,5" / "1:30" / "90m" read as
+  // 1.5h; anything unreadable, negative or over a day is refused here.
+  const parsedBill = _readHoursInput('compBillable', { max: HOURS_MAX_ENTRY });
+  if (parsedBill === undefined) return;
   // 0 (or an emptied field) = deliberate close-without-billing — see the
   // zero-billable close-out note above. The old forced 0.25 minimum turned
   // every typed 0 into a phantom quarter-hour in the billing ledger.
-  const billable = isNaN(rawBillable) ? 0 : Math.max(0, enforceQuarter(rawBillable, 'billable hours'));
+  const billable = parsedBill == null ? 0 : Math.max(0, enforceQuarter(parsedBill, 'billable hours'));
   const subCode = document.getElementById('compSubCode')?.value || '';
   const dateCompleted = document.getElementById('compDate')?.value || today();
 
@@ -9529,6 +9707,9 @@ function confirmComplete() {
         completed.unshift(entry);
         b.entryId = entry.id;
         save('wt_completed', completed);
+        // The task timer's time is now billed on this step (G2) — clear it so
+        // the task's own completion can't pre-fill and bill it a second time.
+        if (ctx.timerSecs > 0) { task.timer = 0; task.timerStart = null; _ensureTickerRunning(); updateActiveStrip(); }
       } else {
         delete b.entryId; // cancelled block — no entry to point at
       }
@@ -9648,17 +9829,25 @@ function confirmComplete() {
       actualHours: billable,
       category: task.category
     };
+    // A relay / baton mirror's entry is linked to its deliverable (and stage)
+    // like every other relay leg (L10): the lock applies and ↩ Back can see
+    // what this leg already billed.
+    const _mirD = task._deliverableId && typeof teamItems !== 'undefined' ? teamItems.find(t => t.id === task._deliverableId) : null;
+    const _mirRelayLeg = _mirD && _isRelay(_mirD) && !_relayDone(_mirD) && relayStage(_mirD) && relayStage(_mirD).who === 'Me';
+    if (_mirD) entry._deliverableId = _mirD.id;
+    if (_mirRelayLeg) entry._relayRef = _relayLegRef(_mirD, relayStage(_mirD));
 
     completed.unshift(entry);
     save('wt_completed', completed);
 
     // If this task mirrors a KME relay leg, completing it here IS the hand-off:
-    // advance the relay with 0 hours so we don't double-bill (billing already
-    // logged just above), then fall through to remove the mirror task.
+    // advance the relay with 0 EXTRA hours so we don't double-bill (billing
+    // already logged just above) — relayLog records what was billed here.
+    // Then fall through to remove the mirror task.
     if (task._deliverableId && typeof teamItems !== 'undefined') {
       const d = teamItems.find(t => t.id === task._deliverableId);
       if (d && _isRelay(d) && !_relayDone(d) && relayStage(d) && relayStage(d).who === 'Me') {
-        relayAdvance(task._deliverableId, 0);
+        relayAdvance(task._deliverableId, 0, { billed: billable });
       } else if (d && !_isRelay(d) && d.status !== 'complete') {
         // Non-relay baton mirror: completing it records MY part on the
         // deliverable (per-person status + meter stamp). The deliverable
@@ -12688,14 +12877,17 @@ function toggleTaskFromProjects(taskId) {
 function deleteTaskFromProjects(taskId) {
   const deleted = tasks.find(t => t.id === taskId);
   if (!deleted) return;
+  if (!_timerDeleteOk(deleted)) return;
   const snap = JSON.parse(JSON.stringify(deleted));
   _performDelete('Task deleted', () => {
     tasks = tasks.filter(t => t.id !== taskId);
     save('wt_tasks', tasks); renderProjects(); renderTasks(); updateHeaderMeta();
+    _ensureTickerRunning(); updateActiveStrip();
     _mirrorDeleteNote(snap);
   }, () => {
     tasks.push(snap);
     save('wt_tasks', tasks); renderProjects(); renderTasks(); updateHeaderMeta();
+    _ensureTickerRunning(); updateActiveStrip();
   });
 }
 
@@ -13898,7 +14090,9 @@ function _relaySync(item, prevWho) {
     // Mirror reflects just this leg's estimate + due, not the whole deliverable's.
     const mt = item.reviewTaskId ? tasks.find(t => t.id === item.reviewTaskId) : null;
     if (mt) {
-      mt.est = Number(cur.est) || 0;
+      // Only what this leg has NOT billed yet (L6): after ↩ Back into a leg
+      // that was already logged, its entries stay and the mirror plans the rest.
+      mt.est = _relayStageLeft(item, relayIdx(item));
       if (cur.due) mt.due = cur.due;
       // No date anywhere → hold this month's capacity so the pending leg still
       // shows in the Capacity planner instead of silently vanishing.
@@ -13912,18 +14106,39 @@ function _relaySync(item, prevWho) {
 
 // Advance to the next stage. If leaving a 'Me' leg and hours weren't supplied,
 // open the log prompt first (which calls back with hours).
-function relayAdvance(itemId, loggedHours) {
+// opts.date — the day the time was worked (defaults to today);
+// opts.billed — hours already billed for this leg elsewhere (the mirror
+// checkbox's completion modal): nothing more is logged, relayLog records it.
+function relayAdvance(itemId, loggedHours, opts) {
   const item = teamItems.find(t => t.id === itemId);
   if (!item || !_isRelay(item) || _relayDone(item)) return;
   const cur = relayStage(item);
   if (cur && cur.who === 'Me' && loggedHours === undefined) { _openRelayPass(item, 'advance'); return; }
   const prevWho = item.activeOwner;
-  if (cur && cur.who === 'Me') _logRelayLeg(item, cur, loggedHours);
+  const curIdx = relayIdx(item);
+  let billedH = 0;
+  if (cur && cur.who === 'Me') {
+    if (opts && opts.billed != null) {
+      billedH = Math.max(0, Number(opts.billed) || 0);
+      _logRelayLeg(item, cur, 0);            // closes the mirror; bills nothing more
+    } else {
+      // Same billing rules as the completion modal (L10): quarter-hours with
+      // the rounding toast, 0 bills nothing, and time is never logged without
+      // a project — the leg does NOT move until that is fixed.
+      const h = Math.max(0, enforceQuarter(Math.max(0, Number(loggedHours) || 0), 'logged hours'));
+      if (h > 0 && !item.project) {
+        showSyncToast(`“${item.name}” has no project yet — open the deliverable and pick one before logging time (or pass with 0h).`, 'warn');
+        return;
+      }
+      billedH = _logRelayLeg(item, cur, h, opts && opts.date);
+    }
+  }
   item.relayLog = item.relayLog || [];
-  // Hours on the pass entry: KME legs record the actually-logged hours (billing);
-  // teammates' legs record the stage estimate — the per-person allocation meters
-  // read these to attribute completed work to a person + month.
-  item.relayLog.push({ from: cur ? cur.who : null, at: today(), action: 'pass', hours: (cur && cur.who === 'Me') ? (Number(loggedHours) || 0) : (cur ? (Number(cur.est) || 0) : undefined) });
+  // Hours on the pass entry: KME legs record the hours actually BILLED to the
+  // ledger (after rounding); teammates' legs record the stage estimate — the
+  // per-person allocation meters read these to attribute completed work to a
+  // person + month.
+  item.relayLog.push({ from: cur ? cur.who : null, at: today(), action: 'pass', stage: curIdx, hours: (cur && cur.who === 'Me') ? billedH : (cur ? (Number(cur.est) || 0) : undefined) });
   item.relayStage = relayIdx(item) + 1;
   item.relayStarted = false;
   _relaySync(item, prevWho);
@@ -13956,29 +14171,66 @@ function relayBack(itemId) {
   renderTeam();
   if (typeof renderTasks === 'function') renderTasks();
   const ns = relayStage(item);
-  if (typeof showSyncToast === 'function') showSyncToast(ns ? `↩ Back to ${_relayWho(ns.who)}` : '', 'success');
+  if (typeof showSyncToast === 'function') {
+    // Back into a leg of mine that was already billed: its entries stay (they
+    // are real time) and the mirror plans only what is left (L6).
+    const done = ns && ns.who === 'Me' ? _relayStageBilled(item, ns) : 0;
+    showSyncToast(ns ? `↩ Back to ${_relayWho(ns.who)}${done > 0 ? ` — the ${fmtQ(done)}h already logged on this leg stays logged; ${fmtQ(_relayStageLeft(item, relayIdx(item)))}h is left to plan` : ''}` : '', 'success');
+  }
 }
 
-// Log my leg's hours to the billing archive (project + sub-code) and close the mirror.
-function _logRelayLeg(item, stage, hours) {
-  // Same billing convention as the completion modal: quarter-hours, 0.25
-  // floor for real time, zero → bill nothing (no ledger entry).
-  let h = Math.max(0, Number(hours) || 0);
-  if (h > 0) h = Math.max(0.25, roundToQuarter(h));
+// Every relay leg entry is stamped with its deliverable + stage (L10), so the
+// ledger lock applies (_tsaEntryLocked) and the leg's billed time can be found
+// again. A stage without an id (older data) gets one here, saved with the item.
+function _relayLegRef(item, stage) {
+  if (!stage.id) stage.id = uid();
+  return item.id + '#' + stage.id;
+}
+// Hours already billed on one stage of a relay (its stamped ledger entries).
+function _relayStageBilled(item, stage) {
+  if (!item || !stage || !stage.id) return 0;
+  const ref = item.id + '#' + stage.id;
+  return completed.reduce((a, c) => a + (c._relayRef === ref ? (Number(c.actualHours) || 0) : 0), 0);
+}
+// What a Me leg still plans: its estimate minus what it already billed.
+function _relayStageLeft(item, idx) {
+  const st = item && item.relay ? item.relay[idx] : null;
+  if (!st) return 0;
+  const est = Number(st.est) || 0;
+  return st.who === 'Me' ? Math.max(0, est - _relayStageBilled(item, st)) : est;
+}
+
+// Log my leg's hours to the billing archive (project + sub-code) and close
+// the mirror. `hours` arrives already quarter-snapped by relayAdvance; the
+// guard here keeps a direct caller honest too. Returns the hours billed.
+function _logRelayLeg(item, stage, hours, date) {
+  // Same billing convention as the completion modal: quarter-hours, never
+  // negative, zero → bill nothing (no ledger entry, Math invariant #4).
+  const h = Math.max(0, snapQuarter(Math.max(0, Number(hours) || 0)));
   if (h > 0) {
     completed.unshift({
       id: uid(),
       name: `${item.name} — ${stage.label || RELAY_KINDS[stage.kind]?.label || 'KME review'}`,
-      project: item.project || 'overhead',
+      project: item.project || '',
       subCode: item.subCode || '',
-      dateCompleted: today(),
+      dateCompleted: date || today(),
       estHours: Number(stage.est) || 0,
       actualHours: h,
-      category: ''
+      category: '',
+      _deliverableId: item.id,
+      _relayRef: _relayLegRef(item, stage)
     });
     save('wt_completed', completed);
   }
+  // The mirror's timer time was this leg's time — it is either billed now or
+  // deliberately skipped; either way it must not linger to be billed again.
+  const mt = item.reviewTaskId ? tasks.find(t => t.id === item.reviewTaskId) : null;
+  if (mt && (mt.timer || mt.timerStart)) {
+    mt.timer = 0; mt.timerStart = null; save('wt_tasks', tasks);
+    _ensureTickerRunning(); updateActiveStrip();
+  }
   _closeBatonMirror(item);
+  return h;
 }
 
 // ── Pass-the-baton log prompt (when a 'Me' leg is handed onward) ──
@@ -13992,8 +14244,20 @@ function _openRelayPass(item, mode) {
   const lbl = document.getElementById('relayPassLeg'); if (lbl) lbl.textContent = st ? (st.label || RELAY_KINDS[st.kind]?.label || 'your leg') : 'your leg';
   // #relayPassBill is an <input> — .value, not .textContent (which leaves the placeholder "—" forever)
   const bl = document.getElementById('relayPassBill'); if (bl) bl.value = bill;
+  // Pre-fill: the mirror's timer when it ran (G2 — it is cleared when the leg
+  // is passed), else what this leg has not billed yet (L6: after ↩ Back, the
+  // time already logged is not offered again).
+  const mt = item.reviewTaskId ? tasks.find(t => t.id === item.reviewTaskId) : null;
+  if (mt && mt.timerStart) stopTimer(mt.id);
+  const tp = _timerPrefill(mt);
+  const left = st ? _relayStageLeft(item, relayIdx(item)) : 0;
   const hrs = document.getElementById('relayPassHours');
-  if (hrs) { hrs.value = (st && Number(st.est) > 0) ? st.est : ''; hrs.placeholder = 'e.g. 0.5'; }
+  if (hrs) { hrs.value = tp.hours != null ? (tp.hours || '') : (left > 0 ? left : ''); hrs.placeholder = 'e.g. 0.5'; }
+  const tmEl = document.getElementById('relayPassTimer');
+  if (tmEl) { tmEl.textContent = tp.secs > 0 ? `⏱ Timer: ${fmtSecs(tp.secs)} — cleared when you pass.` : ''; tmEl.style.display = tp.secs > 0 ? '' : 'none'; }
+  _setTimerWarn('relayPassWarn', tp);
+  const pd = document.getElementById('relayPassDate'); if (pd) pd.value = today();
+  _setDateChips('relayPassDateChips', 'relayPassDate', st && st.due);
   // Next link on the chain — prefill its due so you can set the deadline as
   // you hand off. No next stage = the FINAL leg: the copy must say "finish",
   // not promise a pass that doesn't exist.
@@ -14013,7 +14277,19 @@ function _confirmRelayPass(skip) {
   if (!_relayPassCtx) return;
   const id = _relayPassCtx.id;
   const item = teamItems.find(t => t.id === id);
-  const hrs = skip ? 0 : (parseFloat(document.getElementById('relayPassHours')?.value) || 0);
+  let hrs = 0;
+  if (!skip) {
+    const p = _readHoursInput('relayPassHours', { max: HOURS_MAX_ENTRY });
+    if (p === undefined) return;
+    hrs = p || 0;
+  }
+  const date = document.getElementById('relayPassDate')?.value || '';
+  if (hrs > 0 && !date) { _formError('relayPassDate', 'Pick the day this time was worked.'); return; }
+  // Logging needs a project (L10) — refuse here, before the modal closes.
+  if (hrs > 0 && item && !item.project) {
+    showSyncToast(`“${item.name}” has no project yet — open the deliverable and pick one before logging time (or Skip to pass with 0h).`, 'warn');
+    return;
+  }
   // Carry the next leg's due before advancing.
   if (item && _isRelay(item)) {
     const nx = item.relay[relayIdx(item) + 1];
@@ -14022,7 +14298,7 @@ function _confirmRelayPass(skip) {
   }
   _relayPassCtx = null;
   const m = document.getElementById('relayPassModal'); if (m) m.classList.remove('open');
-  relayAdvance(id, hrs);
+  relayAdvance(id, hrs, { date });
 }
 function _closeRelayPass() { _relayPassCtx = null; const m = document.getElementById('relayPassModal'); if (m) m.classList.remove('open'); }
 
@@ -14085,7 +14361,7 @@ function _renderRelayEditor() {
         <option value="send"${s.kind === 'send' ? ' selected' : ''}>✉ Send</option>
       </select>
       <select class="edit-input relay-edit-who" onchange="_relaySet(${i},'who',this.value)">${_relayPeopleOpts(s.who)}</select>
-      <input class="edit-input relay-edit-est" type="number" min="0" step="0.25" value="${s.est != null && s.est !== '' ? s.est : ''}" placeholder="hrs" title="Estimated hours for this leg — counts toward this person's load" onchange="_relaySet(${i},'est',this.value)">
+      <input class="edit-input relay-edit-est" type="text" inputmode="decimal" autocomplete="off" value="${s.est != null && s.est !== '' ? s.est : ''}" placeholder="hrs" title="Estimated hours for this leg — counts toward this person's load" onchange="_relaySet(${i},'est',this.value)">
       <input class="edit-input relay-edit-due" type="date" value="${s.due || ''}" title="Due date for this leg — becomes the deliverable's due while it's this person's turn" onchange="_relaySet(${i},'due',this.value)">
       <button type="button" class="relay-edit-btn" title="Move up" onclick="_relayMove(${i},-1)"${i === 0 ? ' disabled' : ''}>↑</button>
       <button type="button" class="relay-edit-btn" title="Move down" onclick="_relayMove(${i},1)"${i === _relayDraft.length - 1 ? ' disabled' : ''}>↓</button>
@@ -14114,7 +14390,14 @@ function _relayAddStage() {
 }
 function _relaySet(i, field, val) {
   if (!_relayDraft[i]) return;
-  _relayDraft[i][field] = (field === 'est') ? (val === '' ? '' : (parseFloat(val) || 0)) : val;
+  if (field === 'est') {
+    // Shared hours parser (F18): a negative or absurd stage estimate is
+    // refused and the row redraws with its last good value.
+    const r = _parseHours(val, { max: HOURS_MAX_EST });
+    if (!r.ok) { showSyncToast(r.msg, 'warn'); _renderRelayEditor(); return; }
+    val = r.h == null ? '' : Math.max(0, snapQuarter(r.h));
+  }
+  _relayDraft[i][field] = val;
   if (field === 'kind') _renderRelayEditor();
 }
 function _relayDel(i) { _relayDraft.splice(i, 1); _renderRelayEditor(); }
@@ -14245,6 +14528,8 @@ function closeAddTeamModal() {
 function confirmAddTeam() {
   const name = document.getElementById('teamAddName').value.trim();
   if (!name) return _formError('teamAddName', 'Name required.');
+  const _estTyped = _readHoursInput('teamAddEst', { max: HOURS_MAX_EST });
+  if (_estTyped === undefined) return;
   const owners = getSelectedTeamOwners('teamAddOwnerPills');
   const item = {
     id: uid(),
@@ -14256,7 +14541,7 @@ function confirmAddTeam() {
     due: document.getElementById('teamAddDue').value || '',
     status: document.getElementById('teamAddStatus').value || 'need-delegate',
     priority: document.getElementById('teamAddPriority').value || 'med',
-    est: parseFloat(document.getElementById('teamAddEst').value) || 0,
+    est: Math.max(0, snapQuarter(_estTyped || 0)),
     waiting: document.getElementById('teamAddWaiting').value.trim(),
     notes: document.getElementById('teamAddNotes').value.trim()
   };
@@ -14323,7 +14608,15 @@ function tsPeriodToday() {
 }
 
 function saveTsCapacity(val) {
-  tsCapacity = parseFloat(val) || 8;
+  // A working day is more than 0 and at most 24 hours (F18): a typed -4 used
+  // to be stored, and 0 silently became 8.
+  const r = _parseHours(val, { max: 24, tooMuch: 'A day has at most 24 hours.' });
+  if (!r.ok || !(r.h > 0)) {
+    showSyncToast(r.ok ? 'Daily capacity must be more than 0 hours.' : r.msg, 'warn');
+    ['tsCapacityInput', 'capHoursInput'].forEach(id => { const el = document.getElementById(id); if (el) el.value = tsCapacity; });
+    return;
+  }
+  tsCapacity = Math.max(0.25, snapQuarter(r.h));
   save('wt_ts_capacity', tsCapacity);
   renderTimesheet();
 }
@@ -14687,7 +14980,7 @@ function plannedItems(fromDate, toDate) {
     const cur = relayIdx(ti);
     ti.relay.forEach((st, i) => {
       if (i <= cur || st.who !== 'Me') return;
-      const h = Number(st.est) || 0;
+      const h = _relayStageLeft(ti, i);   // minus what a sent-back leg already billed (L6)
       if (h <= 0) return;
       const date = st.due || ti.due || '';
       if (!date || date < fromDate || date > toDate) return;
@@ -14908,7 +15201,7 @@ function renderWeekEntriesInline(container, wStart, wEnd, allEntries, wPlanned) 
     });
 
     parentGroups.forEach(pg => {
-      const parentCode = projBillingCode(pg.parent) || projLabel(pg.parent);
+      const parentCode = _ledgerProjCode(pg.parent);
       const parentTotal = pg.subGroups.reduce((a, g) => a + g.reduce((b, i) => b + (i.actualHours || 0), 0), 0);
       // Collapse to one line when the parent has a single entry across all sub-codes
       const parentIsSingle = pg.subGroups.length === 1 && pg.subGroups[0].length === 1;
@@ -14920,17 +15213,17 @@ function renderWeekEntriesInline(container, wStart, wEnd, allEntries, wPlanned) 
         const only = pg.subGroups[0][0];
         const scLabel = only.subCode ? getSubCodeLabel(only.project, only.subCode) : '';
         parentHdr.innerHTML = `
-          <span class="ts-entry-code" title="${escHtml(projLabel(pg.parent))}" style="font-weight:800;">${escHtml(parentCode)}</span>
+          <span class="ts-entry-code" title="${escHtml(_ledgerProjTitle(pg.parent))}" style="font-weight:800;">${escHtml(parentCode)}</span>
           <span class="ts-entry-subcode" style="font-weight:700;">${escHtml(scLabel || '—')}</span>
           <span class="ts-entry-name" onclick="openEditTsEntry('${only.id}')">${escHtml(only.name)}</span>
           <span class="ts-entry-hours" style="font-weight:800;">${fmtQ(parentTotal)}h</span>
           <div class="ts-entry-actions">
-            <button class="row-edit-btn" onclick="deleteTsEntry('${only.id}')" title="Delete" style="color:var(--danger);">×</button>
+            ${_tsEntryActionHtml(only.id)}
           </div>
         `;
       } else {
         parentHdr.innerHTML = `
-          <span class="ts-entry-code" title="${escHtml(projLabel(pg.parent))}" style="font-weight:800;">${escHtml(parentCode)}</span>
+          <span class="ts-entry-code" title="${escHtml(_ledgerProjTitle(pg.parent))}" style="font-weight:800;">${escHtml(parentCode)}</span>
           <span></span>
           <span></span>
           <span class="ts-entry-hours" style="font-weight:800;">${fmtQ(parentTotal)}h</span>
@@ -14958,7 +15251,7 @@ function renderWeekEntriesInline(container, wStart, wEnd, allEntries, wPlanned) 
             <span class="ts-entry-name" onclick="openEditTsEntry('${first.id}')" style="text-transform:none;letter-spacing:normal;">${escHtml(first.name)}</span>
             <span class="ts-entry-hours" style="font-weight:700;">${fmtQ(subtotal)}h</span>
             <div class="ts-entry-actions">
-              <button class="row-edit-btn" onclick="deleteTsEntry('${first.id}')" title="Delete" style="color:var(--danger);">×</button>
+              ${_tsEntryActionHtml(first.id)}
             </div>
           `;
         } else {
@@ -14984,7 +15277,7 @@ function renderWeekEntriesInline(container, wStart, wEnd, allEntries, wPlanned) 
             <span class="ts-entry-name" onclick="openEditTsEntry('${item.id}')">${escHtml(item.name)}</span>
             <span class="ts-entry-hours">${item.actualHours}h</span>
             <div class="ts-entry-actions">
-              <button class="row-edit-btn" onclick="deleteTsEntry('${item.id}')" title="Delete" style="color:var(--danger);">×</button>
+              ${_tsEntryActionHtml(item.id)}
             </div>
           `;
           wrap.appendChild(row);
@@ -15301,48 +15594,100 @@ function renderTimesheet() {
 
 let editingTsEntryId = null;
 
-function openAddTsEntryModal() {
+// ── Locked ledger entries (Dec 2026 audit L3) ──
+// 'source' — the entry IS the completion record of a step (_blockRef) or a
+//   retired session/subtask (_srcRef): it is changed only by un-ticking at
+//   source, never from the Timesheet (Math invariant #8).
+// 'relay'  — logged by passing a relay / baton leg (_relayRef /
+//   _deliverableId): there is no un-tick for a leg, so its hours, date and
+//   description can be corrected here, but never its project or sub-code (a
+//   deliverable bills to one code — invariant #6), and deleting asks first.
+// ''       — an ordinary entry: fully editable.
+function _tsEntryLockKind(e) {
+  if (!e) return '';
+  if (e._blockRef || e._srcRef) return 'source';
+  if (e._relayRef || e._deliverableId) return 'relay';
+  return '';
+}
+function _tsEntryLockMsg(e) {
+  return e && e._blockRef
+    ? 'This time was logged by ticking a step — to change or remove it, un-tick the step on its task (that takes the entry back out).'
+    : 'This time was logged by completing a work item — to change or remove it, re-open that item where you ticked it.';
+}
+// Ledger entries whose project is empty or no longer exists still count —
+// they show under a plainly labelled "No project" line (L9), never vanish.
+function _ledgerProjKnown(pk) { return !!(pk && PROJECTS[pk]); }
+function _ledgerProjCode(pk) { return _ledgerProjKnown(pk) ? (projBillingCode(pk) || projLabel(pk)) : 'No project'; }
+function _ledgerProjTitle(pk) {
+  return _ledgerProjKnown(pk) ? projLabel(pk)
+    : pk ? `No project — “${pk}” no longer exists. Click an entry to pick a project.` : 'No project — click an entry to pick one.';
+}
+// The × / 🔒 cell of a Timesheet entry row.
+function _tsEntryActionHtml(id) {
+  const e = completed.find(c => c.id === id);
+  if (_tsEntryLockKind(e) === 'source') {
+    return `<span class="row-edit-btn ts-entry-lock" title="${escHtml(_tsEntryLockMsg(e))}" onclick="showSyncToast(this.title,'warn')" style="cursor:help;opacity:0.7;">🔒</span>`;
+  }
+  return `<button class="row-edit-btn" onclick="deleteTsEntry('${id}')" title="Delete" style="color:var(--danger);">×</button>`;
+}
+
+function _tsEntryFormReset(title, date) {
   editingTsEntryId = null;
-  document.getElementById('tsEntryModalTitle').textContent = 'Log Time';
+  document.getElementById('tsEntryModalTitle').textContent = title;
   document.getElementById('tsEntryName').value = '';
-  document.getElementById('tsEntryDate').value = today();
+  document.getElementById('tsEntryDate').value = date;
   document.getElementById('tsEntryEst').value = '';
   document.getElementById('tsEntryActual').value = '';
   document.getElementById('tsEntryDeleteBtn').style.display = 'none';
+  document.getElementById('tsEntryProject').disabled = false;
+  document.getElementById('tsEntrySubCode').disabled = false;
+  const note = document.getElementById('tsEntryLockNote'); if (note) { note.textContent = ''; note.style.display = 'none'; }
   populateProjectSelects();
   const selProj = document.getElementById('tsEntryProject').value || '';
   populateSubCodeSelect('tsEntrySubCode', selProj);
   document.getElementById('tsEntryModal').classList.add('open');
 }
 
-function openAddTsEntryForDate(dateStr) {
-  editingTsEntryId = null;
-  document.getElementById('tsEntryModalTitle').textContent = 'Log Time';
-  document.getElementById('tsEntryName').value = '';
-  document.getElementById('tsEntryDate').value = dateStr;
-  document.getElementById('tsEntryEst').value = '';
-  document.getElementById('tsEntryActual').value = '';
-  document.getElementById('tsEntryDeleteBtn').style.display = 'none';
-  populateProjectSelects();
-  const selProj = document.getElementById('tsEntryProject').value || '';
-  populateSubCodeSelect('tsEntrySubCode', selProj);
-  document.getElementById('tsEntryModal').classList.add('open');
+function openAddTsEntryModal() { _tsEntryFormReset('Log Time', today()); }
+
+function openAddTsEntryForDate(dateStr) { _tsEntryFormReset('Log Time', dateStr); }
+
+// Make sure a select shows `value` even when it is not a live option (an
+// archived or deleted project, a removed sub-code) — editing an entry must
+// keep its code unless the user picks another (L4).
+function _tsKeepOption(selectId, value, label) {
+  const el = document.getElementById(selectId);
+  if (!el) return;
+  if (![...el.options].some(o => o.value === value)) {
+    const opt = document.createElement('option');
+    opt.value = value; opt.textContent = label;
+    el.insertBefore(opt, el.firstChild);
+  }
+  el.value = value;
 }
 
 function openEditTsEntry(entryId) {
   const entry = completed.find(c => c.id === entryId);
   if (!entry) return;
+  const lock = _tsEntryLockKind(entry);
+  if (lock === 'source') { showSyncToast(_tsEntryLockMsg(entry), 'warn'); return; }
+  _tsEntryFormReset('Edit Entry', entry.dateCompleted || '');
   editingTsEntryId = entryId;
-  document.getElementById('tsEntryModalTitle').textContent = 'Edit Entry';
   document.getElementById('tsEntryName').value = entry.name;
-  document.getElementById('tsEntryDate').value = entry.dateCompleted;
   document.getElementById('tsEntryEst').value = entry.estHours || '';
   document.getElementById('tsEntryActual').value = entry.actualHours || '';
   document.getElementById('tsEntryDeleteBtn').style.display = '';
-  populateProjectSelects();
-  document.getElementById('tsEntryProject').value = entry.project || 'overhead';
-  populateSubCodeSelect('tsEntrySubCode', entry.project || 'overhead', entry.subCode || '');
-  document.getElementById('tsEntryModal').classList.add('open');
+  const pk = entry.project || '';
+  const pv = PROJECTS[pk];
+  _tsKeepOption('tsEntryProject', pk, !pk ? 'No project' : pv ? `${pv.label}${pv.billingCode ? ` (${pv.billingCode})` : ''}${pv.archivedAt ? ' [archived]' : ''}` : `${pk} (deleted project)`);
+  populateSubCodeSelect('tsEntrySubCode', pk, entry.subCode || '');
+  if (entry.subCode) _tsKeepOption('tsEntrySubCode', entry.subCode, `${entry.subCode} (removed sub-code)`);
+  if (lock === 'relay') {
+    document.getElementById('tsEntryProject').disabled = true;
+    document.getElementById('tsEntrySubCode').disabled = true;
+    const note = document.getElementById('tsEntryLockNote');
+    if (note) { note.textContent = '◖ Logged by passing a relay leg — you can correct the hours, date and description here. The project and sub-code follow the deliverable.'; note.style.display = ''; }
+  }
 }
 
 function closeTsEntryModal() {
@@ -15355,18 +15700,31 @@ function saveTsEntry() {
   const project  = document.getElementById('tsEntryProject').value;
   const subCode  = document.getElementById('tsEntrySubCode')?.value || '';
   const date     = document.getElementById('tsEntryDate').value;
-  const estHours = snapQuarter(parseFloat(document.getElementById('tsEntryEst').value) || 0);
-  let actual     = parseFloat(document.getElementById('tsEntryActual').value);
+  const estHours = Math.max(0, snapQuarter(parseFloat(document.getElementById('tsEntryEst').value) || 0));
   const category = '';
   if (!name) return _formError('tsEntryName', 'Description is required.');
-  if (isNaN(actual) || actual < 0) return _formError('tsEntryActual', 'Actual hours required.');
+  // A log entry with no date shows on no period, month or allocation (L8).
+  if (!date) return _formError('tsEntryDate', 'Pick the day this time was worked.');
+  let actual = _readHoursInput('tsEntryActual', { max: HOURS_MAX_ENTRY });
+  if (actual === undefined) return;
+  if (actual == null) return _formError('tsEntryActual', 'How many hours? (e.g. 1.5, 1:30 or 90m)');
   actual = enforceQuarter(actual, 'logged hours');
+  // 0h logs nothing — an empty row in the billing ledger helps no one (G3).
+  if (!(actual > 0)) return _formError('tsEntryActual', editingTsEntryId
+    ? 'An entry needs some time — use Delete to remove it instead.'
+    : 'Nothing to log at 0h — type the time worked.');
+  const entry = editingTsEntryId ? completed.find(c => c.id === editingTsEntryId) : null;
+  // New time needs a billing code (same rule as _compNeedsProject); an edit
+  // keeps whatever code the entry already had unless another is picked (L4).
+  if (!entry && !project) return _formError('tsEntryProject', 'Pick a project to log this time to.');
 
-  if (editingTsEntryId) {
-    const entry = completed.find(c => c.id === editingTsEntryId);
-    if (entry) {
-      entry.name = name; entry.project = project; entry.subCode = subCode; entry.dateCompleted = date;
-      entry.estHours = estHours; entry.actualHours = actual; entry.category = category;
+  if (entry) {
+    const lock = _tsEntryLockKind(entry);
+    if (lock === 'source') { showSyncToast(_tsEntryLockMsg(entry), 'warn'); return; }
+    entry.name = name; entry.dateCompleted = date; entry.actualHours = actual;
+    if (lock !== 'relay') {
+      entry.project = project; entry.subCode = subCode;
+      entry.estHours = estHours; entry.category = category;
     }
   } else {
     completed.unshift({ id: uid(), name, project, subCode, dateCompleted: date, estHours, actualHours: actual, category });
@@ -15383,14 +15741,19 @@ function deleteTsEntry(entryId) {
   if (!id) return;
   const deleted = completed.find(c => c.id === id);
   if (!deleted) return;
+  const lock = _tsEntryLockKind(deleted);
+  if (lock === 'source') { showSyncToast(_tsEntryLockMsg(deleted), 'warn'); return; }
+  if (lock === 'relay' && !confirm(`Delete ${fmtQ(deleted.actualHours || 0)}h logged on a relay leg (“${deleted.name}”)? The leg stays passed — only the logged time is removed.`)) return;
   const snap = JSON.parse(JSON.stringify(deleted));
   if (!entryId) closeTsEntryModal();
   _performDelete('Time entry deleted', () => {
     completed = completed.filter(c => c.id !== id);
-    save('wt_completed', completed); renderTimesheet();
+    save('wt_completed', completed); renderTimesheet(); renderTasks();
   }, () => {
+    // Never put an entry back twice (the L2 rule for ledger undos).
+    if (completed.some(c => c.id === snap.id)) return;
     completed.push(snap);
-    save('wt_completed', completed); renderTimesheet();
+    save('wt_completed', completed); renderTimesheet(); renderTasks();
   });
 }
 
@@ -17159,8 +17522,12 @@ function allocKey(projKey, scId, ym) {
 
 function allocSet(projKey, scId, ym, val) {
   const key = allocKey(projKey, scId, ym);
-  const hours = parseFloat(val);
-  if (isNaN(hours) || hours <= 0) {
+  // Same hours parser as every other box (F18): 1e9 / -5 / "abc" are refused
+  // (the cell redraws with its old value) and values snap to the quarter.
+  const r = _parseHours(val, { max: HOURS_MAX_ALLOC });
+  if (!r.ok) { showSyncToast(r.msg, 'warn'); renderAllocations(); return; }
+  const hours = r.h == null ? 0 : enforceQuarter(r.h, 'allocation');
+  if (!(hours > 0)) {
     delete allocations[key];
   } else {
     allocations[key] = hours;
@@ -17188,19 +17555,11 @@ function _rollRemainingForward(projKey, scId, fromYM) {
   const [y, m] = fromYM.split('-').map(Number);
   const nd = new Date(y, m, 1);
   const toYM = nd.getFullYear() + '-' + String(nd.getMonth() + 1).padStart(2, '0');
-  const toKey = allocKey(projKey, scId, toYM);
-
-  // Add remaining (positive or negative) to next month
-  allocations[toKey] = (allocations[toKey] || 0) + remaining;
-  if (allocations[toKey] <= 0) delete allocations[toKey];
-
-  // Track the rollover amount
-  const roKey = projKey + '|' + (scId || '') + '|' + toYM;
-  _allocRollovers[roKey] = (_allocRollovers[roKey] || 0) + remaining;
-
-  // Set source month allocation to actual (balanced out)
-  allocations[aKey] = actual > 0 ? actual : 0;
-  if (allocations[aKey] <= 0) delete allocations[aKey];
+  const r = _rollBucket(projKey, scId, fromYM, toYM, actual);
+  if (!r.moved) {
+    showSyncToast(`Can't roll a ${fmtQ(r.short)}h overspend forward — next month has no budget on this code to take it from.`, 'warn');
+    return;
+  }
 
   saveAllocations();
   _saveRollovers();
@@ -17212,8 +17571,32 @@ function _rollRemainingForward(projKey, scId, fromYM) {
   const label = sc ? sc.label : proj?.label || projKey;
   const [_toY, _toM] = toYM.split('-').map(Number);
   const toLabel = new Date(_toY, _toM - 1, 1).toLocaleString('default', { month: 'short', year: 'numeric' });
-  const verb = remaining > 0 ? `Rolled ${fmtQ(remaining)}h` : `Rolled ${fmtQ(Math.abs(remaining))}h overspend`;
-  showSyncToast(`${verb} from ${label} → ${toLabel}`, 'success');
+  const verb = r.moved > 0 ? `Rolled ${fmtQ(r.moved)}h` : `Rolled ${fmtQ(Math.abs(r.moved))}h overspend`;
+  showSyncToast(`${verb} from ${label} → ${toLabel}${r.short > 0 ? ` — ${fmtQ(r.short)}h of overspend stays (next month had no more budget to take it from)` : ''}`, r.short > 0 ? 'warn' : 'success');
+}
+
+// Move one bucket's unused (or overspent) budget into the next month without
+// ever creating budget (Dec 2026 audit L11). An under-spend moves the rest
+// forward (source drops to what was used). An overspend can only BORROW what
+// next month actually holds: the old code deleted next month's cell when it
+// went negative but still raised the source to the actuals, so a 10h budget
+// with 15h logged became 15h of budget out of nothing. Returns the hours
+// moved (negative = borrowed back) and the overspend left uncovered.
+function _rollBucket(projKey, scId, fromYM, toYM, actual) {
+  const aKey = allocKey(projKey, scId, fromYM), toKey = allocKey(projKey, scId, toYM);
+  const allocated = allocations[aKey] || 0;
+  const remaining = allocated - actual;
+  if (Math.abs(remaining) < 0.001) return { moved: 0, short: 0 };
+  const moved = remaining > 0 ? remaining : -Math.min(-remaining, allocations[toKey] || 0);
+  const short = remaining < 0 ? (-remaining + moved) : 0;
+  if (Math.abs(moved) < 0.001) return { moved: 0, short };
+  allocations[toKey] = (allocations[toKey] || 0) + moved;
+  if (allocations[toKey] <= 0.001) delete allocations[toKey];
+  allocations[aKey] = allocated - moved;
+  if (allocations[aKey] <= 0.001) delete allocations[aKey];
+  const roKey = projKey + '|' + (scId || '') + '|' + toYM;
+  _allocRollovers[roKey] = (_allocRollovers[roKey] || 0) + moved;
+  return { moved, short };
 }
 
 // Roll every sub-code of a project forward at once (used when the user clicks roll
@@ -17228,6 +17611,7 @@ function _rollProjectAllSubsForward(projKey, fromYM) {
 
   let rolledCount = 0;
   let totalRemaining = 0;
+  let shortH = 0;
 
   // Include project-level (no sub-code) bucket too
   const buckets = scs.map(s => s.id);
@@ -17242,25 +17626,18 @@ function _rollProjectAllSubsForward(projKey, fromYM) {
     // The '' bucket's spend is the hours logged WITHOUT a sub-code — not zero
     // (which rolled the full allocation even when unassigned hours were logged).
     const actual = allocGetActuals(projKey, scId, fromYM);
-    const remaining = allocated - actual;
-    if (remaining === 0) return;
-
-    const toKey = allocKey(projKey, scId, toYM);
-    allocations[toKey] = (allocations[toKey] || 0) + remaining;
-    if (allocations[toKey] <= 0) delete allocations[toKey];
-
-    const roKey = projKey + '|' + (scId || '') + '|' + toYM;
-    _allocRollovers[roKey] = (_allocRollovers[roKey] || 0) + remaining;
-
-    allocations[aKey] = actual > 0 ? actual : 0;
-    if (allocations[aKey] <= 0) delete allocations[aKey];
-
+    if (Math.abs(allocated - actual) < 0.001) return;
+    const r = _rollBucket(projKey, scId, fromYM, toYM, actual);
+    shortH += r.short;
+    if (!r.moved) return;
     rolledCount++;
-    totalRemaining += remaining;
+    totalRemaining += r.moved;
   });
 
   if (rolledCount === 0) {
-    showSyncToast('Nothing to roll — all sub-codes balanced.', 'warn');
+    showSyncToast(shortH > 0
+      ? `Nothing rolled — the overspend (${fmtQ(shortH)}h) can't be covered: next month has no budget on those codes to take it from.`
+      : 'Nothing to roll — all sub-codes balanced.', 'warn');
     return;
   }
 
@@ -17272,7 +17649,7 @@ function _rollProjectAllSubsForward(projKey, fromYM) {
   const [_toY, _toM] = toYM.split('-').map(Number);
   const toLabel = new Date(_toY, _toM - 1, 1).toLocaleString('default', { month: 'short', year: 'numeric' });
   const sign = totalRemaining >= 0 ? '+' : '−';
-  showSyncToast(`Rolled ${rolledCount} sub-code${rolledCount > 1 ? 's' : ''} (${sign}${fmtQ(Math.abs(totalRemaining))}h net) from ${proj.label} → ${toLabel}`, 'success');
+  showSyncToast(`Rolled ${rolledCount} sub-code${rolledCount > 1 ? 's' : ''} (${sign}${fmtQ(Math.abs(totalRemaining))}h net) from ${proj.label} → ${toLabel}${shortH > 0 ? ` — ${fmtQ(shortH)}h of overspend stays where it is (no budget next month to take it from)` : ''}`, shortH > 0 ? 'warn' : 'success');
 }
 
 // =============================================
@@ -17947,6 +18324,8 @@ function _buildAllocImportPlan(rows, jobCol, taskCol, monthCols) {
       const val = row[Number(colIdx)];
       if (val === null || val === undefined || val === '') return;
       if (isNaN(Number(val))) return;
+      // An allocation beyond a whole month of hours is not real (F16/F18).
+      if (!isFinite(Number(val)) || Number(val) > HOURS_MAX_ALLOC) return;
       cells.push({ ym, val: Number(val) });
     });
 
@@ -18917,23 +19296,28 @@ let _tsAuditUndo = null;
 
 // Hours as typed by humans and exported by tools: 1.5 / "1.5" / "1:30" /
 // "1h 30m" / "90m". Returns null when the cell is not a duration at all.
+// Impossible values are UNREADABLE (F16), not data: "1:75" used to fall
+// through to digit-stripping and read as 175h, "1e9" as 19h. A cell that is
+// not a duration the shared parser accepts, or is negative or more than a
+// day, returns null and is reported as an unreadable row.
 function _tsaParseHours(val) {
   if (val === null || val === undefined || val === '') return null;
-  if (typeof val === 'number') return isFinite(val) ? val : null;
+  if (typeof val === 'number') return isFinite(val) && val >= 0 && val <= HOURS_MAX_ENTRY ? val : null;
   const s = String(val).trim().toLowerCase();
   if (!s) return null;
-  let m = s.match(/^(\d+):([0-5]?\d)$/);              // 1:30
-  if (m) return Number(m[1]) + Number(m[2]) / 60;
-  m = s.match(/^(?:(\d+(?:\.\d+)?)\s*h)?\s*(?:(\d+(?:\.\d+)?)\s*m)?$/); // 1h 30m / 90m
-  if (m && (m[1] || m[2])) return (Number(m[1]) || 0) + (Number(m[2]) || 0) / 60;
-  // Last resort: pull digits out of "3 hours" / "3.5 hrs". A cell with no
-  // digits at all ("N/A", "—") is UNREADABLE, not zero — stripping it to ''
-  // would make Number() return 0 and quietly bury a broken row in the
-  // "billed nothing" pile instead of reporting it.
-  const stripped = s.replace(/[^0-9.\-]/g, '');
-  if (!/^-?\d*\.?\d+$/.test(stripped)) return null;
-  const n = Number(stripped);
-  return isNaN(n) ? null : n;
+  // "3 hours" / "3.5 hrs" — the shared parser reads h/hr/hrs/hour(s) units.
+  // A cell with no digits at all ("N/A", "—") is unreadable, not zero.
+  const r = _parseHours(s, { max: HOURS_MAX_ENTRY });
+  return r.ok && r.h != null ? r.h : null;
+}
+
+// A date string is real only if the calendar has that day (02/30 has not).
+function _tsaRealDate(y, mo, d) {
+  const Y = Number(y), M = Number(mo), D = Number(d);
+  if (!(M >= 1 && M <= 12 && D >= 1 && D <= 31 && Y >= 1900 && Y <= 2200)) return null;
+  const dt = new Date(Date.UTC(Y, M - 1, D));
+  if (dt.getUTCFullYear() !== Y || dt.getUTCMonth() !== M - 1 || dt.getUTCDate() !== D) return null;
+  return `${Y}-${String(M).padStart(2, '0')}-${String(D).padStart(2, '0')}`;
 }
 
 // Excel hands dates back as serial numbers, Date objects (cellDates), or text.
@@ -18951,19 +19335,22 @@ function _tsaParseDate(val) {
     return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}-${String(d.getUTCDate()).padStart(2, '0')}`;
   }
   const s = String(val).trim();
+  // Every text form is checked against the calendar (F16): "02/30/2026" and
+  // "13/45/2026" used to come back as dates that do not exist.
   let m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);                 // 2026-08-03
-  if (m) return `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}`;
+  if (m) return _tsaRealDate(m[1], m[2], m[3]);
   m = s.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{2,4})$/);        // 08/03/2026 (US)
   if (m) {
+    if (m[3].length === 3) return null;
     const yr = m[3].length === 2 ? '20' + m[3] : m[3];
-    return `${yr}-${m[1].padStart(2, '0')}-${m[2].padStart(2, '0')}`;
+    return _tsaRealDate(yr, m[1], m[2]);
   }
   const MON = { jan:'01', feb:'02', mar:'03', apr:'04', may:'05', jun:'06',
                 jul:'07', aug:'08', sep:'09', oct:'10', nov:'11', dec:'12' };
   m = s.match(/^(\d{1,2})[\s\-]([a-z]{3})[a-z]*[\s\-](\d{4})$/i);  // 3-Aug-2026
-  if (m && MON[m[2].toLowerCase()]) return `${m[3]}-${MON[m[2].toLowerCase()]}-${m[1].padStart(2, '0')}`;
+  if (m && MON[m[2].toLowerCase()]) return _tsaRealDate(m[3], MON[m[2].toLowerCase()], m[1]);
   m = s.match(/^([a-z]{3})[a-z]*\s+(\d{1,2}),?\s+(\d{4})$/i);      // Aug 3, 2026
-  if (m && MON[m[1].toLowerCase()]) return `${m[3]}-${MON[m[1].toLowerCase()]}-${m[2].padStart(2, '0')}`;
+  if (m && MON[m[1].toLowerCase()]) return _tsaRealDate(m[3], MON[m[1].toLowerCase()], m[2]);
   return null;
 }
 
@@ -19549,13 +19936,48 @@ function _tsaRenderPreviewBody() {
 }
 
 function _undoTsAuditImport() {
-  if (!_tsAuditUndo) return;
-  completed = _tsAuditUndo.completed;
-  PROJECTS = _tsAuditUndo.projects;
-  projOrder = _tsAuditUndo.projOrder;
+  const u = _tsAuditUndo;
+  if (!u) return;
+  const statusEl0 = document.getElementById('tsAuditStatus');
+  // Only an EXACT reversal is allowed (L1): every entry this run created must
+  // still be there unchanged, every entry it cut must still hold the hours it
+  // left, every entry it removed must still be gone. If anything has moved
+  // on since, refuse and say so — never restore a whole snapshot over time
+  // logged afterwards.
+  const changed = [];
+  u.added.forEach(a => { const e = completed.find(c => c.id === a.id); if (!e || Math.abs((Number(e.actualHours) || 0) - a.hours) > 0.001) changed.push(a.id); });
+  u.cut.forEach(c0 => { const e = completed.find(c => c.id === c0.id); if (!e || Math.abs((Number(e.actualHours) || 0) - c0.after) > 0.001) changed.push(c0.id); });
+  u.removed.forEach(r => { if (completed.some(c => c.id === r.entry.id)) changed.push(r.entry.id); });
+  if (changed.length) {
+    showSyncToast(`Can't undo this audit — ${changed.length} of the entries it changed ${changed.length === 1 ? 'has' : 'have'} been edited or deleted since. Fix those days by hand on the Timesheet instead.`, 'warn');
+    return;
+  }
+  const addedIds = new Set(u.added.map(a => a.id));
+  completed = completed.filter(c => !addedIds.has(c.id));
+  u.cut.forEach(c0 => { const e = completed.find(c => c.id === c0.id); if (e) e.actualHours = c0.before; });
+  u.removed.forEach(r => completed.push(JSON.parse(JSON.stringify(r.entry))));
+  // Projects / sub-codes this run created go only if nothing uses them now.
+  const used = (pk, sc) => completed.some(c => c.project === pk && (sc == null || c.subCode === sc))
+    || tasks.some(t => t.project === pk && (sc == null || t.subCode === sc))
+    || (typeof teamItems !== 'undefined' && teamItems.some(t => t.project === pk && (sc == null || t.subCode === sc)))
+    || Object.keys(allocations || {}).some(k => k.startsWith(pk + '|' + (sc == null ? '' : sc + '|')));
+  let kept = 0, projTouched = false;
+  u.newSubCodes.forEach(({ projKey, scId }) => {
+    if (u.newProjects.includes(projKey) || !PROJECTS[projKey]) return;
+    if (used(projKey, scId)) { kept++; return; }
+    PROJECTS[projKey].subCodes = (PROJECTS[projKey].subCodes || []).filter(s => s.id !== scId);
+    projTouched = true;
+  });
+  u.newProjects.forEach(pk => {
+    if (!PROJECTS[pk]) return;
+    if (used(pk, null)) { kept++; return; }
+    delete PROJECTS[pk];
+    projOrder = projOrder.filter(k => k !== pk);
+    projTouched = true;
+  });
   save('wt_completed', completed);
-  saveProjects();
-  saveProjOrder();
+  if (projTouched) { saveProjects(); saveProjOrder(); }
+  if (kept && statusEl0) showSyncToast(`${kept} project${kept === 1 ? '' : 's'}/sub-code${kept === 1 ? '' : 's'} the audit created ${kept === 1 ? 'is' : 'are'} in use now, so ${kept === 1 ? 'it was' : 'they were'} kept.`, 'warn');
   populateProjectSelects();
   renderTimesheet();
   renderTasks();
@@ -19574,11 +19996,15 @@ function _commitTsAuditPlan() {
   if (!plan) return;
   const groups = plan.groupsCache || _tsaComputeGroups(plan);
 
-  // Snapshot BEFORE any mutation so Undo restores the true pre-audit state
+  // Undo reverses exactly what THIS run did and nothing else (L1): it used
+  // to restore a full snapshot of the ledger, wiping every entry logged
+  // after the audit. So record the run's own changes — entries it created,
+  // entries it cut (hours before → after) and entries it removed (a copy) —
+  // plus the projects / sub-codes it created. `projects` stays as the
+  // pre-run snapshot only to tell which of those are new.
   _tsAuditUndo = {
-    completed: JSON.parse(JSON.stringify(completed)),
     projects: JSON.parse(JSON.stringify(PROJECTS)),
-    projOrder: [...projOrder]
+    added: [], cut: [], removed: [], newProjects: [], newSubCodes: []
   };
 
   let added = 0, addedH = 0, reduced = 0, reducedH = 0, removed = 0;
@@ -19597,7 +20023,10 @@ function _commitTsAuditPlan() {
       projKey = src.userProjOverride === 'create-new'
         ? _forceCreateProject(src.billingCode, src.jobLabel)
         : _findOrCreateProject(src.billingCode, src.jobLabel);
-      if (!_tsAuditUndo.projects[projKey]) createdProjects.push(PROJECTS[projKey]?.label || projKey);
+      if (!_tsAuditUndo.projects[projKey] && !_tsAuditUndo.newProjects.includes(projKey)) {
+        createdProjects.push(PROJECTS[projKey]?.label || projKey);
+        _tsAuditUndo.newProjects.push(projKey);
+      }
       g.projKey = projKey;
     }
     if (!scId && g.isNewSc) {
@@ -19606,7 +20035,10 @@ function _commitTsAuditPlan() {
       if (label) {
         const m = _matchSubCode(projKey, label);
         scId = m.scId || _createSubCode(projKey, label);
-        if (!m.scId) createdSubCodes.push((PROJECTS[projKey]?.label || projKey) + ' → ' + label);
+        if (!m.scId) {
+          createdSubCodes.push((PROJECTS[projKey]?.label || projKey) + ' → ' + label);
+          _tsAuditUndo.newSubCodes.push({ projKey, scId });
+        }
         // Teach the shared alias memory, so the next allocations OR audit
         // import of this task name lands on the sub-code just created.
         _recordAllocAlias(projKey, label, scId);
@@ -19619,8 +20051,10 @@ function _commitTsAuditPlan() {
         const hours = Math.max(0, snapQuarter(d.delta));
         if (hours <= 0) return;
         const name = (d.notes[0] || g.scLabel || 'Timesheet import').slice(0, 120);
+        const newId = uid();
+        _tsAuditUndo.added.push({ id: newId, hours });
         completed.unshift({
-          id: uid(), name,
+          id: newId, name,
           project: projKey, subCode: scId || '',
           dateCompleted: d.date,
           estHours: 0, actualHours: hours,
@@ -19644,9 +20078,20 @@ function _commitTsAuditPlan() {
           need -= take;
           if (left <= 0) {
             const i = completed.indexOf(e);
-            if (i !== -1) completed.splice(i, 1);
+            if (i !== -1) {
+              const rc = _tsAuditUndo.cut.findIndex(c => c.id === e.id);
+              // An entry cut earlier in this run and now removed: undo puts
+              // back its ORIGINAL hours.
+              const orig = JSON.parse(JSON.stringify(e));
+              if (rc !== -1) { orig.actualHours = _tsAuditUndo.cut[rc].before; _tsAuditUndo.cut.splice(rc, 1); }
+              _tsAuditUndo.removed.push({ entry: orig, at: i });
+              completed.splice(i, 1);
+            }
             removed++;
           } else {
+            const rc = _tsAuditUndo.cut.find(c => c.id === e.id);
+            if (rc) rc.after = left;
+            else _tsAuditUndo.cut.push({ id: e.id, before: have, after: left });
             e.actualHours = left;
           }
           reducedH += take;
@@ -20177,6 +20622,9 @@ function renderAllocations() {
   // be silently hidden and unreachable.
   const projsWithAlloc = new Set();
   Object.keys(allocations).forEach(k => { const pk = k.split('|')[0]; if (pk) projsWithAlloc.add(pk); });
+  // Likewise a project with time logged this year (L9) — its hours would
+  // otherwise be missing from TOTAL while the Timesheet counts them.
+  completed.forEach(c => { if (c.project && (c.dateCompleted || '').slice(0, 4) === String(allocYear) && (Number(c.actualHours) || 0) > 0) projsWithAlloc.add(c.project); });
   const projEntries = projOrder
     .filter(k => PROJECTS[k] && ((PROJECTS[k].subCodes && PROJECTS[k].subCodes.length > 0) || PROJECTS[k].billingCode || projsWithAlloc.has(k)))
     .filter(k => _allocShowArchived || !PROJECTS[k].archivedAt)
@@ -20284,7 +20732,7 @@ function renderAllocations() {
           if (cellLocked) {
             html += `<div style="font-weight:600;font-size:11px;color:var(--text3);">${projAlloc > 0 ? projAlloc + 'h' : '—'}</div>`;
           } else {
-            html += `<input type="number" min="0" step="1" value="${projAlloc || ''}" placeholder="—"
+            html += `<input type="text" inputmode="decimal" autocomplete="off" value="${projAlloc || ''}" placeholder="—"
                       onchange="allocSet('${projKey}','','${m.ym}',this.value)" onclick="event.stopPropagation()" onmousedown="event.stopPropagation()"
                       title="Allocated hours for ${escHtml(proj.label)} in ${m.label}">`;
           }
@@ -20332,7 +20780,7 @@ function renderAllocations() {
             if (scFutureLocked) {
               html += `<div style="font-size:11px;color:var(--text3);">${allocated > 0 ? allocated + 'h' : '—'}</div>`;
             } else {
-              html += `<input type="number" min="0" step="1" value="${allocated || ''}" placeholder="—"
+              html += `<input type="text" inputmode="decimal" autocomplete="off" value="${allocated || ''}" placeholder="—"
                         onchange="allocSet('${projKey}','${sc.id}','${m.ym}',this.value)" onclick="event.stopPropagation()" onmousedown="event.stopPropagation()"
                         title="Allocated hours for ${escHtml(fullCode)} in ${m.label}">`;
             }
@@ -20382,6 +20830,23 @@ function renderAllocations() {
       });
     }
   });
+
+  // "No project" row (L9): logged hours whose project is empty or no longer
+  // exists belong to no row above, so they used to drop out of TOTAL while
+  // the Timesheet counted them. They get one plainly labelled row and count
+  // in TOTAL; click an entry on the Timesheet to give it a project.
+  const noProjByMonth = months.map(m => completed.reduce((a, c) =>
+    a + (!_ledgerProjKnown(c.project) && (c.dateCompleted || '').slice(0, 7) === m.ym ? (Number(c.actualHours) || 0) : 0), 0));
+  const noProjYTD = noProjByMonth.reduce((a, b) => a + b, 0);
+  if (noProjYTD > 0) {
+    html += `<tr class="alloc-proj-header alloc-noproj-row"><td title="${escHtml(_ledgerProjTitle(''))}">No project <span style="font-size:9px;color:var(--text3);font-weight:400;">— time logged without a (live) project</span></td>`;
+    months.forEach((m, mi) => {
+      grandActualTotals[mi] += noProjByMonth[mi];
+      html += `<td class="alloc-cell ${mCls(m.ym)}">${noProjByMonth[mi] > 0 ? `<div class="alloc-actual" style="font-size:10px;">${fmtQ(noProjByMonth[mi])}h logged</div>` : '<span style="color:var(--text3);font-size:10px;">—</span>'}</td>`;
+    });
+    grandActualYTD += noProjYTD;
+    html += `<td class="alloc-cell alloc-ytd-col"><div class="alloc-actual">${fmtQ(noProjYTD)}h</div></td></tr>`;
+  }
 
   // Grand total row
   html += '<tr class="alloc-total-row"><td>TOTAL</td>';
@@ -21541,7 +22006,9 @@ function handoffTaskAsDeliverable(person) {
 
   // Snapshot the open modal — what you see is what hands off. Done work blocks
   // were already billed when ticked, so they don't ride into the estimate.
-  let est = enforceQuarter(parseFloat(document.getElementById('editEst').value) || 0, 'estimate');
+  const _estTyped = _readHoursInput('editEst', { max: HOURS_MAX_EST });
+  if (_estTyped === undefined) return;
+  let est = enforceQuarter(_estTyped || 0, 'estimate');
   // Same rule as saveEditTask: the estimate is never smaller than the hours
   // its steps claim — otherwise un-saved step hours would vanish in transit.
   est = Math.max(est, _blockDraft.reduce((a, b) => a + (parseFloat(b.hours) || 0), 0));
@@ -21769,6 +22236,16 @@ function showDelegatedTaskStatusDropdown(e, taskId) {
   if (!task) return;
   const curStatus = task.completed ? 'complete' : (task.status || 'in-progress');
   showDropdown(e.currentTarget, STATUS_OPTS, curStatus, val => {
+    // A task I'm on (co-assigned) carries MY hours: Complete must log them
+    // through the completion form, exactly like a step that names me
+    // (_stepSetDoneFromTeam). Marking it done here used to drop my share
+    // from the plan with nothing billed (L5). Someone else's task never
+    // bills to me, so it still completes on the spot.
+    if (val === 'complete' && !task.completed && normDelegated(task.delegatedTo).includes('Me')) {
+      showSyncToast('You\'re on this task — log your time to finish it.', 'warn');
+      setTimeout(() => openCompletionModal(taskId), 0);
+      return;
+    }
     task.completed = (val === 'complete');
     task.status = val;
     if (task.completed) task.completedAt = task.completedAt || today();
@@ -22269,6 +22746,9 @@ function closeEditTeamModal() {
 function saveEditTeamItem() {
   const item = teamItems.find(t => t.id === editingTeamId);
   if (!item) return;
+  // Estimate through the shared hours parser (F18) — refused before any change.
+  const _estTyped = _readHoursInput('editTeamEst', { max: HOURS_MAX_EST });
+  if (_estTyped === undefined) return;
   item.name    = document.getElementById('editTeamName').value.trim() || item.name;
   const owners = getSelectedTeamOwners('editTeamOwnerPills');
   item.owners  = owners;
@@ -22279,14 +22759,14 @@ function saveEditTeamItem() {
   item.allocMonth = document.getElementById('editTeamAllocMonth').value || null;
   item.status  = document.getElementById('editTeamStatus').value;
   item.priority = document.getElementById('editTeamPriority').value || 'med';
-  item.est     = parseFloat(document.getElementById('editTeamEst').value) || 0;
+  item.est     = Math.max(0, snapQuarter(_estTyped || 0));
   item.waiting = document.getElementById('editTeamWaiting').value.trim();
   item.notes   = document.getElementById('editTeamNotes').value.trim();
 
   // ── Relay stages ──
   const wasRelay = _isRelay(item);
   const cleanRelay = (_relayDraft || []).filter(s => s && s.who).map(s => ({
-    id: s.id || uid(), kind: s.kind || 'work', label: (s.label || '').trim(), note: (s.note || '').trim(), who: s.who, est: parseFloat(s.est) || 0, due: s.due || ''
+    id: s.id || uid(), kind: s.kind || 'work', label: (s.label || '').trim(), note: (s.note || '').trim(), who: s.who, est: Math.max(0, parseFloat(s.est) || 0), due: s.due || ''
   }));
   if (cleanRelay.length) {
     item.relay = cleanRelay;

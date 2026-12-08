@@ -28,6 +28,9 @@ const { launch, step, done } = require('./_lib');
   // 1. Log block 1 at its planned 2h — one real ledger entry.
   let r = await page.evaluate(() => {
     openBlockCompletionModal('_t1', '_b1');
+    // Date worked defaults to today since the Dec 2026 audit (G4); the
+    // block's planned day is one click on its chip.
+    document.querySelector('#compDateChips [data-date="2026-07-14"]').click();
     confirmComplete(); // prefilled with the block's 2h
     const t = tasks.find(t => t.id === '_t1');
     return { entries: completed.map(c => ({ h: c.actualHours, d: c.dateCompleted })), b1done: t.blocks[0].done };
