@@ -5102,8 +5102,16 @@ function exportBackup() {
   document.body.removeChild(a);
   URL.revokeObjectURL(url);
 
-  const statusEl = document.getElementById('backupStatus');
-  if (statusEl) statusEl.innerHTML = '<span style="color:var(--success);">Backup exported!</span>';
+  // Check the file just written against the restore rules NOW, while the
+  // data is still here — finding out that a backup is refused only on the
+  // day it is needed would be too late.
+  let chk = null;
+  try { chk = _validateBackup(JSON.parse(JSON.stringify(backup))); } catch (e) { chk = { error: 'the check itself failed (' + ((e && e.message) || 'unknown error') + ').' }; }
+  if (chk && chk.error) {
+    _backupStatus('Backup exported — but this app would refuse to restore it as it stands. Keep the file, and report this message: ' + chk.error, 'error');
+  } else {
+    _backupStatus('Backup exported, and checked: this file can be restored.', 'ok');
+  }
 }
 
 // ── Backup validation (Dec 2026 audit F2 / X2 / X5) ──
