@@ -8397,7 +8397,7 @@ function renderTasks() {
     const row = document.createElement('div');
     if (item._type === 'task') {
       const { task } = item;
-      const isRunning = task.timerStart !== null;
+      const isRunning = !!task.timerStart;   // a task with no timerStart field at all (older rows, imports) is not running
       const secs = task.timer + (task.timerStart ? Math.floor((Date.now() - task.timerStart) / 1000) : 0);
       const timerStr = secs > 0 ? fmtSecs(secs) : '—';
       const dc = dueCls(item._date || task.due);

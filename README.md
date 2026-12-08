@@ -119,6 +119,7 @@ These look like inconsistencies or bugs but are intentional. Violating them is a
 29. **A bad stored value can't blank the app, and Restore is strict.** A store that cannot be read is set aside (downloadable) and the app carries on; a start-up failure shows a recovery screen instead of a blank page. Restoring a backup validates the file first, writes all of it or none of it, and truly replaces what was there.
 30. **Keyboard and readability.** Escape closes whatever is on top, one layer per press. Ctrl+Z while typing undoes the typing. Enter saves the completion and Log Time forms. Priority badges and buttons meet 4.5:1 contrast. Projects stacks on a phone-width screen.
 31. **Free text never rides raw in a click handler.** Person names and other free text go through `jsArg()`; ids or indexes are preferred. The sign-in screen warns loudly when the app is pointed at a non-default server.
+32. **Log time from anywhere, with one form.** ⏱ Log time in the header (every tab), the **L** key, the timer strip's Stop & log, and "Log time…" in row menus all open the same form: pick a task (or none), hours, date. **Log time keeps the task open** — the hours are recorded as a done step called "Logged time", so they come off what is left and are never counted twice; un-tick that step to take them back. **Log & finish task** completes it as usual.
 
 ## Sync architecture
 
