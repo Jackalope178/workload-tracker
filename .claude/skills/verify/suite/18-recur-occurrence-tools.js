@@ -101,7 +101,7 @@ const { launch, step, done } = require('./_lib');
     saveEditTask();
     out.edit.dueAfterUntouchedSave = t7.due;
     openEditModal('_cu_e');
-    const newDate = addDays(today(), 30);
+    const newDate = addDays(today(), 28);   // on the pattern's weekday — an off-pattern date now snaps to the first natural one (scenario 45)
     document.getElementById('editDue').value = newDate;
     saveEditTask();
     out.edit.dueAfterExplicitChange = t7.due;

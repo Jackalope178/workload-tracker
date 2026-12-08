@@ -373,3 +373,34 @@ Chronological; newest last. Keeps the *why* across threads.
   (Math invariant #2 in CLAUDE.md; scenario 30 pins it). The mirror
   lifecycle itself is unchanged — `_auditBatonMirrors` still re-opens or
   re-creates a mirror when the baton comes back.
+
+### 2026-12-08 — relay legs bill by the completion form's rules (full audit)
+
+Audit findings L5, L6 and L10 (`docs/full-audit-2026-12.md`).
+
+- Every relay / baton leg entry in `wt_completed` now carries
+  `_relayRef: '<deliverableId>#<stageId>'` and `_deliverableId`
+  (`_relayLegRef`), including the mirror-checkbox path, which advances with
+  `relayAdvance(id, 0, {billed})`. The Timesheet treats these as
+  code-locked: hours, date and description can be corrected, project and
+  sub-code cannot, delete asks first.
+- Legs round with `enforceQuarter`, like the completion form
+  (`roundToQuarter` turned 0.35 into 0.5 and 0.05 into 0.25).
+- The pass form has a date worked (default today, with chips) and
+  pre-fills from the mirror's running timer, which it then clears.
+- Logging time on a deliverable with no project is refused (0h still
+  passes); there is no silent fallback to the overhead code.
+- `relayLog` hours for Me legs equal what was billed.
+- **↩ Back keeps what was logged.** The time was really worked, so the
+  entries stay; the re-created mirror, the pass pre-fill and the
+  `_relayFuture` plan carry only `_relayStageLeft` (estimate minus
+  `_relayStageBilled`). Pass → Back → pass used to bill the leg twice.
+- Setting a task Complete from the Team tab when `'Me'` is one of its
+  people opens the completion form; a task that is entirely someone
+  else's still completes on the spot and bills nothing.
+- Known limit: after ↩ Back a teammate's leg can appear twice in
+  `relayLog` (person meters only — never the ledger).
+- Escape in the deliverable editor used to trigger ↩ Back (it clicked the
+  first button whose handler mentioned "close"); Escape now only ever
+  clicks a button that does nothing but close.
+
