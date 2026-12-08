@@ -188,6 +188,20 @@ Keep its intent log updated when changing relay behavior.
   next tick or the first dropdown's close would shut it). Each menu item
   calls the same function the old icon did. Presentation only — week and
   day totals are computed exactly as before. Scenario 35 enforces this.
+- **Log from anywhere, one form** (Dec 2026): `tsEntryModal` is the one Log
+  form, opened by **⏱ Log time** in the header (every tab), the **L** key
+  (never inside a field), the timer strip's **⏹ Stop & log**
+  (`logFromTimer` — cancel leaves the timer exactly as it was), "⏱ Log
+  time…" in the My Tasks and ☰ List row ⋯ menus (`taskRowMenu`) and on
+  linked task cards, and the Timesheet's per-day **+ Log** (pre-fills that
+  day). One search box picks one of my open tasks (mine or co-assigned) or
+  one of my steps inside a task delegated away; a running timer's task or
+  the row it was opened from is pre-picked; leaving it empty logs a plain
+  entry. The project is locked to the picked task; an Inbox task asks for
+  one and stores it. **Log time keeps the task open** (Math invariant
+  #16); **Log & finish task** goes through `confirmComplete`. The old
+  green "Log" on My Tasks and the Timesheet toolbar's "+ Log time" are
+  retired — don't re-add per-screen log buttons. Scenarios 52 and 53.
 - **Day-fit lens:** `_fitStatus(logged, planned, cap)` drives day/week section
   status text ("DOESN'T FIT" / "FREE AFTER PLAN" / "CLEAR"). This is a
   *planning* lens; the pay-period bar above the list stays a *billing* lens
@@ -863,6 +877,27 @@ preserve:
    `today()` like every other screen (`today()` itself stays pinned to
    America/New_York on purpose). Scenarios 44 and 45 enforce all of this.
 
+16. **"Log time" keeps a task open by writing a logged step** (Dec 2026 —
+   `_logKeepOpen`). Logging against a plain task without finishing it
+   pushes a done, dated step `{ desc: note || 'Logged time', date, hours,
+   done: true, entryId }` and a ledger entry with `_blockRef` — the same
+   record a ticked step writes, so Math invariant #8 holds unchanged: the
+   task's remainder drops (`_childPlannedHours`), so **logged + planned
+   never counts the same hours twice** (checked on plain, spread and
+   month-hold tasks); un-ticking that step retracts the entry; the
+   Timesheet shows it locked; `est` is raised to the step total when
+   smaller (and the toast says so). It clears the task timer. What cannot
+   hold a logged step is handled explicitly, never by a side path: a
+   repeating task, a milestone and a non-relay baton mirror offer only
+   **Log & finish** (`confirmComplete`); a relay leg mirror opens the pass
+   form instead (nothing bills until the pass — invariant #3); a picked
+   step of mine runs through `confirmComplete`'s step branch (#8, #13).
+   The text in the box must still name the picked task, or the save is a
+   plain entry — never silently logged against a task the user typed
+   over. Undo (`_registerUndo`) takes back the entry, the step, a raised
+   estimate, a project it set and the timer, and is void if the step
+   changed since. Scenario 52 enforces this.
+
 Known-open minor item (deliberate — see the audit's Minor section): `fmtQ`
 snaps legacy non-quarter values for display only (sums use raw values). The
 audit's other minor items (rounded color thresholds, negative import
@@ -911,6 +946,7 @@ allocations, weekend 15th in `capMoveItem`) were subsequently fixed.
 | Milestones / task-form preview | `editMilestone`, `_syncMilestoneUi`, `_syncEditPreview`, `milestone` |
 | Pinch points / team room | `_tlPinch`, `_tlPinchHtml`, `_teamRoomWeek`, `personWeeklyCap` |
 | Completion modal defaults / guards | `_compDefaultDate`, `_compNeedsProject`, `_dateChipsHtml`, `_setDateChips`, `openCompletionModal`, `openBlockCompletionModal`, `confirmComplete` |
+| Log form / log from anywhere | `openAddTsEntryModal`, `logFormSubmit`, `_logKeepOpen`, `_logFinish`, `_logPlainEntry`, `_logCandidates`, `_logPickMode`, `logFromTimer`, `logTimeFor`, `headerLogBtn`, `tsEntryModal`, `saveTsEntry` |
 | Typed hours / timer pre-fill | `_parseHours`, `_readHoursInput`, `HOURS_MAX_ENTRY`, `_timerPrefill`, `_timerSecs`, `_setTimerWarn`, `_timerDeleteOk` |
 | Timesheet entry locks / "No project" | `_tsEntryLockKind`, `_tsEntryActionHtml`, `_tsKeepOption`, `_ledgerProjCode`, `_ledgerProjKnown`, `alloc-noproj-row`, `_tsaEntryLocked` |
 | Overdue carry-in / one "late" / past open work | `_openWorkBefore`, `_lateWork`, `_carryInItems`, `_carryInRows`, `_carryInHours`, `allocGetCarryIn`, `allocGetAllProjectCarryIn`, `lateNoProgram`, `_ffOverdueFlex` |
