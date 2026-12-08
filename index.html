@@ -5138,6 +5138,7 @@ async function handleAuthSubmit() {
   btn.disabled = true; btn.textContent = 'Signing in...';
   hideAuthMessages();
 
+  _authFlowBusy = true;
   try {
     const { data, error } = await _supabase.auth.signInWithPassword({ email, password });
     if (error) throw error;
@@ -5145,10 +5146,26 @@ async function handleAuthSubmit() {
     await loadFromSupabase();
     showApp();
   } catch (e) {
-    showAuthError(e.message || 'Sign in failed.');
+    showAuthError(_authErrMsg(e, 'Sign in failed.'));
   } finally {
+    _authFlowBusy = false;
     btn.disabled = false; btn.textContent = 'Sign In';
   }
+}
+
+// Plain-English auth errors: raw "Failed to fetch" / RLS text means nothing
+// to the owner.
+function _authErrMsg(e, fallback) {
+  const m = String((e && e.message) || '');
+  if (/already (been )?registered|already exists/i.test(m)) return 'This email already has an account. Please sign in instead.';
+  if (/failed to fetch|networkerror|network request|load failed|fetcherror/i.test(m) || (e && e.name === 'TypeError') || navigator.onLine === false)
+    return 'Could not reach the server. Check your internet connection and try again.';
+  return m || fallback;
+}
+
+function _showAuthForm(which) {
+  document.getElementById('authLoginForm').style.display = which === 'login' ? '' : 'none';
+  document.getElementById('authSignupForm').style.display = which === 'signup' ? '' : 'none';
 }
 
 async function handleAuthSignup() {
@@ -5162,32 +5179,56 @@ async function handleAuthSignup() {
   btn.disabled = true; btn.textContent = 'Creating account...';
   hideAuthMessages();
 
+  _authFlowBusy = true;
   try {
     const { data, error } = await _supabase.auth.signUp({
       email, password,
       options: { data: { display_name: name || email.split('@')[0] } }
     });
     if (error) throw error;
-    if (data.user && !data.user.confirmed_at && data.user.identities?.length > 0) {
-      showAuthSuccess('Check your email for a confirmation link, then sign in.');
-      toggleAuthMode();
-    } else if (data.user) {
-      _currentUser = data.user;
-      await migrateLocalToSupabase();
+    const user = (data && data.user) || null;
+    const session = (data && data.session) || null;
+    if (!session || !user) {
+      // No session: either a confirmation email was sent, or (with
+      // confirmation on) the email is already registered — Supabase then
+      // returns a user with no identities. Never adopt that user.
+      _showAuthForm('login');
+      const le = document.getElementById('authEmail'); if (le) le.value = email;
+      if (user && Array.isArray(user.identities) && user.identities.length === 0) {
+        showAuthError('This email already has an account. Please sign in instead.');
+      } else {
+        showAuthSuccess('Check your email for a confirmation link, then sign in.');
+      }
+    } else {
+      // Same guard and merge as sign-in: a device that held another
+      // account's data uploads none of it into the new account.
+      _currentUser = session.user || user;
+      await loadFromSupabase();
       showApp();
     }
   } catch (e) {
-    showAuthError(e.message || 'Sign up failed.');
+    showAuthError(_authErrMsg(e, 'Sign up failed.'));
   } finally {
+    _authFlowBusy = false;
     btn.disabled = false; btn.textContent = 'Create Account';
   }
 }
 
 async function handleLogout() {
   if (!_supabase) return;
-  await _supabase.auth.signOut();
+  // Try to send anything still waiting before the session ends.
+  if (_currentUser && _syncPendingKeys().length) {
+    try { await Promise.race([_flushPending(), new Promise(r => setTimeout(r, 6000))]); } catch (e) { /* reported below */ }
+    const left = _syncPendingKeys().length;
+    if (left && !confirm('Some of your changes have not reached the cloud yet (' + _syncLabelList(_syncPendingKeys()) + ').\n\nThey stay on this device and upload the next time you sign in here with this account. Sign out anyway?')) return;
+  }
+  _loggingOut = true;
+  try { await _supabase.auth.signOut(); } catch (e) { /* signed out locally anyway */ }
+  _loggingOut = false;
   _currentUser = null;
+  _pulledFor = null;
   _isOffline = false;
+  _syncUi();
   document.getElementById('appWrapper').style.display = 'none';
   document.getElementById('authScreen').style.display = '';
   hideAuthMessages();
@@ -5242,6 +5283,7 @@ function updateAuthUI() {
     userEl.title = _currentUser.email;
     document.getElementById('logoutBtn').style.display = '';
     document.getElementById('syncStatusBtn').style.display = '';
+    _syncUi();
     if (banner) banner.style.display = 'none';
   } else {
     userEl.textContent = 'Offline';
@@ -5278,13 +5320,15 @@ const SYNC_KEYS = [
   'wt_boards', 'wt_board_cards', 'wt_time_off', 'wt_overhead_weekly'
 ];
 
-async function cloudSave(key, data) {
+// Upsert one key with an explicit updated_at (ms). The stamp the device sends
+// is what it records as "seen", so it must be the one stored.
+async function cloudSave(key, data, updatedAtMs) {
   if (!_supabase || !_currentUser) return;
   const { error } = await _supabase.from('user_data').upsert({
     user_id: _currentUser.id,
     key: key,
     data: { value: data },
-    updated_at: new Date().toISOString()
+    updated_at: new Date(updatedAtMs || Date.now()).toISOString()
   }, { onConflict: 'user_id,key' });
   if (error) throw error;
 }
@@ -5306,137 +5350,532 @@ async function cloudLoad(key) {
   }
 }
 
+// ── Sync bookkeeping (Dec 2026 — device-local, NEVER in SYNC_KEYS) ─────────
+// Rules (CLAUDE.md "Sync architecture"):
+//  • Reading never writes: page-load code (before boot()) and signed-out
+//    start-up migrations write locally without a stamp and without queueing.
+//  • wt_sync_pending {key: localChangeMs} — keys changed on this device and
+//    not yet confirmed in the cloud. save() adds, a confirmed upsert clears.
+//  • wt_sync_seen {key: cloudUpdatedAtMs} — the cloud version this device last
+//    pulled or pushed. Not pending + cloud differs → take the cloud. Pending +
+//    cloud unchanged → push (no clock comparison, so skew can't pick a winner).
+//    Pending + cloud moved on → true conflict: newer timestamp wins, the
+//    losing copy goes to wt_sync_conflicts (bounded) and a toast names it.
+//  • A device with no recorded account (wt_last_user) never beats the cloud;
+//    its own edits are set aside in wt_local_snapshot first. Keys the cloud
+//    lacks upload — except on an account switch, where they are dropped.
+//  • Keys with no seen record (devices upgrading from timestamp-only sync)
+//    compare _ts_ once, cloud winning ties.
+const _SYNC_PENDING_KEY = 'wt_sync_pending';
+const _SYNC_SEEN_KEY = 'wt_sync_seen';
+const _SYNC_CONFLICTS_KEY = 'wt_sync_conflicts';
+let _bootPhase = true;        // true until boot() starts: page-load saves never stamp or queue
+let _quietSaves = 0;          // >0 while signed-out start-up migrations run (same rule)
+let _pulledFor = null;        // user id whose cloud state this page has reconciled
+let _authFlowBusy = false;    // an explicit sign-in / sign-up is running (auth listener stands down)
+let _loggingOut = false;
+const _syncBlocked = new Set();   // keys whose newer cloud copy could not be stored here (storage full)
+const _unsavedRaw = {};           // key → JSON this device could not store (storage full); still uploaded
+let _syncMem = null;
+
+function _syncReadJson(k, fb) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : fb; } catch (e) { return fb; } }
+function _syncWriteJson(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* the in-memory copy still holds it */ } }
+function _syncState() {
+  if (!_syncMem) {
+    const p = _syncReadJson(_SYNC_PENDING_KEY, {}), s = _syncReadJson(_SYNC_SEEN_KEY, {});
+    _syncMem = { pending: (p && typeof p === 'object') ? p : {}, seen: (s && typeof s === 'object') ? s : {} };
+  }
+  return _syncMem;
+}
+function _syncPendingKeys() { const p = _syncState().pending; return SYNC_KEYS.filter(k => p[k] != null); }
+function _syncMarkPending(key, ts) {
+  const s = _syncState();
+  s.pending[key] = Math.max(ts || Date.now(), (s.pending[key] || 0) + 1);   // strictly increasing per key
+  _syncWriteJson(_SYNC_PENDING_KEY, s.pending);
+}
+function _syncClearPending(key, onlyIf) {
+  const s = _syncState();
+  if (s.pending[key] == null || (onlyIf != null && s.pending[key] !== onlyIf)) return;
+  delete s.pending[key];
+  _syncWriteJson(_SYNC_PENDING_KEY, s.pending);
+}
+function _syncSeen(key) { const v = _syncState().seen[key]; return v == null ? null : v; }
+function _syncSetSeen(key, ms) { const s = _syncState(); s.seen[key] = ms; _syncWriteJson(_SYNC_SEEN_KEY, s.seen); }
+function _syncResetAll() {
+  _syncMem = { pending: {}, seen: {} };
+  _syncWriteJson(_SYNC_PENDING_KEY, {}); _syncWriteJson(_SYNC_SEEN_KEY, {});
+  _syncBlocked.clear();
+  Object.keys(_unsavedRaw).forEach(k => delete _unsavedRaw[k]);
+}
+function _syncStamp(key, ts) { try { localStorage.setItem('_ts_' + key, String(ts)); } catch (e) { /* ignore */ } }
+function _ms(iso) { const t = iso ? new Date(iso).getTime() : 0; return isNaN(t) ? 0 : t; }
+function _quietly(fn) { _quietSaves++; try { return fn(); } finally { _quietSaves--; } }
+
+const _SYNC_LABELS = {
+  wt_tasks: 'My Tasks', wt_bigprojs: 'old work sessions', wt_team: 'Team deliverables',
+  wt_completed: 'logged time (Timesheet)', wt_projects_meta: 'projects and sub-codes',
+  wt_project_order: 'project order', wt_allocations: 'allocations', wt_persons: 'team roster',
+  wt_person_allocs: 'people allocations', wt_person_colors: 'people colours', wt_boards: 'boards',
+  wt_board_cards: 'board stickies', wt_time_off: 'time off', wt_overhead_weekly: 'weekly overhead',
+  wt_ts_capacity: 'daily hours target', wt_alloc_rollovers: 'allocation rollovers',
+  wt_alloc_aliases: 'import name matches'
+};
+function _syncLabel(k) { return _SYNC_LABELS[k] || 'app settings'; }
+function _syncLabelList(keys) { return [...new Set((keys || []).map(_syncLabel))].join(', '); }
+
+// The losing copy of a true conflict, kept on this device (bounded).
+function _stashConflict(key, raw, from) {
+  try {
+    let list = _syncReadJson(_SYNC_CONFLICTS_KEY, []);
+    if (!Array.isArray(list)) list = [];
+    list.push({ key, label: _syncLabel(key), at: new Date().toISOString(), from, value: raw });
+    const LIMIT = 1500000;
+    while (list.length > 10 || (list.length > 1 && JSON.stringify(list).length > LIMIT)) list.shift();
+    if (JSON.stringify(list).length > LIMIT) return false;
+    localStorage.setItem(_SYNC_CONFLICTS_KEY, JSON.stringify(list));
+    return true;
+  } catch (e) { return false; }
+}
+
+const _storageFullMsg = key => 'This device’s storage is full, so the newer ' + _syncLabel(key) +
+  ' from the cloud could not be loaded here. You are seeing an older copy, and changes to it will not upload until space is freed (export a backup, then remove old items).';
+
+// Store the cloud copy of one key locally. Never pretends: if the local write
+// fails, nothing is recorded as applied and the key is blocked from pushing.
+function _syncApplyCloud(key, row) {
+  const ms = _ms(row.updated_at);
+  const value = row.data && row.data.value !== undefined ? row.data.value : null;
+  try { localStorage.setItem(key, JSON.stringify(value)); }
+  catch (e) {
+    _syncBlocked.add(key);
+    showSyncToast(_storageFullMsg(key), 'error');
+    return false;
+  }
+  _syncBlocked.delete(key);
+  delete _unsavedRaw[key];
+  _syncStamp(key, ms || Date.now());
+  _syncSetSeen(key, ms);
+  _syncClearPending(key);
+  return true;
+}
+
 // ── Device ↔ account guard ─────────────────────────────────────────────────
 // localStorage is shared by every account (and signed-out use) on a browser
-// profile, and the per-key timestamps defend local data as "newer". That is
-// only correct when the local data BELONGS to the account signing in —
-// otherwise another account's (or junk) data shadows the real cloud data at
-// sign-in and the next save pushes it over the cloud. On a true account
-// switch: stash a device-local snapshot (recovery hatch, never synced), then
-// drop the _ts_ stamps so the cloud wins every key. First-ever sign-in on a
-// device (no recorded user) keeps the existing merge semantics — that's the
-// legit "bring my local data" path.
+// profile. Returns how the next pull must treat this device:
+//   'same'   — the device last belonged to this account (normal merge)
+//   'first'  — no account recorded: the cloud wins every key it has
+//   'switch' — another account's device: snapshot stashed, stamps and sync
+//              bookkeeping dropped, the cloud wins and nothing local uploads
 function _syncGuardUser() {
-  if (!_currentUser) return;
+  if (!_currentUser) return { mode: 'same' };
   let last = null;
   try { last = localStorage.getItem('wt_last_user'); } catch (e) { /* ignore */ }
-  if (last !== null && last !== _currentUser.id) {
+  const res = { mode: last === null ? 'first' : (last !== _currentUser.id ? 'switch' : 'same'), prev: last, snapshotOk: false, hadPending: false };
+  if (res.mode === 'switch') {
+    res.hadPending = _syncPendingKeys().length > 0;
     try {
       const snap = {};
       SYNC_KEYS.forEach(k => { const v = localStorage.getItem(k); if (v !== null) snap[k] = v; });
       const payload = JSON.stringify({ user: last, at: new Date().toISOString(), data: snap });
-      if (payload.length < 2000000) localStorage.setItem('wt_local_snapshot', payload);
+      if (payload.length < 2000000) { localStorage.setItem('wt_local_snapshot', payload); res.snapshotOk = true; }
     } catch (e) { /* quota — snapshot is best-effort */ }
     SYNC_KEYS.forEach(k => { try { localStorage.removeItem('_ts_' + k); } catch (e) { /* ignore */ } });
+    _syncResetAll();
     showSyncToast('This device had data from a different account — it was set aside and your cloud data loaded.', 'warn');
   }
   try { localStorage.setItem('wt_last_user', _currentUser.id); } catch (e) { /* ignore */ }
+  return res;
+}
+// A pull that did not finish must not leave the device marked as reconciled
+// for this account — the next attempt re-runs the first/switch rules.
+function _restoreLastUser(guard) {
+  if (!guard || guard.mode === 'same') return;
+  try {
+    if (guard.prev === null) localStorage.removeItem('wt_last_user');
+    else localStorage.setItem('wt_last_user', guard.prev);
+  } catch (e) { /* ignore */ }
 }
 
 let _cloudLoadFailed = false;   // last sign-in pull failed → local data may be stale
-async function loadFromSupabase() {
-  _syncGuardUser();
-  if (!_supabase || !_currentUser) return;
-  try {
-    _cloudLoadFailed = false;
-    const { data, error } = await _supabase
-      .from('user_data')
-      .select('key, data, updated_at')
-      .eq('user_id', _currentUser.id);
-    if (error) throw error;
-    if (data && data.length > 0) {
-      data.forEach(row => {
-        try {
-          // Only load keys we recognize — skip stale cloud keys
-          if (!SYNC_KEYS.includes(row.key)) return;
-          const cloudTime = row.updated_at ? new Date(row.updated_at).getTime() : 0;
-          const localTime = _getLocalTimestamp(row.key);
-          // Cloud wins if it's newer or local has no timestamp
-          if (cloudTime >= localTime || localTime === 0) {
-            localStorage.setItem(row.key, JSON.stringify(row.data.value));
-            _setLocalTimestamp(row.key, cloudTime || Date.now());
-          }
-        } catch (e) { /* localStorage full or unavailable */ }
-      });
+let _lastConflictToastAt = 0;
+
+// Pull every row and reconcile each synced key. Returns the keys whose local
+// value changed, or null when it gave up (UI busy with opts.idleOnly, or the
+// user changed meanwhile). Throws on a network/server error.
+async function _pullFromCloud(mode, opts) {
+  opts = opts || {};
+  const uidNow = _currentUser.id;
+  const { data, error } = await _supabase
+    .from('user_data')
+    .select('key, data, updated_at')
+    .eq('user_id', uidNow);
+  if (error) throw error;
+  if (!_currentUser || _currentUser.id !== uidNow) return null;
+  if (opts.idleOnly && _uiBusy()) return null;   // never apply under an open form
+
+  const rows = {};
+  (data || []).forEach(r => { if (r && SYNC_KEYS.includes(r.key)) rows[r.key] = r; });
+  const st = _syncState();
+  const plan = [];          // { key, act: 'take' | 'push' | 'same' | 'drop' | 'conflict' }
+  const setAside = {};
+  SYNC_KEYS.forEach(key => {
+    const row = rows[key];
+    let raw = null;
+    try { raw = localStorage.getItem(key); } catch (e) { /* ignore */ }
+    if (_unsavedRaw[key] != null) raw = _unsavedRaw[key];
+    const pending = st.pending[key] != null;
+    if (!row) {
+      if (raw === null) return;
+      if (mode === 'switch') {
+        // Another account's data: never uploaded into this one, never inherited.
+        // Kept only when it could not be stashed and still had unsynced edits.
+        if (opts.snapshotOk || !opts.hadPending) plan.push({ key, act: 'drop' });
+        return;
+      }
+      plan.push({ key, act: 'push' });   // the cloud has nothing for this key — the device's copy is the only one
+      return;
     }
-    // Flush the other direction too: keys where LOCAL is newer (offline work,
-    // failed background saves) would otherwise sit unpushed until each key's
-    // next save. Non-blocking — sign-in isn't delayed.
-    migrateLocalToSupabase().catch(e => console.warn('Post-load flush failed:', e));
+    const cloudMs = _ms(row.updated_at);
+    if (raw !== null && raw === JSON.stringify(row.data && row.data.value !== undefined ? row.data.value : null)) {
+      plan.push({ key, act: 'same', cloudMs });
+      return;
+    }
+    if (raw === null) { plan.push({ key, act: 'take' }); return; }
+    if (mode !== 'same') {
+      // A device with no history for this account never beats the cloud.
+      if (mode === 'first' && (pending || _getLocalTimestamp(key) > 0)) setAside[key] = raw;
+      plan.push({ key, act: 'take' });
+      return;
+    }
+    const seen = _syncSeen(key);
+    if (seen != null) {
+      if (cloudMs === seen) { if (pending) plan.push({ key, act: 'push', cloudMs }); return; }
+      plan.push({ key, act: pending ? 'conflict' : 'take' });
+      return;
+    }
+    // Upgrading from timestamp-only sync: compare clocks once, cloud wins ties.
+    const lt = _getLocalTimestamp(key);
+    if (lt === 0 || cloudMs >= lt) plan.push({ key, act: pending ? 'conflict' : 'take' });
+    else plan.push({ key, act: 'push', cloudMs });
+  });
+
+  // Set the device's own copy aside BEFORE anything replaces it.
+  const asideKeys = Object.keys(setAside);
+  let asideOk = true;
+  if (asideKeys.length) {
+    try {
+      const payload = JSON.stringify({ user: null, at: new Date().toISOString(), reason: 'first sign-in on this device', data: setAside });
+      if (payload.length < 2000000) localStorage.setItem('wt_local_snapshot', payload); else asideOk = false;
+    } catch (e) { asideOk = false; }
+  }
+
+  const changed = [], toPush = [], conflicts = [];
+  plan.forEach(p => {
+    const row = rows[p.key];
+    if (p.act === 'same') {
+      _syncSetSeen(p.key, p.cloudMs); _syncStamp(p.key, p.cloudMs || Date.now());
+      _syncClearPending(p.key); _syncBlocked.delete(p.key); delete _unsavedRaw[p.key];
+    } else if (p.act === 'take') {
+      if (_syncApplyCloud(p.key, row)) changed.push(p.key);
+    } else if (p.act === 'drop') {
+      try { localStorage.removeItem(p.key); localStorage.removeItem('_ts_' + p.key); } catch (e) { /* ignore */ }
+      _syncClearPending(p.key);
+      changed.push(p.key);
+    } else if (p.act === 'push') {
+      if (p.cloudMs != null) _syncSetSeen(p.key, p.cloudMs);
+      if (st.pending[p.key] == null) _syncMarkPending(p.key);
+      toPush.push(p.key);
+    } else if (p.act === 'conflict') {
+      const cloudMs = _ms(row.updated_at);
+      const localRaw = _unsavedRaw[p.key] != null ? _unsavedRaw[p.key] : localStorage.getItem(p.key);
+      if (_getLocalTimestamp(p.key) > cloudMs) {
+        // This device's copy is newer: keep it, set the cloud copy aside.
+        const kept = _stashConflict(p.key, JSON.stringify(row.data ? row.data.value : null), 'another device');
+        _syncSetSeen(p.key, cloudMs);
+        toPush.push(p.key);
+        conflicts.push({ key: p.key, kept, winner: 'here' });
+      } else {
+        const kept = _stashConflict(p.key, localRaw, 'this device');
+        if (_syncApplyCloud(p.key, row)) changed.push(p.key);
+        conflicts.push({ key: p.key, kept, winner: 'cloud' });
+      }
+    }
+  });
+
+  _pulledFor = uidNow;
+  _lastPullAt = Date.now();
+  let told = false;
+  if (asideKeys.length) {
+    told = true;
+    showSyncToast(asideOk
+      ? 'This device already had some data that was not linked to your account. Your cloud data was loaded, and the device’s copy was set aside on this device.'
+      : 'This device had some data that was not linked to your account. Your cloud data was loaded; the device’s copy was too large to keep.', 'warn');
+  }
+  if (conflicts.length) {
+    told = true;
+    _lastConflictToastAt = Date.now();
+    const here = conflicts.filter(c => c.winner === 'here').map(c => c.key);
+    const there = conflicts.filter(c => c.winner === 'cloud').map(c => c.key);
+    const lost = conflicts.some(c => !c.kept);
+    let msg = 'Changed on two devices at once: ' + _syncLabelList(conflicts.map(c => c.key)) + '. ';
+    if (there.length) msg += 'The newer copy from your other device is now shown here' + (here.length ? ' for ' + _syncLabelList(there) : '') + '. ';
+    if (here.length) msg += 'This device’s newer changes were kept' + (there.length ? ' for ' + _syncLabelList(here) : '') + '. ';
+    msg += lost ? 'The other copy was too large to keep.' : 'The other copy was saved on this device, so nothing is lost.';
+    showSyncToast(msg, 'error');
+  }
+  toPush.forEach(k => { _pushKey(k).catch(() => {}); });
+  _syncUi();
+  return Object.assign(changed, { told });
+}
+
+async function loadFromSupabase() {
+  if (!_supabase || !_currentUser) { _syncGuardUser(); return; }
+  const guard = _syncGuardUser();
+  _cloudLoadFailed = false;
+  try {
+    await _pullFromCloud(guard.mode, { snapshotOk: guard.snapshotOk, hadPending: guard.hadPending });
   } catch (e) {
     _cloudLoadFailed = true;
+    _pulledFor = null;
+    _restoreLastUser(guard);
     console.warn('Failed to load from Supabase, using localStorage fallback:', e);
-    showSyncToast('Could not load cloud data — using local data.', 'warn');
+    showSyncToast('Could not load cloud data — using this device’s copy. Your changes are kept here and will upload once the cloud is reachable.', 'warn');
+    _scheduleRetry();
   }
 }
 
-async function migrateLocalToSupabase() {
-  if (!_supabase || !_currentUser) return;
-  // Load cloud timestamps to compare
-  let cloudTimestamps = {};
-  try {
-    const { data } = await _supabase
-      .from('user_data')
-      .select('key, updated_at')
-      .eq('user_id', _currentUser.id);
-    if (data) data.forEach(row => { cloudTimestamps[row.key] = new Date(row.updated_at || 0).getTime(); });
-  } catch (e) { /* proceed with full upload */ }
+// ── Pushing pending keys ────────────────────────────────────────────────────
+// One chain per key: pushes run in order and each reads the latest local
+// copy, so rapid saves coalesce and never land out of order.
+const _pushChain = {};
+let _retryTimer = null, _retryDelay = 0, _lastPushError = null;
 
-  const promises = SYNC_KEYS.map(key => {
-    try {
-      const raw = localStorage.getItem(key);
-      if (raw === null) return Promise.resolve();
-      const localTime = _getLocalTimestamp(key);
-      const cloudTime = cloudTimestamps[key] || 0;
-      // Only push to cloud if local is newer or cloud has no data
-      if (localTime >= cloudTime || cloudTime === 0) {
-        const parsed = JSON.parse(raw);
-        return cloudSave(key, parsed).then(() => _setLocalTimestamp(key, Date.now()));
-      }
-      return Promise.resolve();
-    } catch (e) { return Promise.resolve(); }
-  });
-  await Promise.all(promises);
+async function _pushKeyNow(key) {
+  if (!_supabase || !_currentUser) throw new Error('Not signed in');
+  const mark = _syncState().pending[key];
+  if (mark == null) return;                       // an earlier push already carried it
+  if (_pulledFor !== _currentUser.id) throw new Error('Cloud data not loaded yet');
+  if (_syncBlocked.has(key)) throw new Error('This device’s storage is full');
+  let raw = _unsavedRaw[key] != null ? _unsavedRaw[key] : null;
+  if (raw == null) { try { raw = localStorage.getItem(key); } catch (e) { /* ignore */ } }
+  if (raw == null) { _syncClearPending(key, mark); return; }
+  const uidNow = _currentUser.id;
+  // Has the cloud moved on since this device last saw it? Then it is a
+  // conflict — settled by a pull (when the UI is idle), never overwritten here.
+  const { data: row, error: e1 } = await _supabase
+    .from('user_data').select('updated_at').eq('user_id', uidNow).eq('key', key).maybeSingle();
+  if (e1) throw e1;
+  const seen = _syncSeen(key);
+  const cloudMs = row ? _ms(row.updated_at) : 0;
+  if (row && (seen == null || cloudMs !== seen)) {
+    _refreshFromCloud({ force: true });
+    const err = new Error('The cloud copy changed — checking');
+    err.syncConflict = true;
+    throw err;
+  }
+  const sendMs = Math.max(Date.now(), cloudMs + 1);
+  await cloudSave(key, JSON.parse(raw), sendMs);
+  if (!_currentUser || _currentUser.id !== uidNow) return;
+  _syncSetSeen(key, sendMs);
+  _syncClearPending(key, mark);
 }
+function _pushKey(key) {
+  const p = (_pushChain[key] || Promise.resolve()).catch(() => {}).then(() => _pushKeyNow(key));
+  _pushChain[key] = p;
+  p.then(_onPushOk, err => _onPushFail(key, err));
+  return p;
+}
+function _onPushOk() {
+  if (!_syncPendingKeys().length) {
+    _retryDelay = 0; _syncFailCount = 0; _lastPushError = null;
+    if (_retryTimer) { clearTimeout(_retryTimer); _retryTimer = null; }
+  }
+  _syncUi();
+}
+function _onPushFail(key, err) {
+  if (!_currentUser) { _syncUi(); return; }
+  if (err && err.syncConflict) { _scheduleRetry(); return; }   // a pull settles it; retry pushes what is left
+  console.warn('Cloud save failed for', key, err);
+  _lastPushError = err || true;
+  _syncFailCount = (_syncFailCount || 0) + 1;
+  // Toast on the first failure, then throttle to avoid spam
+  if (_syncFailCount === 1 || _syncFailCount % 10 === 0) {
+    showSyncToast('Cloud sync failed — your changes are saved on this device and will keep retrying. Click ⚠ to retry now.', 'error');
+  }
+  _scheduleRetry();
+  _syncUi();
+}
+function _scheduleRetry() {
+  if (_retryTimer) return;
+  _retryDelay = Math.min(_retryDelay ? _retryDelay * 2 : 5000, 300000);   // 5 s, 10 s, 20 s … 5 min
+  _retryTimer = setTimeout(() => {
+    _retryTimer = null;
+    if (_supabase && _currentUser) _flushPending().catch(() => { /* rescheduled by the failure */ });
+  }, _retryDelay);
+  _syncUi();
+}
+// Push everything pending (pulling first if this page never reconciled).
+async function _flushPending() {
+  if (!_supabase || !_currentUser) return;
+  if (_pulledFor !== _currentUser.id) {
+    await _refreshFromCloud({ force: true });
+    if (!_currentUser) return;
+    if (_pulledFor !== _currentUser.id) { _scheduleRetry(); throw new Error('Could not reach the cloud'); }
+  }
+  const res = await Promise.allSettled(_syncPendingKeys().map(_pushKey));
+  const bad = res.find(r => r.status === 'rejected');
+  if (bad) throw bad.reason;
+}
+// Legacy name (older call sites): push what is pending — never re-uploads
+// unchanged keys and never rewrites updated_at for data that did not change.
+async function migrateLocalToSupabase() { return _flushPending(); }
 
 // Per-key timestamp tracking in localStorage
 function _getLocalTimestamp(key) {
-  try { return parseInt(localStorage.getItem('_ts_' + key) || '0', 10); }
+  try { return parseInt(localStorage.getItem('_ts_' + key) || '0', 10) || 0; }
   catch (e) { return 0; }
 }
+// A local change made outside save() (e.g. a backup restore): stamp it and
+// queue it for upload. The pull stamps cloud copies with _syncStamp instead.
 function _setLocalTimestamp(key, ts) {
-  try { localStorage.setItem('_ts_' + key, String(ts)); }
-  catch (e) { /* ignore */ }
+  _syncStamp(key, ts);
+  if (SYNC_KEYS.includes(key)) _syncMarkPending(key, ts);
+}
+
+// Header ☁ button: the one place that says whether everything is synced.
+function _syncUi() {
+  const btn = document.getElementById('syncStatusBtn');
+  if (!btn || !_currentUser) return;
+  const left = _syncPendingKeys();
+  if (!left.length) { btn.textContent = '☁'; btn.title = 'All changes synced — click to check for updates'; }
+  else if (_lastPushError || _retryTimer || _pulledFor !== _currentUser.id) {
+    btn.textContent = '⚠'; btn.title = 'Not synced yet: ' + _syncLabelList(left) + ' — retrying automatically. Click to retry now.';
+  } else { btn.textContent = '⟳'; btn.title = 'Syncing ' + _syncLabelList(left) + '…'; }
 }
 
 async function syncToCloud() {
   if (!_supabase || !_currentUser) return;
   const btn = document.getElementById('syncStatusBtn');
   if (btn) { btn.textContent = '⟳'; btn.title = 'Syncing...'; }
+  if (_retryTimer) { clearTimeout(_retryTimer); _retryTimer = null; }
   try {
-    await migrateLocalToSupabase();
-    _syncFailCount = 0;
-    if (btn) { btn.textContent = '☁'; btn.title = 'Synced'; }
-    showSyncToast('All changes synced to cloud.', 'success');
-    setTimeout(() => { if (btn) btn.title = 'Click to sync'; }, 2000);
-  } catch (e) {
-    if (btn) { btn.textContent = '⚠'; btn.title = 'Sync failed — click to retry'; }
-    showSyncToast('Cloud sync failed — changes saved locally only. Click ☁ to retry.', 'error');
+    if (!_uiBusy()) await _refreshFromCloud({ force: true });
+    await _flushPending();
+  } catch (e) { /* reported below */ }
+  if (!_currentUser) return;
+  const left = _syncPendingKeys();
+  if (!left.length) {
+    _syncFailCount = 0; _retryDelay = 0; _lastPushError = null;
+    // Only "synced" when nothing is pending — and never over a conflict notice.
+    if (Date.now() - _lastConflictToastAt > 3000) showSyncToast('All changes synced to cloud.', 'success');
+  } else {
+    showSyncToast('Not synced yet: ' + _syncLabelList(left) + '. Your changes are safe on this device and will keep retrying.', 'error');
+    _scheduleRetry();
   }
+  _syncUi();
 }
 
-// Reconnect flush — a background cloudSave that failed while offline leaves
-// the cloud stale until that key happens to be saved again. Push local-newer
-// keys as soon as the browser regains connectivity.
+// ── Stale tabs: re-pull when the app comes back into view ───────────────────
+// Throttled; signed in and online only; never applied under an open modal or
+// a field being typed in — deferred until the UI is idle.
+let _lastPullAt = 0, _refreshRunning = null, _refreshPoll = null;
+function _uiBusy() {
+  try {
+    const app = document.getElementById('appWrapper');
+    if (!app || app.style.display === 'none') return false;
+    const open = [...document.querySelectorAll('.modal-overlay')].some(m => getComputedStyle(m).display !== 'none');
+    if (open) return true;
+    const a = document.activeElement;
+    if (a && a !== document.body) {
+      if (a.isContentEditable || a.tagName === 'TEXTAREA' || a.tagName === 'SELECT') return true;
+      if (a.tagName === 'INPUT' && !/^(checkbox|radio|button|submit|reset|range|file|color)$/i.test(a.type || '')) return true;
+    }
+  } catch (e) { /* ignore */ }
+  return false;
+}
+function _deferRefresh() {
+  if (_refreshPoll) return;
+  _refreshPoll = setInterval(() => {
+    if (!_currentUser) { clearInterval(_refreshPoll); _refreshPoll = null; return; }
+    if (_uiBusy()) return;
+    clearInterval(_refreshPoll); _refreshPoll = null;
+    _refreshFromCloud({ force: true });
+  }, 2000);
+}
+async function _refreshFromCloud(opts) {
+  opts = opts || {};
+  if (!_supabase || !_currentUser || !_appInitialized) return false;
+  if (navigator.onLine === false) return false;
+  if (_refreshRunning) return _refreshRunning;
+  if (!opts.force && Date.now() - _lastPullAt < 5000) return false;   // focus throttle
+  if (_uiBusy()) { _deferRefresh(); return false; }
+  _refreshRunning = (async () => {
+    const reconciled = _pulledFor === _currentUser.id;
+    const guard = reconciled ? { mode: 'same' } : _syncGuardUser();
+    _lastPullAt = Date.now();
+    try {
+      const changed = await _pullFromCloud(guard.mode, { idleOnly: true, snapshotOk: guard.snapshotOk, hadPending: guard.hadPending });
+      if (changed === null) { _restoreLastUser(guard); if (_currentUser) _deferRefresh(); return false; }
+      _cloudLoadFailed = false;
+      if (changed.length) {
+        initApp();   // reload state from storage and re-render (nothing is open: checked above)
+        if (!changed.told) showSyncToast('Updated with newer changes from your other device.', 'success');
+      }
+      return true;
+    } catch (e) {
+      _restoreLastUser(guard);
+      console.warn('Cloud refresh failed:', e);
+      _scheduleRetry();
+      return false;
+    } finally { _refreshRunning = null; }
+  })();
+  return _refreshRunning;
+}
+
+// Reconnect flush — pull, then push whatever is pending.
 window.addEventListener('online', () => {
   if (_supabase && _currentUser) syncToCloud();
 });
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') _refreshFromCloud();
+});
+window.addEventListener('focus', () => { _refreshFromCloud(); });
+
+// Auth events from supabase-js. Work is deferred out of the callback (awaiting
+// Supabase calls inside it can deadlock the client's auth lock) and stands
+// down while an explicit sign-in / sign-up / sign-out is running.
+function _onAuthEvent(event, session) {
+  setTimeout(async () => {
+    if (_authFlowBusy || _loggingOut) return;
+    if (event === 'SIGNED_IN' && session && session.user) {
+      if (_currentUser && _currentUser.id === session.user.id) return;   // already signed in as this user
+      _currentUser = session.user;
+      await loadFromSupabase();
+      showApp();
+    } else if (event === 'SIGNED_OUT') {
+      if (!_currentUser) return;
+      // Session ended elsewhere or expired: say so; unsynced changes stay queued here.
+      _currentUser = null;
+      _pulledFor = null;
+      document.getElementById('appWrapper').style.display = 'none';
+      document.getElementById('authScreen').style.display = '';
+      _showAuthForm('login');
+      hideAuthMessages();
+      const left = _syncPendingKeys().length;
+      showAuthError('You were signed out (your session ended). Sign in again to keep syncing.' +
+        (left ? ' Changes not yet uploaded are kept on this device and upload when you sign back in.' : ''));
+    } else if ((event === 'TOKEN_REFRESHED' || event === 'USER_UPDATED') && session && session.user) {
+      if (_currentUser && _currentUser.id === session.user.id) _currentUser = session.user;
+    }
+  }, 0);
+}
 
 // ── Boot ──
 
 let _appInitialized = false;
 
 async function boot() {
+  _bootPhase = false;   // page-load code is done; from here on, saves are real changes
   try {
   applyTheme();
 
@@ -5460,32 +5899,23 @@ async function boot() {
     document.getElementById('authScreen').style.display = '';
     document.getElementById('authLoginForm').style.display = '';
     document.getElementById('authReconfigLink').style.display = '';
+    // Listen for auth changes (sign-in, sign-out, expiry, token refresh) in
+    // EVERY boot path — registering it only when there was no session at
+    // boot left an expired session silently "signed in".
+    try { sb.auth.onAuthStateChange((event, session) => _onAuthEvent(event, session)); } catch (e) { /* ignore */ }
     // Check for existing session
     try {
       const { data: { session } } = await sb.auth.getSession();
       if (session?.user) {
-        _currentUser = session.user;
-        await loadFromSupabase();
+        _authFlowBusy = true;
+        try {
+          _currentUser = session.user;
+          await loadFromSupabase();
+        } finally { _authFlowBusy = false; }
         showApp();
         return;
       }
     } catch (e) { /* no session */ }
-    // Listen for auth changes (sign-in, sign-out, token refresh)
-    sb.auth.onAuthStateChange(async (event, session) => {
-      if (event === 'SIGNED_IN' && session?.user && !_currentUser) {
-        _currentUser = session.user;
-        await loadFromSupabase();
-        showApp();
-      } else if (event === 'SIGNED_OUT') {
-        _currentUser = null;
-        document.getElementById('appWrapper').style.display = 'none';
-        document.getElementById('authScreen').style.display = '';
-        document.getElementById('authLoginForm').style.display = '';
-        showAuthError('Session expired — please sign in again.');
-      } else if (event === 'TOKEN_REFRESHED' && session?.user) {
-        _currentUser = session.user;
-      }
-    });
   } else if (typeof supabase !== 'undefined') {
     // Supabase JS loaded but not configured — show setup wizard
     document.getElementById('authScreen').style.display = '';
@@ -5536,45 +5966,32 @@ const DEFAULT_PROJECTS = {
 const MONTH_NAMES = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 const DAY_NAMES = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
 
-let PROJECTS = load('wt_projects_meta', null);
-if (!PROJECTS) { PROJECTS = DEFAULT_PROJECTS; save('wt_projects_meta', PROJECTS); }
-// Migration: add billingCode field and new overhead projects for existing users
-(function migrateProjects() {
-  if (!PROJECTS) return;
+// Reading never writes: a device with no stored projects starts from a COPY
+// of the defaults in memory only. They are persisted by the first real change
+// (or by the start-up migrations in initApp, after the cloud merge).
+let PROJECTS = load('wt_projects_meta', null) || JSON.parse(JSON.stringify(DEFAULT_PROJECTS));
+// Shape migration (in memory; returns whether anything changed — initApp
+// persists it after the cloud merge): billingCode, subCodes and tags present
+// on every project. It never adds or removes a project: re-adding missing
+// defaults resurrected built-ins the user had deleted (F5), and deleting
+// "retired" built-in keys (admin, src, p2, doee, ipp, charlotte — gone from
+// every device long ago) deleted the user's OWN projects whose label happened
+// to produce those keys (F4).
+function migrateProjects() {
+  if (!PROJECTS) return false;
   let changed = false;
-  // Add billingCode to existing projects if missing
   Object.keys(PROJECTS).forEach(k => {
-    if (PROJECTS[k].billingCode === undefined) {
-      PROJECTS[k].billingCode = DEFAULT_PROJECTS[k]?.billingCode || '';
-      changed = true;
-    }
+    const p = PROJECTS[k];
+    if (!p || typeof p !== 'object') return;
+    if (p.billingCode === undefined) { p.billingCode = DEFAULT_PROJECTS[k]?.billingCode || ''; changed = true; }
+    if (!p.subCodes) { p.subCodes = []; changed = true; }
+    if (!p.tags) { p.tags = []; changed = true; }
   });
-  // Add new project codes from defaults if they don't exist
-  Object.keys(DEFAULT_PROJECTS).forEach(k => {
-    if (!PROJECTS[k]) {
-      PROJECTS[k] = { ...DEFAULT_PROJECTS[k] };
-      changed = true;
-    }
-  });
-  // Remove retired project codes (charlotte, ipp, doee, admin, src, p2)
-  const _retired = ['charlotte', 'ipp', 'doee', 'admin', 'src', 'p2'];
-  _retired.forEach(k => {
-    if (PROJECTS[k]) {
-      delete PROJECTS[k];
-      changed = true;
-    }
-  });
-  if (changed) { localStorage.setItem('wt_projects_meta', JSON.stringify(PROJECTS)); }
-})();
+  return changed;
+}
+migrateProjects();
 
 function saveProjects() { save('wt_projects_meta', PROJECTS); }
-
-// Migration: ensure subCodes and tags arrays exist on all projects
-Object.keys(PROJECTS).forEach(k => {
-  if (!PROJECTS[k].subCodes) PROJECTS[k].subCodes = [];
-  if (!PROJECTS[k].tags) PROJECTS[k].tags = [];
-});
-saveProjects();
 
 // Project display order
 let projOrder = load('wt_project_order', null) || Object.keys(PROJECTS);
@@ -5590,7 +6007,7 @@ function reconcileProjOrder(persist) {
   projOrder = projOrder.filter(k => PROJECTS[k]);
   if (persist) save('wt_project_order', projOrder);
 }
-reconcileProjOrder(true);
+reconcileProjOrder(false);   // in memory at load; initApp persists a real repair after the cloud merge
 function saveProjOrder() { save('wt_project_order', projOrder); }
 
 // Collapse state for project rows in Manage Projects modal (session-only)
@@ -5604,7 +6021,10 @@ let allocations = load('wt_allocations', {});
 function saveAllocations() { save('wt_allocations', allocations); }
 
 // ── Excel workload allocation import (one-time migration) ──
-(function migrateXlsxAllocations() {
+// Runs from initApp AFTER the cloud merge (never at page load — on a fresh
+// device that stamped the owner's defaults "newest" and pushed them over the
+// whole cloud account). Guarded by the synced wt_xlsx_alloc_imported flag.
+function migrateXlsxAllocations() {
   if (load('wt_xlsx_alloc_imported', null)) return;
 
   // ── 1. Define new project entries ──
@@ -5655,6 +6075,8 @@ function saveAllocations() { save('wt_allocations', allocations); }
 
   // ── 2. Helper: add sub-code if it doesn't exist, return its id ──
   function ensureSC(projKey, code, label) {
+    if (!PROJECTS[projKey]) return null;   // a deleted built-in stays deleted
+    if (!PROJECTS[projKey].subCodes) PROJECTS[projKey].subCodes = [];
     var scs = PROJECTS[projKey].subCodes;
     var found = scs.find(function(s) { return s.code === code && s.label === label; });
     if (found) return found.id;
@@ -5665,6 +6087,7 @@ function saveAllocations() { save('wt_allocations', allocations); }
 
   // ── 3. Helper: set allocation ──
   function aSet(projKey, scId, ym, hours) {
+    if (!PROJECTS[projKey]) return;
     var key = projKey + '|' + (scId || '') + '|' + ym;
     if (hours > 0) allocations[key] = hours;
   }
@@ -5894,7 +6317,7 @@ function saveAllocations() { save('wt_allocations', allocations); }
   // Set migration guard
   save('wt_xlsx_alloc_imported', '1');
   console.log('[Migration] Excel workload allocations imported successfully.');
-})();
+}
 
 let allocYear = new Date().getFullYear();
 let _allocReconM = null; // 1-based month shown in the Allocations Reconcile view
@@ -6168,36 +6591,51 @@ function load(key, fallback) {
   catch(e) { return fallback; }
 }
 
+// Write a store locally and, for synced keys, queue it for the cloud.
+// Unchanged data is a no-op (no stamp, no upload — re-saving an unchanged
+// list used to push a stale device's copy over newer cloud data). Page-load
+// code (_bootPhase) and signed-out start-up migrations (_quietSaves) write
+// locally only: no stamp, nothing queued. Returns the cloud promise when
+// signed in, so surfaces that show a save state (the board chip) can await it.
 function save(key, data) {
-  try {
-    localStorage.setItem(key, JSON.stringify(data));
-    if (SYNC_KEYS.includes(key)) _setLocalTimestamp(key, Date.now());
-  } catch (e) {
-    console.error('localStorage save failed for', key, e);
-    showSyncToast('Local storage full — some changes may not be saved.', 'warn');
+  const synced = SYNC_KEYS.includes(key);
+  let raw;
+  try { raw = JSON.stringify(data); } catch (e) { console.error('save: could not serialise', key, e); return; }
+  let prev = null;
+  try { prev = localStorage.getItem(key); } catch (e) { /* ignore */ }
+  const changed = prev !== raw;
+  let storedOk = true;
+  if (changed) {
+    try { localStorage.setItem(key, raw); delete _unsavedRaw[key]; }
+    catch (e) { storedOk = false; console.error('localStorage save failed for', key, e); }
   }
   // Invalidate caches when underlying data changes
   try {
     if (key === 'wt_tasks' || key === 'wt_bigprojs' || key === 'wt_team') _invalidatePlannedCache();
     if (key === 'wt_completed') _invalidateActualsCache();
   } catch(e) { /* caches not yet initialized during early bootstrap */ }
-  // Fire-and-forget cloud sync (non-blocking) with failure notification
-  if (_supabase && _currentUser && SYNC_KEYS.includes(key)) {
-    const _p = cloudSave(key, data);
-    _p.catch(err => {
-      console.warn('Cloud save failed for', key, err);
-      _syncFailCount = (_syncFailCount || 0) + 1;
-      // Show toast on first failure, then throttle to avoid spam
-      if (_syncFailCount === 1 || _syncFailCount % 10 === 0) {
-        showSyncToast('Cloud sync failed — changes saved locally only. Click ☁ to retry.', 'error');
-      }
-      const btn = document.getElementById('syncStatusBtn');
-      if (btn) { btn.textContent = '⚠'; btn.title = 'Sync error — click to retry'; }
-    });
-    // Returned so surfaces that show a save state (the board save chip) can
-    // await the cloud result; the catch above already marks it handled.
-    return _p;
+  const signedIn = !!(_supabase && _currentUser);
+  if (!synced || _bootPhase || _quietSaves) {
+    if (!storedOk) showSyncToast('This device’s storage is full — a change could not be saved here. Export a backup, then remove old items.', 'error');
+    return;
   }
+  if (!changed) {
+    // Nothing new — but if this key is still waiting from an earlier failed
+    // upload, the caller's promise reports that upload, not a fake success.
+    if (signedIn) return _syncState().pending[key] != null ? _pushKey(key) : Promise.resolve();
+    return;
+  }
+  if (!storedOk) {
+    _unsavedRaw[key] = raw;   // still uploaded, so the cloud keeps it
+    showSyncToast(signedIn
+      ? 'This device’s storage is full, so your latest change to ' + _syncLabel(key) + ' could not be saved here. It is being sent to the cloud — free some space (export a backup, then remove old items).'
+      : 'This device’s storage is full, so your latest change to ' + _syncLabel(key) + ' is NOT saved. Export a backup now and free some space before closing this tab.', 'error');
+  }
+  const now = Date.now();
+  _syncStamp(key, now);
+  _syncMarkPending(key, now);
+  if (signedIn) return _pushKey(key);
+  _syncUi();
 }
 
 let _syncFailCount = 0;
@@ -6289,10 +6727,12 @@ let teamItems = load('wt_team',      null);
 let completed = load('wt_completed', null);
 
 
-if (!tasks)     { tasks = SEED_TASKS;     save('wt_tasks', tasks); }
-if (!bigProjs)  { bigProjs = SEED_PROJECTS; save('wt_bigprojs', bigProjs); }
-if (!teamItems) { teamItems = SEED_TEAM;  save('wt_team', teamItems); }
-if (!completed) { completed = SEED_COMPLETED; save('wt_completed', completed); }
+// Empty stores start empty in memory only — reading never writes (a stamped
+// "[]" on a fresh device used to win over the whole cloud account).
+if (!tasks)     tasks = SEED_TASKS;
+if (!bigProjs)  bigProjs = SEED_PROJECTS;
+if (!teamItems) teamItems = SEED_TEAM;
+if (!completed) completed = SEED_COMPLETED;
 
 // =============================================
 // TIMER STATE
@@ -20966,7 +21406,7 @@ document.addEventListener('keydown', e => {
 
 function reloadStateFromLocalStorage() {
   // Re-read all data from localStorage (which may have been populated from Supabase)
-  PROJECTS = load('wt_projects_meta', null) || DEFAULT_PROJECTS;
+  PROJECTS = load('wt_projects_meta', null) || JSON.parse(JSON.stringify(DEFAULT_PROJECTS));
   Object.keys(PROJECTS).forEach(k => {
     if (!PROJECTS[k].subCodes) PROJECTS[k].subCodes = [];
     if (!PROJECTS[k].tags) PROJECTS[k].tags = [];
@@ -21206,11 +21646,27 @@ function _migrateBigProjsToTasks() {
   return n;
 }
 
+// Project-store migrations, run AFTER the cloud merge and saved only when
+// they change something. Signed out, they write locally without stamping or
+// queueing (derivable defaults must never beat a cloud account later).
+// Skipped while signed in with a failed cloud pull (stale data must not be
+// promoted — same rule as _migrateBigProjsToTasks).
+function _runStartupMigrations() {
+  if (_currentUser && _cloudLoadFailed) return;
+  const run = () => {
+    if (migrateProjects()) saveProjects();
+    migrateXlsxAllocations();
+    reconcileProjOrder(true);
+  };
+  if (_currentUser) run(); else _quietly(run);
+}
+
 function initApp() {
   try {
     if (_currentUser) {
       reloadStateFromLocalStorage();
     }
+    _runStartupMigrations();
     _appInitialized = true;
     _auditBatonMirrors();   // heal any deliverable↔mirror drift before first render
     _migrateTaskWaitingNotes();   // fold legacy task "waiting" into notes (field retired Sep 2026)
