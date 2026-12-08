@@ -212,7 +212,10 @@ const SEED = {
   await pg.goto(APP, { waitUntil: 'domcontentloaded' });
   await pg.waitForTimeout(2200);
   const first = await pg.evaluate(() => ({ toasts: window.__toasts.slice(), mirrors: tasks.filter(t => t._deliverableId === '_r1' && !t.completed).length }));
-  await pg.evaluate(() => { localStorage.setItem('wt_tasks', JSON.stringify(tasks)); localStorage.setItem('wt_team', JSON.stringify(teamItems)); });
+  // Headless Chromium on file:// sometimes drops a just-written key across
+  // reload — carry the healed state over with an init script instead.
+  const carried = await pg.evaluate(() => ({ wt_tasks: JSON.stringify(tasks), wt_team: JSON.stringify(teamItems) }));
+  await pg.addInitScript(c => { for (const [k, v] of Object.entries(c)) localStorage.setItem(k, v); }, carried);
   await pg.reload({ waitUntil: 'domcontentloaded' });
   await pg.waitForTimeout(2200);
   const second = await pg.evaluate(() => ({ toasts: window.__toasts.slice(), mirrors: tasks.filter(t => t._deliverableId === '_r1' && !t.completed).length }));
