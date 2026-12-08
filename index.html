@@ -2169,8 +2169,6 @@
     grid-template-columns: 1fr 90px 90px 8px 75px 120px 30px !important;
   }
 
-  /* TEAM PERSON GROUP HEADER (legacy - replaced by .team-person-section-header) */
-  .team-person-header { display: none; }
 
   /* MANAGE PROJECTS */
   .proj-meta-row {
@@ -3573,8 +3571,8 @@ if (typeof XLSX === 'undefined') {
       </select>
       <select class="filter-select" id="filterWaiting">
         <option value="all">All tasks</option>
-        <option value="waiting">Waiting on...</option>
-        <option value="active">Not waiting</option>
+        <option value="waiting">Waiting on someone's step</option>
+        <option value="active">Not waiting on anyone</option>
       </select>
       <!-- Brain Dump disabled — re-enable by removing display:none -->
       <button class="btn" onclick="openBrainDumpModal()" style="display:none;border-color:#7c3aed;color:#a78bfa;" title="AI-powered task import from free text">⚡ Brain Dump</button>
@@ -3815,7 +3813,7 @@ if (typeof XLSX === 'undefined') {
 <!-- UNDO TOAST -->
 <div id="undoToast" style="display:none;position:fixed;bottom:24px;left:50%;transform:translateX(-50%);background:var(--bg3);border:1px solid var(--border);border-radius:6px;padding:8px 16px;align-items:center;gap:10px;z-index:9999;font-size:12px;color:var(--text2);box-shadow:0 4px 12px #0006;">
   <span id="undoToastMsg"></span>
-  <button class="btn" id="undoToastBtn" onclick="undoRecurAction()" style="padding:3px 10px;font-size:11px;">↩ Undo</button>
+  <button class="btn" id="undoToastBtn" onclick="_undoLast()" style="padding:3px 10px;font-size:11px;">↩ Undo</button>
 </div>
 
 <!-- SYNC STATUS TOAST -->
@@ -4683,7 +4681,7 @@ if (typeof XLSX === 'undefined') {
       Found <span id="archiveProjSummary" style="color:var(--warn);font-weight:600;"></span>. Past time logs and completed items are always preserved.
     </div>
     <div style="font-size:12px;color:var(--text2);margin-bottom:14px;line-height:1.5;">
-      Choose what to do with future-dated open work on this project:
+      Choose what to do with the open work on this project — overdue, undated and upcoming alike:
     </div>
     <div style="display:flex;flex-direction:column;gap:8px;">
       <button class="btn" onclick="_confirmArchive('keep')" style="text-align:left;padding:10px 14px;">
@@ -4696,7 +4694,7 @@ if (typeof XLSX === 'undefined') {
       </button>
       <button class="btn" onclick="_confirmArchive('delete')" style="text-align:left;padding:10px 14px;color:var(--danger);">
         <div style="font-weight:600;">Delete forever</div>
-        <div style="font-size:11px;color:var(--text3);">Permanently removes the future-dated items. Past completed items are not affected.</div>
+        <div style="font-size:11px;color:var(--text3);">Permanently removes the open items. Completed items and logged time are not affected.</div>
       </button>
     </div>
     <div class="modal-actions" style="border-top:1px solid var(--border);padding-top:12px;margin-top:16px;">
@@ -5956,11 +5954,68 @@ function updateSubCode(projKey, scId, field, val) {
   saveProjects();
 }
 
+// What still uses a sub-code: items on it (open / done), stickies on its
+// board, logged entries and allocation cells.
+function _subCodeUsage(projKey, scId) {
+  const u = { open: 0, done: 0, cards: 0, logged: 0, allocs: 0 };
+  tasks.forEach(t => { if (t.project === projKey && t.subCode === scId) t.completed ? u.done++ : u.open++; });
+  bigProjs.forEach(bp => {
+    if (bp.project !== projKey) return;
+    (bp.sessions || []).forEach(s => {
+      const ssc = s.subCode || bp.defaultSubCode || '';
+      if (ssc === scId) s.done ? u.done++ : u.open++;
+      (s.subtasks || []).forEach(st => { if ((st.subCode || ssc) === scId) st.done ? u.done++ : u.open++; });
+    });
+  });
+  teamItems.forEach(d => { if (d.project === projKey && d.subCode === scId) d.status === 'complete' ? u.done++ : u.open++; });
+  const bIds = new Set(boards.filter(b => b.projKey === projKey && b.scId === scId).map(b => b.id));
+  u.cards = boardCards.filter(c => bIds.has(c.boardId)).length;
+  u.logged = completed.filter(e => e.project === projKey && e.subCode === scId).length;
+  u.allocs = Object.keys(allocations).filter(k => k.startsWith(projKey + '|' + scId + '|')).length;
+  return u;
+}
+
+// The one way to delete a sub-code (Manage Projects ✕ and the ☰ List popup).
+// Asks first when anything uses it, and is undoable. Nothing is rewritten:
+// items keep pointing at the removed code (☰ List shows them under a
+// "Removed sub-code" group), its board, allocations and logged time stay
+// attached, so Undo — or Restore in the sub-code manager — puts it all back.
 function deleteSubCode(projKey, scId) {
-  if (!PROJECTS[projKey]) return;
-  PROJECTS[projKey].subCodes = (PROJECTS[projKey].subCodes || []).filter(s => s.id !== scId);
-  saveProjects();
-  renderProjectMetaList();
+  const proj = PROJECTS[projKey];
+  if (!proj) return;
+  const idx = (proj.subCodes || []).findIndex(s => s.id === scId);
+  if (idx < 0) return;
+  const sc = proj.subCodes[idx];
+  const name = sc.label || sc.code || 'this sub-code';
+  const u = _subCodeUsage(projKey, scId);
+  const items = u.open + u.done;
+  if (items || u.cards || u.logged || u.allocs) {
+    const bits = [];
+    if (items) bits.push(`${items} item${items > 1 ? 's' : ''}${u.open ? ` (${u.open} open)` : ''}`);
+    if (u.cards) bits.push(`${u.cards} sticky note${u.cards > 1 ? 's' : ''} on its board`);
+    if (u.logged) bits.push(`${u.logged} logged time entr${u.logged > 1 ? 'ies' : 'y'}`);
+    if (u.allocs) bits.push(`${u.allocs} month${u.allocs > 1 ? 's' : ''} of budget`);
+    if (!confirm(`Delete sub-code "${name}"?\n\nIt is used by ${bits.join(', ')}.\n\nNothing is deleted with it: its items stay in ☰ List under "Removed sub-code" until you move them, and logged time is untouched. You can undo this right after.`)) return;
+  }
+  const staleKey = projKey + '|' + scId;
+  const wasStale = _staleSubCodes.has(staleKey);
+  const refresh = () => {
+    save('wt_stale_subcodes', [..._staleSubCodes]);
+    saveProjects();
+    _invalidatePlannedCache();
+    if (document.getElementById('projectMetaList')) renderProjectMetaList();
+    renderProjects(); renderTasks(); renderAllocations();
+  };
+  _performDelete(`Sub-code "${name}" deleted`, () => {
+    proj.subCodes = (proj.subCodes || []).filter(s => s.id !== scId);
+    _staleSubCodes.delete(staleKey);
+    refresh();
+  }, () => {
+    proj.subCodes = proj.subCodes || [];
+    if (!proj.subCodes.some(s => s.id === scId)) proj.subCodes.splice(Math.min(idx, proj.subCodes.length), 0, sc);
+    if (wasStale) _staleSubCodes.add(staleKey);
+    refresh();
+  });
 }
 
 // Project tag helpers (abbreviations for brain dump matching)
@@ -7372,8 +7427,11 @@ function renderTasks() {
   });
   if (fPri !== 'all') visible = visible.filter(t => t.priority === fPri);
   if (fProj !== 'all') visible = visible.filter(t => t.project === fProj);
-  if (fWait === 'waiting') visible = visible.filter(t => t.waiting);
-  if (fWait === 'active') visible = visible.filter(t => !t.waiting);
+  // "Waiting on someone" = the task's next open step belongs to someone else
+  // (_taskWaitingOn — the same rule as the row's ⏳ chip). Tasks have no
+  // waiting field any more (retired Sep 2026).
+  if (fWait === 'waiting') visible = visible.filter(t => _taskWaitingOn(t).length > 0);
+  if (fWait === 'active') visible = visible.filter(t => _taskWaitingOn(t).length === 0);
 
   // ── build a flat list of all items (tasks + sessions + subtasks) ──
   const allItems = [];
@@ -7387,7 +7445,8 @@ function renderTasks() {
     if (fPri !== 'all' && t.priority !== fPri) return;
     (t.blocks || []).forEach(b => {
       if (b.done || !_stepWho(b).includes('Me')) return;
-      if (search && !((b.desc || '').toLowerCase().includes(search) || t.name.toLowerCase().includes(search))) return;
+      if (fWait !== 'all' && (fWait === 'waiting') !== (_stepWaitingOn(t, b.id).length > 0)) return;
+      if (search &&!((b.desc || '').toLowerCase().includes(search) || t.name.toLowerCase().includes(search))) return;
       const d = b.date || t.workDate || t.due || null;
       allItems.push({ _type: 'block', task: t, block: b, _date: d, _occurrenceDate: d, _deadline: (t.due && d && t.due !== d) ? t.due : null });
     });
@@ -8854,60 +8913,54 @@ function saveEditTask() {
 }
 let _stepHandoffNote = '';
 
-// ── undo stack ──
-const recurUndoStack = [];
+// ── Undo: ONE slot for every undoable action ──
+// Deletes (_performDelete) and recurrence edits (pushRecurUndo) share a single
+// slot, so the ↩ Undo button and Ctrl+Z always undo the most recent action —
+// the one the visible toast names — and an expired toast undoes nothing.
+// Each action registers its own restore function; the slot just calls it.
+let _undoSlot = null;   // { label, restore }
 
-function pushRecurUndo(label, taskId, prevDue, prevRecurrence) {
-  recurUndoStack.push({ label, taskId, prevDue, prevRecurrence: JSON.parse(JSON.stringify(prevRecurrence || null)) });
-  showUndoToast(label);
-}
-
-function showUndoToast(label) {
+function _registerUndo(label, restore) {
+  _undoSlot = { label, restore };
   const toast = document.getElementById('undoToast');
   document.getElementById('undoToastMsg').textContent = label;
+  document.getElementById('undoToastBtn').onclick = _undoLast;
   toast.style.display = 'flex';
-  clearTimeout(showUndoToast._t);
-  showUndoToast._t = setTimeout(() => { toast.style.display = 'none'; }, 6000);
-}
-
-function undoRecurAction() {
-  const action = recurUndoStack.pop();
-  if (!action) return;
-  const task = tasks.find(t => t.id === action.taskId);
-  if (task) { task.due = action.prevDue; task.recurrence = action.prevRecurrence; }
-  save('wt_tasks', tasks);
-  renderTasks(); renderTimesheet();
-  if (recurUndoStack.length) showUndoToast(recurUndoStack[recurUndoStack.length - 1].label);
-  else document.getElementById('undoToast').style.display = 'none';
-}
-
-// ── General delete undo system ──
-let _deleteUndo = null;
-
-function _performDelete(label, doDelete, doRestore) {
-  doDelete();
-  _deleteUndo = { label, doRestore };
-  const toast = document.getElementById('undoToast');
-  const msgEl = document.getElementById('undoToastMsg');
-  const btn = document.getElementById('undoToastBtn');
-  msgEl.textContent = label;
-  btn.onclick = _undoDelete;
-  toast.style.display = 'flex';
-  clearTimeout(_performDelete._t);
-  _performDelete._t = setTimeout(() => {
-    if (_deleteUndo && _deleteUndo.label === label) _deleteUndo = null;
+  const mine = _undoSlot;
+  clearTimeout(_registerUndo._t);
+  _registerUndo._t = setTimeout(() => {
+    if (_undoSlot === mine) _undoSlot = null;
     toast.style.display = 'none';
-    btn.onclick = undoRecurAction;
   }, 8000);
 }
 
-function _undoDelete() {
-  if (!_deleteUndo) return;
-  _deleteUndo.doRestore();
-  _deleteUndo = null;
+function _undoLast() {
+  const action = _undoSlot;
+  _undoSlot = null;
+  clearTimeout(_registerUndo._t);
   document.getElementById('undoToast').style.display = 'none';
-  document.getElementById('undoToastBtn').onclick = undoRecurAction;
+  if (action) action.restore();
 }
+
+function pushRecurUndo(label, taskId, prevDue, prevRecurrence) {
+  const prevRec = JSON.parse(JSON.stringify(prevRecurrence || null));
+  _registerUndo(label, () => {
+    const task = tasks.find(t => t.id === taskId);
+    if (task) { task.due = prevDue; task.recurrence = prevRec; }
+    save('wt_tasks', tasks);
+    renderTasks(); renderTimesheet(); renderCapacity();
+  });
+}
+
+// Kept for any caller that only wants the toast's undo behaviour.
+function undoRecurAction() { _undoLast(); }
+
+function _performDelete(label, doDelete, doRestore) {
+  doDelete();
+  _registerUndo(label, doRestore);
+}
+
+function _undoDelete() { _undoLast(); }
 
 function skipRecurOccurrence(taskId, occurrenceDate) {
   const task = tasks.find(t => t.id === taskId);
@@ -10870,15 +10923,27 @@ function _boardNewTask(board, name, extra) {
     timer: 0, timerStart: null, completed: false, inbox: true, createdAt: today()
   }, extra || {});
 }
+// A task name from a line of sticky text: at most 160 characters, shortened
+// with … (the caller keeps the full text in the task's notes).
+function _boardTaskName(line) {
+  const t = String(line || '').trim();
+  return t.length > 160 ? t.slice(0, 159).trimEnd() + '…' : t;
+}
 function boardPromoteCard(cardId) {
   const c = boardCards.find(k => k.id === cardId); if (!c || c.kind !== 'note') return null;
   const board = boards.find(b => b.id === c.boardId); if (!board) return null;
-  const lines = (c.text || '').split('\n').map(x => x.trim()).filter(Boolean);
-  const name = (lines[0] || '').slice(0, 160);
+  // Nothing on the sticky is lost: the name is its first line (shortened
+  // with … when too long) and every other line goes to the notes — the WHOLE
+  // text when the first line had to be shortened. Lines join with " · "
+  // because the task form's notes box is one line (it would drop line breaks).
+  const lines = String(c.text || '').split('\n').map(x => x.trim()).filter(Boolean);
+  const first = lines[0] || '';
+  const name = _boardTaskName(first);
   if (!name) { showSyncToast('Write something on the sticky first.', 'warn'); return null; }
+  const notes = (name === first ? lines.slice(1) : lines).join(' · ');
   const quad = _boardQuadOf(c);
   const wasDelegate = !!c.delegate;
-  const t = _boardNewTask(board, name, { priority: _boardQuadPriority(quad), notes: lines.slice(1).join(' · ').slice(0, 1000), _boardCard: c.id });
+  const t = _boardNewTask(board, name, { priority: _boardQuadPriority(quad), notes, _boardCard: c.id });
   tasks.unshift(t); save('wt_tasks', tasks);
   c.kind = 'ref'; c.ref = { type: 'task', id: t.id, label: name }; c.text = ''; c.color = 'white'; c.delegate = false; c.updatedAt = today();
   _boardSave('wt_board_cards');
@@ -10897,9 +10962,11 @@ function boardPromoteCard(cardId) {
 function _boardTaskFromSelection(cardId, selText) {
   const c = boardCards.find(k => k.id === cardId); if (!c) return null;
   const board = boards.find(b => b.id === c.boardId); if (!board) return null;
-  const name = String(selText || '').replace(/\s+/g, ' ').trim().slice(0, 160);
+  const sel = String(selText || '').replace(/\s+/g, ' ').trim();
+  const name = _boardTaskName(sel);
   if (!name) { showSyncToast('Highlight the words that are the task, then click ✂ Task from selection.', 'warn'); return null; }
-  const t = _boardNewTask(board, name, { notes: c.kind === 'meeting' && c.date ? 'From meeting ' + fmtDate(c.date) : '', _boardCard: c.id });
+  const fromMtg = c.kind === 'meeting' && c.date ? 'From meeting ' + fmtDate(c.date) : '';
+  const t = _boardNewTask(board, name, { notes: name === sel ? fromMtg : [fromMtg, sel].filter(Boolean).join(' · '), _boardCard: c.id });
   tasks.unshift(t); save('wt_tasks', tasks);
   boardAddCard(board.id, { kind: 'ref', ref: { type: 'task', id: t.id, label: name } });
   renderTasks(); updateHeaderMeta();
@@ -11586,10 +11653,6 @@ function _toggleProjShowCompleted() {
   renderProjects();
 }
 
-function _toggleProjHorizon() {
-  _projHorizon = _projHorizon === 'all' ? '30d' : 'all';
-  renderProjects();
-}
 function _setProjHorizon(val) {
   _projHorizon = val;
   renderProjects();
@@ -11911,6 +11974,19 @@ function renderProjCodeContent(projKey) {
   const inactiveSubs = subCodes.filter(sc => sc.active === false);
   activeSubs.forEach(sc => sections.push({ scId: sc.id, label: sc.label || sc.code, code: sc.code }));
   inactiveSubs.forEach(sc => sections.push({ scId: sc.id, label: sc.label || sc.code, code: sc.code, _inactive: true }));
+  // Items whose sub-code was deleted keep pointing at it (so Undo, and the
+  // sub-code manager's Restore, put them straight back). They are never
+  // hidden: each removed code gets its own plainly labelled group.
+  const _knownSc = new Set(subCodes.map(sc => sc.id));
+  const _removedSc = [];
+  const _noteSc = id => { if (id && !_knownSc.has(id) && !_removedSc.includes(id)) _removedSc.push(id); };
+  projTasks.forEach(t => _noteSc(t.subCode));
+  projBigProjs.forEach(bp => bp.sessions.forEach(s => {
+    const ssc = s.subCode || bp.defaultSubCode || '';
+    _noteSc(ssc); (s.subtasks || []).forEach(st => _noteSc(st.subCode || ssc));
+  }));
+  projTeamItems.forEach(ti => _noteSc(ti.subCode));
+  _removedSc.forEach(id => sections.push({ scId: id, label: 'Removed sub-code — move these items to a current one', code: '', _inactive: true, _removed: true }));
 
   // Allocation meter state (per project view)
   const _allocMeterMonth = _projAllocMonth[projKey] || today().slice(0, 7);
@@ -11930,7 +12006,7 @@ function renderProjCodeContent(projKey) {
 
     // Allocation meter for this subcode
     let meterHtml = '';
-    if (sec.scId) {
+    if (sec.scId && !sec._removed) {
       // Check allocation by subcode ID; also fall back to project-level (empty scId)
       // if this is the only active subcode and no ID-specific allocation exists
       const _activeCount = activeSubs.length;
@@ -11979,23 +12055,23 @@ function renderProjCodeContent(projKey) {
       }
     }
 
-    const isDraggable = !!sec.scId; // "Unassigned" is not draggable
+    const isDraggable = !!sec.scId && !sec._removed; // "Unassigned" / removed groups are not draggable
     html += `<div class="subcode-section" ${isDraggable ? `draggable="true" data-sc-id="${sec.scId}"
       ondragstart="_dragSrcScId='${sec.scId}';_dragSrcScProj='${projKey}';event.dataTransfer.effectAllowed='move';this.style.opacity='0.4';"
       ondragend="this.style.opacity='';"
       ondragover="event.preventDefault();this.classList.add('drag-over-sc');"
       ondragleave="this.classList.remove('drag-over-sc');"
-      ondrop="event.preventDefault();this.classList.remove('drag-over-sc');_dropScReorder('${projKey}','${sec.scId}');"` : ''}${sec._inactive ? ' style="opacity:0.45;"' : ''}>
-      <div class="subcode-header" style="border-top:3px solid ${sec._inactive ? 'var(--border)' : color};" onclick="toggleSubSection('${sectionKey}')">
+      ondrop="event.preventDefault();this.classList.remove('drag-over-sc');_dropScReorder('${projKey}','${sec.scId}');"` : ''}${sec._inactive && !sec._removed ? ' style="opacity:0.45;"' : ''}>
+      <div class="subcode-header" style="border-top:3px solid ${sec._removed ? 'var(--warn)' : sec._inactive ? 'var(--border)' : color};" onclick="toggleSubSection('${sectionKey}')">
         ${isDraggable ? '<span class="subcode-drag-handle" title="Drag to reorder">⠿</span>' : ''}
         <span class="subcode-chevron${isCollapsed ? '' : ' open'}">›</span>
-        <span style="color:${sec._inactive ? 'var(--text3)' : 'var(--text)'};">${sec.scId && proj.billingCode ? '<span style="color:' + (sec._inactive ? 'var(--text3)' : color) + ';font-weight:700;">' + escHtml(proj.billingCode) + '</span> — ' : ''}${sec.scId ? `<span class="subcode-label-clickable" onclick="event.stopPropagation();_openScPopup(event,'${projKey}','${sec.scId}')">${escHtml(sec.label)}</span>` : escHtml(sec.label)}${sec._inactive ? ' <span style="font-size:9px;color:var(--text3);font-style:italic;">(inactive)</span>' : ''}</span>
+        <span style="color:${sec._inactive ? 'var(--text3)' : 'var(--text)'};">${sec.scId && !sec._removed && proj.billingCode ? '<span style="color:' + (sec._inactive ? 'var(--text3)' : color) + ';font-weight:700;">' + escHtml(proj.billingCode) + '</span> — ' : ''}${sec.scId && !sec._removed ? `<span class="subcode-label-clickable" onclick="event.stopPropagation();_openScPopup(event,'${projKey}','${sec.scId}')">${escHtml(sec.label)}</span>` : escHtml(sec.label)}${sec._inactive && !sec._removed ? ' <span style="font-size:9px;color:var(--text3);font-style:italic;">(inactive)</span>' : ''}</span>
         ${meterHtml}
         <span class="subcode-count">${openCount} open / ${totalCount} total</span>
       </div>`;
 
     if (!isCollapsed) {
-      html += `<div class="subcode-body" data-drop-sc="${sec.scId}" data-drop-proj="${projKey}"
+      html += sec._removed ? '<div class="subcode-body">' : `<div class="subcode-body" data-drop-sc="${sec.scId}" data-drop-proj="${projKey}"
         ondragover="event.preventDefault();this.classList.add('drag-target');"
         ondragleave="this.classList.remove('drag-target');"
         ondrop="event.preventDefault();this.classList.remove('drag-target');dropItemToSubCode('${projKey}','${sec.scId}');">`;
@@ -12275,42 +12351,32 @@ function toggleArchivedSection() {
 }
 
 // ── Archive (close-out) flow ──
-// Collect every future-dated, undone item attached to a project. Used to ask the user
-// what to do with them when archiving.
+// Collect EVERY open item attached to a project — future-dated, overdue and
+// undated alike (Dec 2026: only future-dated work used to be offered, so
+// Mark complete left overdue/undated items open under an archived project,
+// where their time could no longer be logged). Used to ask the user what to
+// do with them when archiving.
 function _findFutureWorkForProject(projKey) {
-  const todayStr = today();
   const result = { tasks: [], sessions: [], subtasks: [], teamItems: [] };
 
   tasks.forEach(t => {
-    if (t.project !== projKey || t.completed) return;
-    const futureDate = (t.due && t.due >= todayStr)
-      || (t.workDate && t.workDate >= todayStr)
-      || (t.allocMonth && t.allocMonth >= todayStr.slice(0, 7));
-    const isRecurring = !!t.recurrence;
-    if (futureDate || isRecurring) result.tasks.push(t);
+    if (t.project === projKey && !t.completed) result.tasks.push(t);
   });
 
   bigProjs.forEach(bp => {
     if (bp.project !== projKey) return;
     (bp.sessions || []).forEach(s => {
       if (s.done) return;
-      const futureDate = (s.date && s.date >= todayStr)
-        || (s.allocMonth && s.allocMonth >= todayStr.slice(0, 7));
-      const isRecurring = !!s.recurrence;
-      if (futureDate || isRecurring) result.sessions.push({ bp, session: s });
+      result.sessions.push({ bp, session: s });
       (s.subtasks || []).forEach(st => {
-        if (st.done) return;
-        const stFuture = (st.date && st.date >= todayStr)
-          || (st.allocMonth && st.allocMonth >= todayStr.slice(0, 7));
-        if (stFuture) result.subtasks.push({ bp, session: s, subtask: st });
+        if (!st.done) result.subtasks.push({ bp, session: s, subtask: st });
       });
     });
   });
 
   if (Array.isArray(teamItems)) {
     teamItems.forEach(ti => {
-      if (ti.project !== projKey || ti.status === 'complete') return;
-      if (ti.due && ti.due >= todayStr) result.teamItems.push(ti);
+      if (ti.project === projKey && ti.status !== 'complete') result.teamItems.push(ti);
     });
   }
 
@@ -12346,13 +12412,13 @@ function archiveProject(projKey) {
   if (!modal) {
     // Fallback to confirm if modal isn't in the DOM yet
     const summary = _futureWorkSummary(work);
-    if (confirm(`Archive "${proj.label}"?\n\nFound ${summary} dated forward. They'll be kept as-is by default — visit each item to clean up later.\n\nProceed?`)) {
+    if (confirm(`Archive "${proj.label}"?\n\nFound ${summary} still open. They'll be kept as-is by default — visit each item to clean up later.\n\nProceed?`)) {
       _commitArchive(projKey, 'keep');
     }
     return;
   }
   document.getElementById('archiveProjName').textContent = proj.label;
-  document.getElementById('archiveProjSummary').textContent = _futureWorkSummary(work) + ' dated forward';
+  document.getElementById('archiveProjSummary').textContent = _futureWorkSummary(work) + ' still open';
   modal.style.display = 'flex';
 }
 
@@ -12433,6 +12499,19 @@ function _commitArchive(projKey, action) {
   if (typeof renderTimesheet === 'function') renderTimesheet();
   if (_supabase && _currentUser) syncToCloud();
   showSyncToast(`Archived ${proj.label}`, 'success');
+  // "Delete forever" now reaches overdue and undated work too — keep it undoable.
+  if (action === 'delete' && (work.tasks.length || work.sessions.length || work.subtasks.length || work.teamItems.length)) {
+    _registerUndo(`Archived ${proj.label} and deleted its open items`, () => {
+      work.tasks.forEach(t => { if (!tasks.includes(t)) tasks.push(t); });
+      work.sessions.forEach(({ bp, session }) => { if (!bp.sessions.includes(session)) bp.sessions.push(session); });
+      work.subtasks.forEach(({ session, subtask }) => { session.subtasks = session.subtasks || []; if (!session.subtasks.includes(subtask)) session.subtasks.push(subtask); });
+      work.teamItems.forEach(ti => { if (!teamItems.includes(ti)) teamItems.push(ti); });
+      delete proj.archivedAt;
+      save('wt_tasks', tasks); save('wt_bigprojs', bigProjs); save('wt_team', teamItems); saveProjects();
+      _invalidatePlannedCache();
+      populateProjectSelects(); renderTasks(); renderProjects(); renderAllocations(); renderCapacity(); renderTeam(); renderTimesheet();
+    });
+  }
 }
 
 function unarchiveProject(projKey) {
@@ -12671,20 +12750,6 @@ function openAddTaskForProject(projKey, scId) {
 let _addTaskForProject = null;
 
 // ── Task helpers for projects view ──
-function toggleTaskFromProjects(taskId) {
-  const t = tasks.find(t => t.id === taskId);
-  if (!t) return;
-  if (t.completed) {
-    t.completed = false;
-  } else {
-    t.completed = true;
-    t.dateCompleted = today();
-  }
-  save('wt_tasks', tasks);
-  renderProjects();
-  renderTasks();
-}
-
 function deleteTaskFromProjects(taskId) {
   const deleted = tasks.find(t => t.id === taskId);
   if (!deleted) return;
@@ -12837,6 +12902,8 @@ function setPersonWeeklyCap(p, h) {
   save('wt_person_capacity', _personCapacity);
   renderTeam();
 }
+// The people list addresses a person by index (names never ride in handlers).
+function setPersonWeeklyCapByIdx(idx, h) { if (PERSONS[idx] !== undefined) setPersonWeeklyCap(PERSONS[idx], h); }
 function _setTeamBoardFilter(f) { _teamBoardFilter = (_teamBoardFilter === f ? 'all' : f); renderTeam(); }
 function _setTeamBoardSort(m) { _teamBoardSort = m; save('wt_team_board_sort', m); renderTeam(); }
 function _toggleTeamHideTasks() { _teamHideDelegatedTasks = !_teamHideDelegatedTasks; save('wt_team_hide_tasks', _teamHideDelegatedTasks); renderTeam(); }
@@ -12854,10 +12921,6 @@ function _setTeamBoardPerson(v) {
   _teamBoardPerson = v;
   save('wt_team_board_person', v);
   renderTeam();
-}
-// Back-compat shim for any lingering callers
-function toggleTeamGroupByPerson() {
-  setTeamView(_teamViewMode === 'person' ? 'list' : 'person');
 }
 
 // ── Per-person status overlay ──
@@ -13278,7 +13341,7 @@ function renderTeam() {
       let html = `<div class="team-person-header" onclick="_toggleTeamPersonCollapse('${person.replace(/'/g,"\\'").replace(/"/g,'&quot;')}')">
         <span class="team-person-chevron${isCollapsed ? '' : ' open'}">›</span>
         <span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:${pc.bg};border:1px solid ${pc.border};"></span>
-        <span class="team-person-name">${escHtml(person)}</span>
+        <span class="team-person-name">${escHtml(_relayWho(person))}</span>
         <span class="team-person-count">${activeItems.length} active${completedItems.length ? ' · ' + completedItems.length + ' done' : ''}</span>
       </div>`;
 
@@ -13785,7 +13848,12 @@ function _auditBatonMirrors() {
     const cur = relayStage(item);
     if (!cur || cur.who !== 'Me') return;
     const mt = item.reviewTaskId ? tasks.find(t => t.id === item.reviewTaskId) : null;
-    if (!mt || mt.completed) { _relaySync(item, null); created++; }
+    if (!mt || mt.completed) {
+      _relaySync(item, null);
+      // Count only a repair that actually happened (an open mirror now exists).
+      const now = item.reviewTaskId ? tasks.find(t => t.id === item.reviewTaskId) : null;
+      if (now && !now.completed) created++;
+    }
   });
   tasks.forEach(t => {
     if (!t._deliverableId || t.completed) return;
@@ -13799,9 +13867,13 @@ function _auditBatonMirrors() {
     save('wt_tasks', tasks);
     save('wt_team', teamItems);
     const bits = [];
-    if (created) bits.push(`${created} of your relay leg${created > 1 ? 's' : ''} restored to My Tasks`);
-    if (closed) bits.push(`${closed} stale mirror task${closed > 1 ? 's' : ''} cleared`);
-    showSyncToast('Baton sync: ' + bits.join(' · ') + '.', 'success');
+    if (created) bits.push(created === 1
+      ? 'A deliverable step that is yours was missing from My Tasks — added it back.'
+      : `${created} deliverable steps that are yours were missing from My Tasks — added them back.`);
+    if (closed) bits.push(closed === 1
+      ? 'Closed 1 My Tasks item for a deliverable that has moved on.'
+      : `Closed ${closed} My Tasks items for deliverables that have moved on.`);
+    showSyncToast(bits.join(' '), 'success');
   }
 }
 
@@ -14179,13 +14251,6 @@ function openNotesFor(type, id, projId, sessionId) {
   }
   openNotesPopup({ type, id, projId, sessionId }, title, text);
 }
-
-function toggleTeamNotes(id) {
-  const el = document.getElementById(`team-notes-${id}`);
-  if (el) el.classList.toggle('open');
-}
-
-function populateOwnerSelects() {}
 
 function populateTeamOwnerPills(containerId, selected) {
   const current = !selected ? [] : Array.isArray(selected) ? selected : [selected];
@@ -17094,21 +17159,6 @@ function _getOrphanedSubCodes(projKey, year) {
   return Object.keys(orphaned);
 }
 
-// Reactivate a discontinued sub-code — re-add it to project metadata
-function reactivateSubCode(projKey, scId) {
-  const proj = PROJECTS[projKey];
-  if (!proj) return;
-  if ((proj.subCodes || []).find(s => s.id === scId)) return; // already active
-  const label = prompt('Enter a label for this sub-code:');
-  if (!label) return;
-  if (!proj.subCodes) proj.subCodes = [];
-  const num = proj.subCodes.length + 1;
-  proj.subCodes.push({ id: scId, code: String(num), label: label });
-  saveProjects();
-  renderAllocations();
-  renderProjects();
-}
-
 function allocGetActuals(projKey, scId, yearMonth) {
   const idx = _getActualsIndex();
   return idx.bySubCode[projKey + '|' + (scId || '') + '|' + yearMonth] || 0;
@@ -17763,35 +17813,8 @@ function _scPopupDelete() {
   if (!_scPopupState) return;
   const { projKey, scId } = _scPopupState;
   _scPopupClose();
-  // Use existing delete with undo
-  const proj = PROJECTS[projKey];
-  if (!proj) return;
-  const sc = (proj.subCodes || []).find(s => s.id === scId);
-  if (!sc) return;
-  const snap = JSON.parse(JSON.stringify(sc));
-  _performDelete(`Sub-code "${sc.label}" deleted`, () => {
-    proj.subCodes = (proj.subCodes || []).filter(s => s.id !== scId);
-    // Move items to unassigned
-    tasks.forEach(t => { if (t.project === projKey && t.subCode === scId) t.subCode = ''; });
-    bigProjs.forEach(bp => {
-      if (bp.project === projKey) {
-        bp.sessions.forEach(s => {
-          if (s.subCode === scId) s.subCode = '';
-          (s.subtasks || []).forEach(st => { if (st.subCode === scId) st.subCode = ''; });
-        });
-      }
-    });
-    teamItems.forEach(ti => { if (ti.project === projKey && ti.subCode === scId) ti.subCode = ''; });
-    _staleSubCodes.delete(projKey + '|' + scId);
-    save('wt_stale_subcodes', [..._staleSubCodes]);
-    save('wt_tasks', tasks); save('wt_bigprojs', bigProjs); save('wt_team', teamItems);
-    saveProjects(); renderProjects(); renderTasks();
-  }, () => {
-    proj.subCodes.push(snap);
-    // Restore item assignments
-    tasks.forEach(t => { if (t.project === projKey && t.subCode === '') t.subCode = scId; });
-    saveProjects(); save('wt_tasks', tasks); renderProjects(); renderTasks();
-  });
+  // Same path as Manage Projects ✕: asks when used, undoable, items kept visible.
+  deleteSubCode(projKey, scId);
 }
 
 // ── Sub-code Manager (allocations project-level) ──
@@ -20897,14 +20920,9 @@ document.addEventListener('keydown', e => {
 
   // Ctrl/Cmd+Z: undo last delete
   if ((e.ctrlKey || e.metaKey) && e.key === 'z' && !e.shiftKey) {
-    if (_deleteUndo) {
+    if (_undoSlot) {
       e.preventDefault();
-      _undoDelete();
-      return;
-    }
-    if (recurUndoStack.length) {
-      e.preventDefault();
-      undoRecurAction();
+      _undoLast();
       return;
     }
   }
@@ -22502,22 +22520,61 @@ function updateProjectBillingCode(key, code) {
   saveProjects();
 }
 
+// Deleting a project: refused while it has open work (Archive closes a
+// project out properly); otherwise it warns with what still refers to it —
+// completed items, logged entries, sticky notes — and is undoable. History
+// is never rewritten: the ledger and completed items keep the project key.
 function deleteProjectCode(key) {
-  const using = tasks.filter(t => !t.completed && t.project === key).length;
-  const msg = using
-    ? `${using} active task(s) use this project code. Delete anyway? Tasks will keep the code but show no color.`
-    : `Delete project code "${PROJECTS[key].label}"?`;
+  const proj = PROJECTS[key];
+  if (!proj) return;
+  const label = proj.label || key;
+  const open = _findFutureWorkForProject(key);
+  const nOpen = open.tasks.length + open.sessions.length + open.subtasks.length + open.teamItems.length;
+  if (nOpen) {
+    showSyncToast(`"${label}" still has ${nOpen} open item${nOpen > 1 ? 's' : ''} (${_futureWorkSummary(open)}), so it can't be deleted. Use 📦 Archive to close it out — that deals with open work and keeps the history.`, 'warn');
+    return;
+  }
+  const doneItems = tasks.filter(t => t.project === key).length
+    + teamItems.filter(d => d.project === key).length
+    + bigProjs.filter(bp => bp.project === key).reduce((n, bp) => n + (bp.sessions || []).length, 0);
+  const logged = completed.filter(e => e.project === key).length;
+  const bIds = new Set(boards.filter(b => b.projKey === key).map(b => b.id));
+  const cards = boardCards.filter(c => bIds.has(c.boardId)).length;
+  const allocKeys = Object.keys(allocations).filter(k => k.startsWith(key + '|'));
+  const pAllocKeys = Object.keys(PERSON_ALLOCS).filter(k => { const p = k.split('|'); return p.length >= 4 && p[p.length - 3] === key; });
+  const bits = [];
+  if (doneItems) bits.push(`${doneItems} completed item${doneItems > 1 ? 's' : ''}`);
+  if (logged) bits.push(`${logged} logged time entr${logged > 1 ? 'ies' : 'y'}`);
+  if (cards) bits.push(`${cards} sticky note${cards > 1 ? 's' : ''}`);
+  if (allocKeys.length + pAllocKeys.length) bits.push(`${allocKeys.length + pAllocKeys.length} budget cell${allocKeys.length + pAllocKeys.length > 1 ? 's' : ''}`);
+  const msg = bits.length
+    ? `Delete project "${label}"?\n\nStill linked to it: ${bits.join(', ')}. Completed items and logged time stay as they are (they will show the raw code); its budgets are removed. You can undo this right after.\n\nTo keep it findable instead, use 📦 Archive.`
+    : `Delete project "${label}"?`;
   if (!confirm(msg)) return;
-  delete PROJECTS[key];
-  projOrder = projOrder.filter(k => k !== key);
-  // Clean up orphaned allocation data for this project
-  Object.keys(allocations).filter(k => k.startsWith(key + '|')).forEach(k => delete allocations[k]);
-  saveAllocations();
-  collapsedAllocProjs.delete(key);
-  saveProjects();
-  saveProjOrder();
-  renderProjectMetaList();
-  renderAllocations();
+  const snap = { proj, idx: projOrder.indexOf(key), allocs: {}, pAllocs: {}, collapsed: collapsedAllocProjs.has(key) };
+  allocKeys.forEach(k => { snap.allocs[k] = allocations[k]; });
+  pAllocKeys.forEach(k => { snap.pAllocs[k] = PERSON_ALLOCS[k]; });
+  const refresh = () => {
+    saveAllocations(); savePersonAllocs(); saveProjects(); saveProjOrder();
+    _invalidatePlannedCache();
+    renderProjectMetaList(); populateProjectSelects(); renderAllocations(); renderProjects(); renderTasks();
+  };
+  _performDelete(`Project "${label}" deleted`, () => {
+    delete PROJECTS[key];
+    projOrder = projOrder.filter(k => k !== key);
+    allocKeys.forEach(k => delete allocations[k]);
+    pAllocKeys.forEach(k => delete PERSON_ALLOCS[k]);
+    collapsedAllocProjs.delete(key);
+    if (selectedProjCode === key) selectedProjCode = null;
+    refresh();
+  }, () => {
+    PROJECTS[key] = snap.proj;
+    if (!projOrder.includes(key)) projOrder.splice(snap.idx < 0 ? projOrder.length : Math.min(snap.idx, projOrder.length), 0, key);
+    Object.assign(allocations, snap.allocs);
+    Object.assign(PERSON_ALLOCS, snap.pAllocs);
+    if (snap.collapsed) collapsedAllocProjs.add(key);
+    refresh();
+  });
 }
 
 function addNewProjectCode() {
@@ -22591,6 +22648,9 @@ function renderPersonMetaList() {
              onblur="updatePersonName(${idx}, this.value)"
              onkeydown="if(event.key==='Enter') this.blur()">
       ${_personColorCell(name, idx)}
+      <label style="display:inline-flex;align-items:center;gap:3px;font-size:10px;color:var(--text3);white-space:nowrap;" title="Hours a week this person can work — the timeline's &quot;who has room&quot; line uses it">
+        <input type="number" class="proj-meta-input" min="0" max="168" step="1" value="${personWeeklyCap(name)}" style="width:52px;flex:none;" onchange="setPersonWeeklyCapByIdx(${idx}, this.value)">h/wk
+      </label>
       <button class="row-edit-btn" onclick="deletePerson(${idx})" style="color:var(--danger);" title="Remove person">✕</button>
     </div>
   `).join('') : '<div style="font-size:12px;color:var(--text3);padding:8px 0;">No persons yet. Add one below.</div>');
@@ -22625,39 +22685,167 @@ function resetPersonColorByIdx(idx) {
   if (PERSONS[idx] !== undefined) resetPersonColor(PERSONS[idx]);
 }
 
+// Why a person name can't be used ('' = fine). Names are compared without
+// case so "priya" can't sit beside "Priya"; Me / KME are the owner's own
+// sentinel and display name, never a teammate.
+function _personNameProblem(name, exceptIdx) {
+  const n = (name || '').trim();
+  if (!n) return 'A person needs a name.';
+  if (/^(me|kme)$/i.test(n)) return `"${n}" is reserved for you — pick another name.`;
+  const clash = PERSONS.findIndex((p, i) => i !== exceptIdx && String(p).trim().toLowerCase() === n.toLowerCase());
+  if (clash >= 0) return `"${PERSONS[clash]}" is already on the list.`;
+  return '';
+}
+
 function addNewPerson() {
   const input = document.getElementById('newPersonName');
   const name = input.value.trim();
   if (!name) return;
-  if (!PERSONS.includes(name)) {
-    PERSONS.push(name);
-    savePersons();
-  }
+  const problem = _personNameProblem(name, -1);
+  if (problem) return _formError('newPersonName', problem);
+  PERSONS.push(name);
+  savePersons();
   input.value = '';
   renderPersonMetaList();
 }
 
+// Rewrite every stored reference to a person in one pass. Stores holding a
+// person's name: tasks (delegatedTo, ownerStatus, ownerStatusAt — and the same
+// on each step), legacy sessions/subtasks (same fields) and big-project
+// members, deliverables (owner, owners, activeOwner, delegatedTo, ownerStatus,
+// ownerStatusAt, relay[].who, relayLog[].from/to, handoffLog[].from/to),
+// wt_person_allocs keys (person|projKey|scId|ym — parsed from the END, since
+// a name may contain '|'), wt_person_colors, wt_person_capacity, and the
+// device-local wt_team_board_person. The ledger (wt_completed) holds no names.
+function _renamePersonEverywhere(oldN, newN) {
+  const swap = v => (v === oldN ? newN : v);
+  const swapMap = m => {
+    if (m && typeof m === 'object' && Object.prototype.hasOwnProperty.call(m, oldN)) { m[newN] = m[oldN]; delete m[oldN]; }
+  };
+  const people = o => {
+    if (!o) return;
+    if (Array.isArray(o.delegatedTo)) o.delegatedTo = o.delegatedTo.map(swap);
+    else if (o.delegatedTo === oldN) o.delegatedTo = newN;
+    swapMap(o.ownerStatus); swapMap(o.ownerStatusAt);
+  };
+  tasks.forEach(t => { people(t); (t.blocks || []).forEach(people); });
+  bigProjs.forEach(bp => {
+    if (Array.isArray(bp.members)) bp.members = bp.members.map(swap);
+    (bp.sessions || []).forEach(se => { people(se); (se.subtasks || []).forEach(people); });
+  });
+  teamItems.forEach(d => {
+    if ('owner' in d) d.owner = swap(d.owner);
+    if (Array.isArray(d.owners)) d.owners = d.owners.map(swap);
+    if ('activeOwner' in d) d.activeOwner = swap(d.activeOwner);
+    (d.relay || []).forEach(st => { st.who = swap(st.who); });
+    (d.relayLog || []).forEach(e => { if ('from' in e) e.from = swap(e.from); if ('to' in e) e.to = swap(e.to); });
+    (d.handoffLog || []).forEach(e => { if ('from' in e) e.from = swap(e.from); if ('to' in e) e.to = swap(e.to); });
+    people(d);
+  });
+  const allocs = {};
+  Object.keys(PERSON_ALLOCS).forEach(k => {
+    const parts = k.split('|');
+    let nk = k;
+    if (parts.length >= 4 && parts.slice(0, -3).join('|') === oldN) nk = [newN, ...parts.slice(-3)].join('|');
+    allocs[nk] = (nk in allocs) ? (Number(allocs[nk]) || 0) + (Number(PERSON_ALLOCS[k]) || 0) : PERSON_ALLOCS[k];
+  });
+  PERSON_ALLOCS = allocs;
+  swapMap(PERSON_COLORS);
+  swapMap(_personCapacity);
+  if (_collapsedTeamPersons.has(oldN)) { _collapsedTeamPersons.delete(oldN); _collapsedTeamPersons.add(newN); }
+  if (_teamBoardPerson === oldN) { _teamBoardPerson = newN; save('wt_team_board_person', newN); }
+  save('wt_tasks', tasks); save('wt_bigprojs', bigProjs); save('wt_team', teamItems);
+  savePersonAllocs(); savePersonColors(); save('wt_person_capacity', _personCapacity);
+  // Keep a Team filter that was showing this person on them.
+  const tf = document.getElementById('teamFilterPerson');
+  if (tf && tf.value === oldN) { const o = document.createElement('option'); o.value = newN; tf.appendChild(o); tf.value = newN; }
+}
+
 function updatePersonName(idx, name) {
   const old = PERSONS[idx];
-  if (!name.trim() || old === undefined) return;
-  const next = name.trim();
-  if (old !== next && PERSON_COLORS[old]) {
-    PERSON_COLORS[next] = PERSON_COLORS[old];
-    delete PERSON_COLORS[old];
-    savePersonColors();
+  if (old === undefined) return;
+  const next = String(name || '').trim();
+  if (next === old) return;
+  const problem = _personNameProblem(next, idx);
+  if (problem) {
+    showSyncToast(problem + ' The name was not changed.', 'warn');
+    renderPersonMetaList();            // put the old name back in the box
+    return;
   }
   PERSONS[idx] = next;
   savePersons();
+  _renamePersonEverywhere(old, next);
+  _invalidatePlannedCache();
+  renderPersonMetaList(); renderTasks(); renderTeam(); renderProjects();
+  showSyncToast(`Renamed ${old} to ${next} everywhere.`, 'success');
 }
 
+// Open work a person can't be removed from without reassigning it first: a
+// deliverable where they hold the current or a later relay stage, or a
+// non-relay deliverable they own.
+function _personBlockingItems(name) {
+  return teamItems.filter(d => {
+    if (d.status === 'complete') return false;
+    if (_isRelay(d)) return !_relayDone(d) && d.relay.slice(relayIdx(d)).some(st => st.who === name);
+    return (d.owners && d.owners.length ? d.owners : [d.owner]).includes(name);
+  });
+}
+
+// Removing a person: refused while they hold open deliverable work; otherwise
+// (after a warning with counts) they come off open tasks' and steps' people
+// lists. Completed items, done steps, relay history and the ledger keep the
+// name. Undo puts the person and every assignment back.
 function deletePerson(idx) {
   const name = PERSONS[idx];
-  _performDelete(`"${name}" removed`, () => {
+  if (name === undefined) return;
+  const blocking = _personBlockingItems(name);
+  if (blocking.length) {
+    const names = blocking.slice(0, 4).map(d => `"${d.name}"`).join(', ') + (blocking.length > 4 ? ` and ${blocking.length - 4} more` : '');
+    showSyncToast(`${name} can't be removed yet — they still have open deliverable work: ${names}. Reassign it on the Team tab first.`, 'warn');
+    return;
+  }
+  const touched = [];
+  let openTasks = 0, openSteps = 0, history = 0;
+  const has = o => normDelegated(o && o.delegatedTo).includes(name);
+  tasks.forEach(t => {
+    if (has(t)) { if (t.completed) history++; else { openTasks++; touched.push(t); } }
+    (t.blocks || []).forEach(b => { if (has(b)) { if (b.done || t.completed) history++; else { openSteps++; touched.push(b); } } });
+  });
+  bigProjs.forEach(bp => (bp.sessions || []).forEach(se => {
+    if (has(se)) { if (se.done) history++; else { openTasks++; touched.push(se); } }
+    (se.subtasks || []).forEach(st => { if (has(st)) { if (st.done || se.done) history++; else { openSteps++; touched.push(st); } } });
+  }));
+  // Deliverables reaching here are finished (or their part of a relay is past).
+  teamItems.forEach(d => {
+    if ((d.owners && d.owners.length ? d.owners : [d.owner]).includes(name) || (d.relay || []).some(st => st.who === name)) history++;
+  });
+  if (openTasks || openSteps || history) {
+    const bits = [];
+    if (openTasks) bits.push(`${openTasks} open task${openTasks > 1 ? 's' : ''}`);
+    if (openSteps) bits.push(`${openSteps} open step${openSteps > 1 ? 's' : ''}`);
+    let msg = `Remove ${name} from your team?`;
+    if (bits.length) msg += `\n\nThey are on ${bits.join(' and ')}. They will be taken off — anything left with nobody on it comes back to you.`;
+    if (history) msg += `\n\n${history} finished item${history > 1 ? 's' : ''} keep${history > 1 ? '' : 's'} their name as history.`;
+    if (!confirm(msg)) return;
+  }
+  const prev = touched.map(o => ({ obj: o, prev: Array.isArray(o.delegatedTo) ? o.delegatedTo.slice() : o.delegatedTo }));
+  const refresh = () => {
+    savePersons(); save('wt_tasks', tasks); save('wt_bigprojs', bigProjs);
+    _invalidatePlannedCache();
+    renderPersonMetaList(); renderTasks(); renderTeam(); renderProjects();
+  };
+  _performDelete(`${name} removed`, () => {
     PERSONS.splice(idx, 1);
-    savePersons(); renderPersonMetaList();
+    prev.forEach(({ obj }) => {
+      const left = normDelegated(obj.delegatedTo).filter(p => p !== name);
+      obj.delegatedTo = left.length ? left : null;
+    });
+    if (_teamBoardPerson === name) { _teamBoardPerson = null; save('wt_team_board_person', null); }
+    refresh();
   }, () => {
-    PERSONS.splice(idx, 0, name);
-    savePersons(); renderPersonMetaList();
+    if (!PERSONS.includes(name)) PERSONS.splice(Math.min(idx, PERSONS.length), 0, name);
+    prev.forEach(({ obj, prev }) => { obj.delegatedTo = prev; });
+    refresh();
   });
 }
 
@@ -22667,8 +22855,6 @@ function deletePerson(idx) {
 // The dark :root variables remain in the CSS as the base layer that the
 // permanent [data-theme="light"] overrides sit on — removing them would mean
 // rewriting every default. wt_theme in storage is ignored.
-
-function getTheme() { return 'light'; }
 
 function applyTheme() {
   document.documentElement.setAttribute('data-theme', 'light');
@@ -22698,9 +22884,13 @@ function openSettingsModal() {
   const cfg = getSupabaseConfig();
   document.getElementById('settingsSupabaseUrl').value = cfg ? cfg.url : '';
   document.getElementById('settingsSupabaseKey').value = cfg ? cfg.anonKey : '';
-  document.getElementById('settingsSupabaseStatus').innerHTML = cfg
-    ? '<span style="color:var(--success);">Connected</span>'
-    : '<span style="color:var(--text3);">Not configured</span>';
+  // "Connected" only when signed in — a saved config alone doesn't mean the
+  // app is talking to the cloud (the header says Offline then).
+  document.getElementById('settingsSupabaseStatus').innerHTML = !cfg
+    ? '<span style="color:var(--text3);">Not configured</span>'
+    : (_supabase && _currentUser)
+      ? '<span style="color:var(--success);">Connected</span>'
+      : '<span style="color:var(--warn);">Set up, but not signed in — offline, nothing is backed up</span>';
 
   // Show account info if logged in
   const acctInfo = document.getElementById('settingsAccountInfo');
