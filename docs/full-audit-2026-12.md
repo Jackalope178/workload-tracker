@@ -20,20 +20,31 @@ security and keyboard), each reproducing its findings before fixing them.
 
 | ID | Sev | Finding | Status |
 |---|---|---|---|
-| S1 | Critical | Signing in on a new or cleared device wipes the cloud account. Load-time `save()` calls seed empty defaults and stamp them "now"; `loadFromSupabase` then keeps local (newer) and `migrateLocalToSupabase` pushes the empties up. `_syncGuardUser` only trips when a *different* previous user is recorded, not on a fresh device. | open |
-| S2 | Critical | Offline edits are lost after another device is merely opened. `migrateLocalToSupabase` re-uploads on a timestamp tie with `updated_at = now`, so every boot of any device bumps the cloud time past the offline device's edit; its flush then pushes nothing and toasts "All changes synced". | open |
-| S3 | Critical | A stale tab or device overwrites whole stores (each key is one blob; nothing re-pulls during a session). | open |
-| S4 | High | Any reload pushes that device's project list over the cloud (unconditional `saveProjects()` / `reconcileProjOrder(true)` at load — same root cause as S1). | open |
-| S5 | High | Client clocks decide the winner; 10 minutes of skew lets an older edit win. | open |
-| S6 | High | Sign-out leaves all data on the device; a new sign-up (or sign-in to an empty account) uploads the previous user's data into the new account. | open |
-| S7 | High | A failed save is never retried (only a browser `online` event, a ☁ click or a reload flushes). | open |
-| S8 | High | `boot()` returns before registering `onAuthStateChange` when a session exists, so session expiry is never noticed. | open |
-| S9 | Medium | Sign-up messages: the "check your email" text is hidden immediately; an existing email shows a raw RLS error; network errors show "Failed to fetch". | open |
+| S1 | Critical | Signing in on a new or cleared device wipes the cloud account. Load-time `save()` calls seed empty defaults and stamp them "now"; `loadFromSupabase` then keeps local (newer) and `migrateLocalToSupabase` pushes the empties up. `_syncGuardUser` only trips when a *different* previous user is recorded, not on a fresh device. | fixed — scenarios 38, 50 |
+| S2 | Critical | Offline edits are lost after another device is merely opened. `migrateLocalToSupabase` re-uploads on a timestamp tie with `updated_at = now`, so every boot of any device bumps the cloud time past the offline device's edit; its flush then pushes nothing and toasts "All changes synced". | fixed — scenarios 38, 50 |
+| S3 | Critical | A stale tab or device overwrites whole stores (each key is one blob; nothing re-pulls during a session). | fixed (re-pull on focus; compare-and-swap writes; losing copy kept) — scenarios 38, 50 |
+| S4 | High | Any reload pushes that device's project list over the cloud (unconditional `saveProjects()` / `reconcileProjOrder(true)` at load — same root cause as S1). | fixed — scenario 38 |
+| S5 | High | Client clocks decide the winner; 10 minutes of skew lets an older edit win. | fixed for ordinary saves (no clock comparison); clocks still decide a true two-device conflict, and the losing copy is kept — scenarios 38, 50 |
+| S6 | High | Sign-out leaves all data on the device; a new sign-up (or sign-in to an empty account) uploads the previous user's data into the new account. | fixed — scenarios 39, 51 |
+| S7 | High | A failed save is never retried (only a browser `online` event, a ☁ click or a reload flushes). | fixed — scenarios 38, 39 |
+| S8 | High | `boot()` returns before registering `onAuthStateChange` when a session exists, so session expiry is never noticed. | fixed — scenario 39 |
+| S9 | Medium | Sign-up messages: the "check your email" text is hidden immediately; an existing email shows a raw RLS error; network errors show "Failed to fetch". | fixed — scenario 39 |
 | S10 | Medium | A large restore that hits the storage quota is left half-written and reports "Invalid backup file". | fixed — scenario 41 |
-| S11 | Medium | Full local storage silently hides newer cloud data on reload; the next edit pushes the old data up. | open |
+| S11 | Medium | Full local storage silently hides newer cloud data on reload; the next edit pushes the old data up. | fixed — scenarios 38, 51 |
 | S13 | Low | `wt_person_capacity` is neither synced nor in backups; restore says "replace all" but keeps keys missing from the file. | fixed — scenario 41 |
 | F1 | Critical | A wrong-shaped value in any of ~17 storage keys blanks the app at boot with no way back (`load()` returns whatever parses; `initApp` swallows the crash). | fixed — scenario 40 |
 | F2 | Critical | Restore accepts any shape and writes it straight to storage (then F1). | fixed — scenario 41 |
+
+**Independent review of the sync rewrite.** The first rewrite was
+rejected by a second reviewer, who made the simulated server behave like
+Postgres (jsonb key order, server-side timestamps, delayed and lost
+responses) and reproduced four ways it could lose an edit while showing
+"synced": two tabs erasing each other's pending marks; an upload in
+flight mistaken for another device; the upgrade path discarding a
+device's offline edit without a copy; and false conflicts if the server
+rewrote timestamps. The repair (scenarios 50 and 51) addressed each, made
+writes compare-and-swap, made every losing copy recoverable from
+Settings, and was sent back to the same reviewer.
 
 ## B. Billing ledger
 
@@ -75,8 +86,8 @@ security and keyboard), each reproducing its findings before fixing them.
 
 | ID | Sev | Finding | Status |
 |---|---|---|---|
-| F4 | Critical | A project named Admin, SRC, P2, DOEE, IPP or Charlotte is deleted on the next reload (its key matches a "retired" key that `migrateProjects` removes). | open |
-| F5 | High | A deleted built-in project comes back on every reload; `migrateProjects` writes with raw `localStorage`. | open |
+| F4 | Critical | A project named Admin, SRC, P2, DOEE, IPP or Charlotte is deleted on the next reload (its key matches a "retired" key that `migrateProjects` removes). | fixed — scenario 39 |
+| F5 | High | A deleted built-in project comes back on every reload; `migrateProjects` writes with raw `localStorage`. | fixed (built-ins are no longer re-added) — scenario 39 |
 | F7 | High | Renaming a person updates only the roster — every task, step, deliverable, relay stage and allocation keeps the old name. Duplicate names and `Me` are accepted. | fixed — scenario 46 |
 | F8 | High | The Undo toast can undo the wrong thing (delete a task, then skip an occurrence: Undo restores the task and leaves the skip). | fixed (one undo slot) — scenario 47 |
 | F9 | Medium | Deleting a sub-code has no confirm or undo, and its items vanish from ☰ List. | fixed — scenario 47 |

@@ -38,7 +38,7 @@ Everything is client-side vanilla JS operating on a handful of arrays in
 `localStorage` (keys prefixed `wt_`), mirrored to a Supabase key-value table
 when signed in. Each UI tab is a `render*()` function that rebuilds its panel
 from state. Mutations go through `save(key, data)`, which writes localStorage
-and fires `cloudSave()`.
+and queues the key for the cloud (see Sync architecture).
 
 ```
 state (localStorage wt_*)  ⇄  Supabase user_data (per-user KV of JSON blobs)
@@ -926,33 +926,101 @@ allocations, weekend 15th in `capMoveItem`) were subsequently fixed.
 
 ## Sync architecture
 
-- `save(key, data)` → localStorage + `_setLocalTimestamp(key)` +
-  `cloudSave(key, data)` (upsert into Supabase `user_data`, conflict key
-  `user_id,key`, payload `{ value: <blob> }`). `save()` also invalidates the
-  actuals/planned caches — raw `localStorage` writes bypass sync, timestamps,
-  AND cache invalidation; never use them.
-- **Sign-in is a per-key timestamped merge, not an overwrite.**
-  `loadFromSupabase()` takes the cloud value only when `cloudTime >=
-  localTime` (so offline local edits survive), then fires
-  `migrateLocalToSupabase()` to push local-newer keys up. `_syncGuardUser`
-  runs first: if the device last belonged to a **different account**, local
-  `_ts_` stamps are dropped (cloud wins everywhere) after stashing a
-  device-local `wt_local_snapshot` — otherwise foreign/junk local data would
-  shadow the real cloud data and get pushed over it. `wt_last_user`,
-  `wt_local_snapshot`, `wt_bigprojs_premigration` (the session-retirement
-  safety copy), and `_ts_*` are device-local; never add them to
-  `SYNC_KEYS`.
-- A `window 'online'` listener flushes pending local changes
-  (`syncToCloud()`) when connectivity returns — background `cloudSave`
-  failures otherwise leave the cloud stale until that key's next save.
-- Offline / signed-out mode works fully on localStorage; header shows "Offline"
-  AND a persistent red `#offlineBanner` under the header warns that nothing is
-  backed up (click → `backToSignIn()` → auth screen). Deliberate friction after
-  a real data-loss incident (Aug 2026) — never remove or soften it.
-- Supabase URL/key default to the baked-in project but can be overridden via
-  the settings modal (`wt_supabase_config`). Conflict semantics are per-key
-  last-writer-wins on client clocks — fine for a single user across devices,
-  not a merge of concurrent edits to the same key.
+Rewritten Dec 2026 after the full audit and an independent review
+(`docs/full-audit-2026-12.md`). The old engine compared client clocks and
+re-uploaded on every load: a fresh device could push empty defaults over
+the cloud account, and offline edits could be dropped silently.
+
+- **`save(key, data)`** writes localStorage, stamps `_ts_<key>`, marks the
+  key pending and uploads it; it also invalidates the actuals/planned
+  caches. **Saving unchanged data is a no-op** (no stamp, no upload). Raw
+  `localStorage` writes bypass sync, stamps AND cache invalidation — never
+  use them for synced keys.
+- **Reading never writes.** Page-load code (`_bootPhase`, before `boot()`)
+  and signed-out start-up migrations (`_quietSaves`) write locally without
+  a stamp or a pending mark. Start-up project migrations run in `initApp`
+  after the cloud merge (`_runStartupMigrations`). `migrateProjects` never
+  adds or removes a project: deleted built-ins stay deleted, and a user
+  project keyed like a retired built-in (admin, src, p2, doee, ipp,
+  charlotte) is never deleted. The built-in allocation seed never runs
+  over an account's own projects or allocations.
+- **Device-local bookkeeping — never in `SYNC_KEYS`:** `wt_sync_pending`
+  `{key: localChangeMs}`; `wt_sync_seen` `{key: {t: <server updated_at
+  text>, h: <content hash>}}`; `wt_sync_sent` `{key: {h, m}}` (written
+  before every upload, so this device recognises its own write after a
+  lost response or a closed tab); `wt_sync_conflicts` and
+  `wt_local_snapshots` (set-aside copies); plus `wt_last_user`,
+  `wt_quarantine`, `wt_bigprojs_premigration` and `_ts_*`. Every
+  bookkeeping map is **read from localStorage on every access and written
+  one key at a time** (`_bkRead` / `_bkSet`) — a per-tab cached copy let
+  two tabs erase each other's pending marks. A `storage` listener uploads
+  another tab's pending keys and reloads its saved data once the UI is
+  idle.
+- **Comparison is by content, canonically** (`_valHash` / `_canon`: object
+  key order ignored) — never raw text: the server column is `jsonb`, which
+  re-orders keys, so a text comparison never matched. Stamps compare with
+  `_stampEq` (microseconds, any ISO form).
+- **Writes are compare-and-swap** (`_pushKeyNow`): `update … where
+  updated_at = seen.t`, or `insert` when no row exists, each returning the
+  row's `updated_at`, which becomes `seen.t` — the stamp the SERVER stored,
+  not the one sent. Zero rows or a duplicate key means the cloud moved on:
+  a pull settles it, nothing is overwritten. A client without
+  update/insert, or a key after two misses in a row, falls back to
+  check-then-upsert by content (`_sbCanCas`).
+- **Pull, per key** (`_pullFromCloud`): same content → record seen; cloud
+  content already known (seen or sent) → upload if local differs; unknown
+  and nothing changed here → take it; unknown and changed here → a true
+  conflict: the newer side wins on clocks and **the other copy is set
+  aside first** (`_asideAdd`). A key whose bookkeeping moved while the
+  request was out is skipped. A device with no seen record (upgrading from
+  the old engine) compares stamps once, cloud winning ties, and always
+  sets the other copy aside.
+- **A losing copy is never the only casualty.** Set-aside copies share one
+  budget (`_ASIDE_BUDGET`); only copies already downloaded, or identical
+  to what is here, are dropped, oldest first. If a copy cannot be kept,
+  **nothing is replaced**: the key is held back (`_syncHeld`, ⚠) until the
+  user clicks Settings → Data Backup → **Download set-aside copies**
+  (`downloadSetAside`), which releases it. Messages must stay truthful —
+  never "set aside" when it was not, never "your other device" when it was
+  this one.
+- **Accounts.** `_syncGuardUser` only decides (`same` / `first` /
+  `switch`) and writes nothing. The destructive switch steps
+  (`_syncSwitchApply`: snapshot, drop stamps and bookkeeping) and
+  `wt_last_user` are written only after the new account's pull succeeded;
+  a failed pull on a switch signs back out with storage unchanged; the
+  switch is refused when the previous account's unsynced changes cannot be
+  set aside. Sign-up runs the same guard and merge as sign-in. **A first
+  sign-in on a device that holds its own real data, into an account that
+  also has data, asks once** (`_askFirstSignIn`: use the cloud copy
+  [recommended] / keep this device's data); a fresh device takes the cloud
+  silently, and local data going up to an empty account is not asked
+  about. The auth listener (`_onAuthEvent`) is registered in every boot
+  path and reacts to an ended session with a visible signed-out state.
+- **Pushes are refused** until this page has reconciled with the cloud
+  (`_pulledFor`). Pending keys flush on `online`, on focus / visibility
+  (throttled; never under an open modal or a focused field — `_uiBusy`),
+  from the ☁ button, on a backoff retry timer and before sign-out. "All
+  changes synced" is shown only when nothing is pending; the ☁ button
+  shows ⚠ and names the stores still waiting.
+- **Restore** resets plain-value stores the file lacks to their defaults
+  (`_RESTORE_DEFAULTS`) rather than removing them, so the result uploads
+  and survives a pull.
+- Offline / signed-out mode works fully on localStorage; header shows
+  "Offline" AND a persistent red `#offlineBanner` under the header warns
+  that nothing is backed up (click → `backToSignIn()` → auth screen).
+  Deliberate friction after a real data-loss incident (Aug 2026) — never
+  remove or soften it.
+- Supabase URL/key default to the baked-in project but can be overridden
+  via the settings modal (`wt_supabase_config`; Security invariant #8).
+  Semantics remain **per-key, whole-store last-writer-wins** — the ledger
+  is not merged record by record; what changed is that the losing copy is
+  always kept. Verified on the live project (Dec 2026): no triggers on
+  `user_data`, `data` is `jsonb`, RLS on with `auth.uid() = user_id`.
+- Scenarios 09, 38, 39, 50 and 51 enforce this against the simulated
+  backend `suite/_fakesb.js` (switches for jsonb key order, a timestamp
+  trigger, server clock offset, Postgres stamp format, delays, lost
+  responses and failures). The real service cannot be reached from the
+  build sandbox — treat a change here as unverified until checked live.
 
 ## Task → grep anchor quick reference
 
@@ -1000,7 +1068,7 @@ allocations, weekend 15th in `capMoveItem`) were subsequently fixed.
 | Linked cards / promote / pin / meeting cards / heading rollups | `boardPromoteCard`, `_boardTaskFromSelection`, `boardPinItem`, `_boardPinBtn`, `_boardRefResolve`, `_boardRefOpen`, `_boardHeadingRollup`, `boardAddMeeting`, `_boardSafeUrl`, `boardRevealCard`, `_boardOriginChip`, `_boardCard`, `createdAt` |
 | ⌂ Dash / "This week" strip / command-panel tiles / program signals | `renderProjDash`, `_weekStrip`, `_weekStripHtml`, `_weekStripGo`, `_projSignals`, `_SIG_RANK`, `_sigBurnHtml`, `_sigNextHtml`, `_sigBatonHtml`, `_scTileHtml`, `boardTogglePanel`, `wt_board_panel` |
 | ▬ Timeline / bars / relay segments / meeting bubbles / Start & After fields | `renderProjTimeline`, `_tlItems`, `_tlRowHtml`, `tl-mtg`, `_tlCollapsedSummary`, `_stepWhoCompact`, `_tlDerivedStart`, `_tlToggleProj`, `_tlToggleDone`, `_populateDependsOn`, `editStart`, `editDependsOn`, `dependsOn`, `createdAt` |
-| Cloud sync / auth | `SYNC_KEYS`, `cloudSave`, `loadFromSupabase` |
+| Cloud sync / auth | `SYNC_KEYS`, `cloudSave`, `loadFromSupabase`, `_pullFromCloud`, `_pushKey`, `_pushKeyNow`, `_sbCanCas`, `_flushPending`, `_refreshFromCloud`, `_uiBusy`, `_syncPendingKeys`, `_bkRead`, `_bkSet`, `_valHash`, `_canon`, `_stampEq`, `_asideAdd`, `_ASIDE_BUDGET`, `_syncHeld`, `downloadSetAside`, `_syncGuardUser`, `_syncSwitchApply`, `_syncRecordUser`, `_askFirstSignIn`, `_runStartupMigrations`, `_onAuthEvent`, `_authErrMsg`, `_RESTORE_DEFAULTS`, `_syncUi` |
 | In-app orientation / ⓘ help | `INFO_COPY`, `infoIcon`, `showWelcome`, `_TAB_TIPS` |
 | Tabs / navigation | `_switchTab`, `data-tab` |
 | Theming (light-only) | `applyTheme`, `data-theme`, `:root` |

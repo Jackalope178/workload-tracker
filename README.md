@@ -124,11 +124,13 @@ These look like inconsistencies or bugs but are intentional. Violating them is a
 
 ## Sync architecture
 
-- `save(key, data)` → localStorage + a per-key timestamp + `cloudSave(key, data)` (upsert into Supabase `user_data`, conflict key `user_id,key`, payload `{ value: <blob> }`).
-- **Sign-in is a per-key timestamped merge, not an overwrite:** cloud wins only when its copy is newer; local-newer keys are pushed up right after the pull, and a reconnect listener flushes pending changes when the browser comes back online.
-- An **account-switch guard** (`_syncGuardUser`) keeps one account's local data from shadowing another's cloud data: on a switch it stashes a device-local snapshot (`wt_local_snapshot`) and lets the cloud win. `wt_last_user` / `wt_local_snapshot` / `_ts_*` are device-local — never in `SYNC_KEYS`.
+- `save(key, data)` writes localStorage, marks the key as waiting to upload, and uploads it. Saving unchanged data does nothing, and merely opening the app never writes or uploads.
+- Each device remembers what the cloud copy of every store looked like when it last saw it. A store this device has not changed takes the cloud copy when the cloud moves on; a store it has changed is written with a compare-and-swap, so it can never silently overwrite a newer cloud copy.
+- When two devices really did change the same store, the newer one wins for that whole store (entries are not merged one by one) and **the other copy is kept** on the device: Settings → Data Backup → **Download set-aside copies**. If there is no room to keep it, nothing is replaced and the ☁ button shows ⚠ until you download.
+- A brand-new device takes your cloud data. A device that already holds its own work asks once which copy to use. Switching accounts on a device never uploads the previous account's data.
+- Changes that could not be uploaded are retried automatically, on reconnect, and when you come back to the tab. "All changes synced" is shown only when it is true.
 - Offline / signed-out mode works fully on localStorage; the header shows "Offline" and a persistent red banner warns that nothing is backed up (click it to sign in).
-- Supabase URL/key default to the baked-in project but can be overridden via the settings modal (`wt_supabase_config`).
+- Supabase URL/key default to the baked-in project but can be overridden via the settings modal (`wt_supabase_config`); a non-default address is flagged on the sign-in screen.
 
 ## Task → grep anchor quick reference
 
