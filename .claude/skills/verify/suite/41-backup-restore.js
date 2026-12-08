@@ -91,6 +91,18 @@ const COMPLETED = [{ id: '_e1', name: 'Old work', project: 'overhead', subCode: 
     const first = await exp();
     step('export carries wt_person_capacity and never the API key', first.wt_person_capacity && first.wt_person_capacity.Josh === 32 && !('wt_api_key' in first),
       { cap: first.wt_person_capacity, api: 'wt_api_key' in first });
+    // Export checks its own file against the restore rules while the data
+    // is still here, and says so either way.
+    const okMsg = await c.page.evaluate(() => (document.getElementById('backupStatus') || {}).textContent || '');
+    const badMsg = await c.page.evaluate(() => {
+      const keep = tasks[0].id; tasks[0].id = "x');alert(1)//";
+      localStorage.setItem('wt_tasks', JSON.stringify(tasks));
+      const a = HTMLAnchorElement.prototype.click; HTMLAnchorElement.prototype.click = function () {};
+      try { exportBackup(); } finally { HTMLAnchorElement.prototype.click = a; tasks[0].id = keep; localStorage.setItem('wt_tasks', JSON.stringify(tasks)); }
+      return (document.getElementById('backupStatus') || {}).textContent || '';
+    });
+    step('export says whether its own file can be restored (good file: yes; a file restore would refuse: a clear warning)',
+      /can be restored/.test(okMsg) && /would refuse to restore/.test(badMsg), { okMsg, badMsg: badMsg.slice(0, 120) });
     await c.page.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith('wt_') && k !== 'wt_onboarded' && k !== 'wt_api_key').forEach(k => localStorage.removeItem(k)));
     const msg = await restore(c.page, first);
     const second = await exp();

@@ -1069,7 +1069,10 @@ A change that "cleans up" or "simplifies" any of them reintroduces a real bug.
    hex; date fields must look like dates. Restore writes **all keys or
    none** — a quota failure rolls everything back and says the device's
    storage is full — and it **replaces**: synced stores the file lacks are
-   emptied (except the one-time markers in `_BK_CLEAR_EXEMPT`). Scenario 41.
+   emptied (except the one-time markers in `_BK_CLEAR_EXEMPT`). **Export
+   runs the same validation on the file it just wrote** and says whether
+   it can be restored — a backup that would be refused must be discovered
+   while the data is still here. Scenario 41.
 8. **The Supabase address override is visible and https-only.** A
    non-default address always shows `#authSbWarning` on the sign-in screen
    naming the host, with a one-click reset (`sbResetToDefault`); only
