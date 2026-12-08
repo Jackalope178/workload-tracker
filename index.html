@@ -7766,6 +7766,7 @@ function save(key, data) {
     data = m.data;
     raw = JSON.stringify(data);
     staleConflict = !!m.conflict;
+    _syncNameSet(key, data);
   }
   const changed = prev !== raw;
   let storedOk = true;
@@ -7849,6 +7850,9 @@ function _stripNul(v) {
   return v;
 }
 function _intoPlace(target, value) {
+  // Same object: nothing to copy. (Emptying `target` and then copying from
+  // `value` when they are one array wiped the whole store — review Z1.)
+  if (target === value) return target;
   if (Array.isArray(target) && Array.isArray(value)) {
     target.length = 0;
     for (let i = 0; i < value.length; i++) target.push(value[i]);
@@ -7860,6 +7864,37 @@ function _intoPlace(target, value) {
     return target;
   }
   return value;
+}
+// Name lists (the people roster, project order, hidden / collapsed sets):
+// an entry is simply present or absent, so two tabs never truly conflict.
+// Keep this tab's list and order, add what the other tab added, drop what
+// the other tab removed (unless this tab added it back).
+function _mergeNames(base, ours, theirs) {
+  const ok = a => Array.isArray(a) && a.every(x => typeof x === 'string');
+  if (!ok(base) || !ok(ours) || !ok(theirs)) return null;
+  const B = new Set(base), O = new Set(ours), T = new Set(theirs);
+  const out = ours.filter(x => T.has(x) || !B.has(x));        // removed by the other tab → gone, unless new here
+  theirs.forEach(x => { if (!B.has(x) && !O.has(x)) out.push(x); });   // added by the other tab
+  return { value: out, conflict: false };
+}
+// The in-memory Sets behind name-list stores. Their call sites save a COPY
+// (`[...set]`), so a merge written into that copy never reaches the Set, and
+// the tab's next save would silently drop what the other tab added (review
+// Z2). After a merge, save() puts the merged names back into the Set.
+const _NAME_SETS = {
+  wt_hidden_projs: () => hiddenProjs,
+  wt_collapsed_projs: () => collapsedProjs,
+  wt_collapsed_task_sections: () => _collapsedTaskSections,
+  wt_stale_subcodes: () => _staleSubCodes
+};
+function _syncNameSet(key, names) {
+  const get = _NAME_SETS[key];
+  if (!get || !Array.isArray(names)) return;
+  let set = null;
+  try { set = get(); } catch (e) { return; }   // not initialised yet
+  if (!(set instanceof Set)) return;
+  set.clear();
+  names.forEach(n => set.add(n));
 }
 function _mergeById(base, ours, theirs) {
   const ok = a => Array.isArray(a) && a.every(r => _isPlainObj(r) && r.id != null && r.id !== '') && new Set(a.map(r => String(r.id))).size === a.length;
@@ -7898,7 +7933,7 @@ function _mergeStale(key, baseRaw, ours, theirsRaw) {
   if (theirs === undefined) return { data: ours };   // removed or unreadable there: nothing of theirs to keep
   const shape = _STORE_SHAPES[key];
   let base = parse(baseRaw);
-  if (base === undefined) base = shape === 'list' ? [] : (shape === 'map' || shape === 'projects') ? {} : null;
+  if (base === undefined) base = (shape === 'list' || shape === 'names') ? [] : (shape === 'map' || shape === 'projects') ? {} : null;
   const H = v => _valHash(v === undefined ? null : v);
   const hb = H(base), ho = H(ours), ht = H(theirs);
   if (ht === ho || ht === hb) return { data: ours };
@@ -7906,9 +7941,12 @@ function _mergeStale(key, baseRaw, ours, theirsRaw) {
   let merged = null;
   if (shape === 'list') merged = _mergeById(base, ours, theirs);
   else if (shape === 'map' || shape === 'projects') merged = _mergeMap(base, ours, theirs);
+  else if (shape === 'names') merged = _mergeNames(base, ours, theirs);
   if (merged && !merged.conflict) return { data: _intoPlace(ours, merged.value) };
   if (!_asideAdd('conflict', { key, from: 'another tab of this app', value: theirsRaw })) return { refused: true };
-  return { data: _intoPlace(ours, merged ? merged.value : ours), conflict: true };
+  // No record-level merge possible (plain values, or a list whose records
+  // lack ids / share one): this tab's version is written exactly as it is.
+  return { data: merged ? _intoPlace(ours, merged.value) : ours, conflict: true };
 }
 
 function showSyncToast(msg, type) {
