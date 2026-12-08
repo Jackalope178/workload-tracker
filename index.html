@@ -4604,6 +4604,10 @@ if (typeof XLSX === 'undefined') {
         </label>
       </div>
       <div style="font-size:10px;color:var(--text3);margin-top:6px;">Export saves all your data as a JSON file. Import restores from a previous export.</div>
+      <div style="margin-top:8px;">
+        <button class="btn" id="setAsideBtn" onclick="downloadSetAside()" style="font-size:10px;padding:4px 10px;display:none;">Download set-aside copies</button>
+        <div id="setAsideNote" style="font-size:10px;color:var(--text3);margin-top:4px;display:none;">Copies the app kept on this device instead of deleting them — the other version after something changed on two devices at once, or data from before a different account signed in here.</div>
+      </div>
       <div id="backupStatus" style="font-size:10px;margin-top:6px;"></div>
     </div>
 
@@ -5174,6 +5178,8 @@ const _BK_NAME_LISTS = new Set(['delegatedTo', 'owners']);
 // One-time-migration markers: never cleared by a restore that lacks them
 // (clearing wt_xlsx_alloc_imported would re-run the allocation seed).
 const _BK_CLEAR_EXEMPT = new Set(['wt_onboarded', 'wt_xlsx_alloc_imported']);
+// What a plain-value store is reset to when a restored file lacks it.
+const _RESTORE_DEFAULTS = { wt_ts_capacity: 8, wt_overhead_weekly: 0, wt_theme: 'light', wt_proj_panel_collapsed: false, wt_team_group_person: false };
 
 function _validateBackup(backup) {
   let fixed = 0;
@@ -5420,7 +5426,10 @@ function importBackup(event) {
       if (backup[k] !== undefined) next[k] = JSON.stringify(backup[k]);
       else if (toClear.includes(k)) {
         const sh = _STORE_SHAPES[k];
-        next[k] = sh === 'list' || sh === 'names' ? '[]' : (sh === 'map' || sh === 'projects') ? '{}' : null;  // null = remove
+        // A plain value is reset to its default, never removed: a removed key
+        // has nothing to upload, so the next pull would bring the old cloud
+        // value back and the restore would not stick.
+        next[k] = sh === 'list' || sh === 'names' ? '[]' : (sh === 'map' || sh === 'projects') ? '{}' : JSON.stringify(_RESTORE_DEFAULTS[k] !== undefined ? _RESTORE_DEFAULTS[k] : null);
       }
     });
     const keys = Object.keys(next);
@@ -5546,7 +5555,9 @@ async function handleLogout() {
   if (_currentUser && _syncPendingKeys().length) {
     try { await Promise.race([_flushPending(), new Promise(r => setTimeout(r, 6000))]); } catch (e) { /* reported below */ }
     const left = _syncPendingKeys().length;
-    if (left && !confirm('Some of your changes have not reached the cloud yet (' + _syncLabelList(_syncPendingKeys()) + ').\n\nThey stay on this device and upload the next time you sign in here with this account. Sign out anyway?')) return;
+    if (left && !confirm('Some of your changes have not reached the cloud yet (' + _syncLabelList(_syncPendingKeys()) + ').\n\n'
+      + 'They stay on this device and upload when you next sign in here with this same account. '
+      + 'If a different account signs in on this device first, they are not uploaded: they are kept on this device as a set-aside copy you can download from Settings → Data Backup.\n\nSign out anyway?')) return;
   }
   _loggingOut = true;
   try { await _supabase.auth.signOut(); } catch (e) { /* signed out locally anyway */ }
@@ -5859,8 +5870,19 @@ function _downloadBlob(text, filename) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-// Upsert one key with an explicit updated_at (ms). The stamp the device sends
-// is what it records as "seen", so it must be the one stored.
+// ── Cloud I/O ───────────────────────────────────────────────────────────────
+// Plain PostgREST calls only (no server-side change). When the client offers
+// update/insert with a returned row (real supabase-js does), every write is a
+// compare-and-swap: UPDATE … WHERE updated_at = <the stamp this device last
+// saw>, or INSERT when no row exists, and the stamp the SERVER returns is the
+// one remembered — so a trigger that rewrites updated_at, a server clock that
+// is off, or a different timestamp format never looks like another device.
+// A client without those calls falls back to check-then-upsert, comparing
+// CONTENT (not stamps) to recognise this device's own writes.
+function _sbCanCas() {
+  try { const q = _supabase.from('user_data'); return typeof q.update === 'function' && typeof q.insert === 'function'; }
+  catch (e) { return false; }
+}
 async function cloudSave(key, data, updatedAtMs) {
   if (!_supabase || !_currentUser) return;
   const { error } = await _supabase.from('user_data').upsert({
@@ -5893,21 +5915,35 @@ async function cloudLoad(key) {
 // Rules (CLAUDE.md "Sync architecture"):
 //  • Reading never writes: page-load code (before boot()) and signed-out
 //    start-up migrations write locally without a stamp and without queueing.
-//  • wt_sync_pending {key: localChangeMs} — keys changed on this device and
-//    not yet confirmed in the cloud. save() adds, a confirmed upsert clears.
-//  • wt_sync_seen {key: cloudUpdatedAtMs} — the cloud version this device last
-//    pulled or pushed. Not pending + cloud differs → take the cloud. Pending +
-//    cloud unchanged → push (no clock comparison, so skew can't pick a winner).
-//    Pending + cloud moved on → true conflict: newer timestamp wins, the
-//    losing copy goes to wt_sync_conflicts (bounded) and a toast names it.
-//  • A device with no recorded account (wt_last_user) never beats the cloud;
-//    its own edits are set aside in wt_local_snapshot first. Keys the cloud
-//    lacks upload — except on an account switch, where they are dropped.
-//  • Keys with no seen record (devices upgrading from timestamp-only sync)
-//    compare _ts_ once, cloud winning ties.
+//  • Every bookkeeping map is read from localStorage on EVERY access and
+//    written back one key at a time (read → change one key → write), so two
+//    tabs never erase each other's entries; memory only holds entries the
+//    browser refused to store (storage full) until a later write succeeds.
+//  • wt_sync_pending {key: localChangeMs} — changed here, not yet confirmed.
+//  • wt_sync_seen {key: {t, h}} — the cloud version this device last pulled
+//    or pushed: t = the server's own updated_at text, h = content hash.
+//  • wt_sync_sent {key: {h, m}} — written BEFORE an upload starts: a cloud
+//    copy with that content is this device's own write (in flight, lost
+//    response, tab closed mid-push), never "another device".
+//  • Values are compared canonically (object key order ignored — JSONB
+//    reorders keys), never as raw text.
+//  • Pull, per key: cloud content known (seen / sent) → push if local differs;
+//    cloud content unknown → take it when nothing changed here, else a true
+//    conflict: the newer side wins and the OTHER copy is set aside first. If
+//    it cannot be set aside, nothing is replaced and the key is held back
+//    (⚠) until the user downloads the set-aside copies.
+//  • Set-aside copies (wt_sync_conflicts, wt_local_snapshots) share one size
+//    budget; only copies already downloaded (or identical to what is here)
+//    are ever dropped to make room — oldest first.
+//  • Account change: nothing is dropped until the new account's pull has
+//    succeeded. First sign-in on a device with its own real data asks.
 const _SYNC_PENDING_KEY = 'wt_sync_pending';
 const _SYNC_SEEN_KEY = 'wt_sync_seen';
+const _SYNC_SENT_KEY = 'wt_sync_sent';
 const _SYNC_CONFLICTS_KEY = 'wt_sync_conflicts';
+const _SYNC_SNAPS_KEY = 'wt_local_snapshots';
+const _SYNC_LEGACY_SNAP_KEY = 'wt_local_snapshot';   // single snapshot of the first cut; read, folded into the list
+const _ASIDE_BUDGET = 1000000;   // chars for all set-aside copies (origin holds roughly 5 MB in total)
 let _bootPhase = true;        // true until boot() starts: page-load saves never stamp or queue
 let _quietSaves = 0;          // >0 while signed-out start-up migrations run (same rule)
 let _pulledFor = null;        // user id whose cloud state this page has reconciled
@@ -5915,40 +5951,111 @@ let _authFlowBusy = false;    // an explicit sign-in / sign-up is running (auth 
 let _loggingOut = false;
 const _syncBlocked = new Set();   // keys whose newer cloud copy could not be stored here (storage full)
 const _unsavedRaw = {};           // key → JSON this device could not store (storage full); still uploaded
-let _syncMem = null;
+const _syncHeld = {};             // key → {local, cloud} — differs from the cloud, no room to set a copy aside
+const _syncReleased = {};         // key → [hashes] of copies the user has downloaded (may now be replaced)
+const _casMiss = {};              // key → consecutive compare-and-swap misses (safety valve)
+let _cloudRowKeys = null;         // keys the last successful pull found in the cloud
+const _bkMem = { [_SYNC_PENDING_KEY]: {}, [_SYNC_SEEN_KEY]: {}, [_SYNC_SENT_KEY]: {} };
 
 function _syncReadJson(k, fb) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : fb; } catch (e) { return fb; } }
-function _syncWriteJson(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* the in-memory copy still holds it */ } }
-function _syncState() {
-  if (!_syncMem) {
-    const p = _syncReadJson(_SYNC_PENDING_KEY, {}), s = _syncReadJson(_SYNC_SEEN_KEY, {});
-    _syncMem = { pending: (p && typeof p === 'object') ? p : {}, seen: (s && typeof s === 'object') ? s : {} };
-  }
-  return _syncMem;
+function _syncWriteJson(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; } }
+// Current map = what is stored now, overlaid with this tab's unstored entries
+// (null = deleted).
+function _bkRead(name) {
+  let m = _syncReadJson(name, {});
+  if (!_isPlainObj(m)) m = {};
+  const mem = _bkMem[name];
+  Object.keys(mem).forEach(k => { if (mem[k] === null) delete m[k]; else m[k] = mem[k]; });
+  return m;
 }
-function _syncPendingKeys() { const p = _syncState().pending; return SYNC_KEYS.filter(k => p[k] != null); }
-function _syncMarkPending(key, ts) {
-  const s = _syncState();
-  s.pending[key] = Math.max(ts || Date.now(), (s.pending[key] || 0) + 1);   // strictly increasing per key
-  _syncWriteJson(_SYNC_PENDING_KEY, s.pending);
+function _bkSet(name, key, val) {   // val undefined = delete
+  const m = _bkRead(name);
+  if (val === undefined) delete m[key]; else m[key] = val;
+  if (_syncWriteJson(name, m)) { _bkMem[name] = {}; return true; }
+  _bkMem[name][key] = val === undefined ? null : val;
+  return false;
+}
+function _syncPendingMap() { return _bkRead(_SYNC_PENDING_KEY); }
+function _syncPendingKeys() { const p = _syncPendingMap(); return SYNC_KEYS.filter(k => p[k] != null); }
+let _pendWarned = false;
+// Returns false when the mark could not be stored (it lives in this tab's
+// memory until a later write succeeds). quiet = the caller already told the user.
+function _syncMarkPending(key, ts, quiet) {
+  const p = _syncPendingMap();
+  const ok = _bkSet(_SYNC_PENDING_KEY, key, Math.max(ts || Date.now(), (p[key] || 0) + 1));   // strictly increasing per key
+  if (!ok && !quiet && !_pendWarned) {
+    _pendWarned = true;
+    showSyncToast('This device’s storage is full, so the app could not write down that your change to ' + _syncLabel(key) +
+      ' still needs uploading. It is being uploaded now — keep this tab open until the ☁ icon shows, and free some space (export a backup, then remove old items).', 'error');
+  }
+  return ok;
 }
 function _syncClearPending(key, onlyIf) {
-  const s = _syncState();
-  if (s.pending[key] == null || (onlyIf != null && s.pending[key] !== onlyIf)) return;
-  delete s.pending[key];
-  _syncWriteJson(_SYNC_PENDING_KEY, s.pending);
+  const p = _syncPendingMap();
+  if (p[key] == null || (onlyIf != null && p[key] !== onlyIf)) return;
+  _bkSet(_SYNC_PENDING_KEY, key, undefined);
 }
-function _syncSeen(key) { const v = _syncState().seen[key]; return v == null ? null : v; }
-function _syncSetSeen(key, ms) { const s = _syncState(); s.seen[key] = ms; _syncWriteJson(_SYNC_SEEN_KEY, s.seen); }
+// {t, h} | null. A number (first cut of this engine) reads as a stamp only.
+function _syncSeen(key) {
+  const v = _bkRead(_SYNC_SEEN_KEY)[key];
+  if (v == null) return null;
+  if (typeof v === 'number') return { t: new Date(v).toISOString(), h: null };
+  return _isPlainObj(v) ? { t: v.t || null, h: v.h || null } : null;
+}
+function _syncSetSeen(key, t, h) { _bkSet(_SYNC_SEEN_KEY, key, { t: t || null, h: h || null }); }
+function _syncSent(key) { const v = _bkRead(_SYNC_SENT_KEY)[key]; return _isPlainObj(v) ? v : null; }
+function _syncSetSent(key, v) { _bkSet(_SYNC_SENT_KEY, key, v); }
+function _syncClearSent(key, h) { const s = _syncSent(key); if (s && (h == null || s.h === h)) _syncSetSent(key, undefined); }
 function _syncResetAll() {
-  _syncMem = { pending: {}, seen: {} };
-  _syncWriteJson(_SYNC_PENDING_KEY, {}); _syncWriteJson(_SYNC_SEEN_KEY, {});
+  [_SYNC_PENDING_KEY, _SYNC_SEEN_KEY, _SYNC_SENT_KEY].forEach(n => { _bkMem[n] = {}; _syncWriteJson(n, {}); });
   _syncBlocked.clear();
   Object.keys(_unsavedRaw).forEach(k => delete _unsavedRaw[k]);
+  Object.keys(_syncHeld).forEach(k => delete _syncHeld[k]);
 }
 function _syncStamp(key, ts) { try { localStorage.setItem('_ts_' + key, String(ts)); } catch (e) { /* ignore */ } }
-function _ms(iso) { const t = iso ? new Date(iso).getTime() : 0; return isNaN(t) ? 0 : t; }
+// Server stamps: any ISO form ("Z" or "+00:00", 3 or 6 fractional digits).
+// A stamp with no offset is UTC (the column is timestamptz).
+function _isoUtc(iso) { const s = String(iso || ''); return /[zZ]|[+-]\d\d:?\d\d$/.test(s) ? s : s + 'Z'; }
+function _ms(iso) { const t = iso ? new Date(_isoUtc(iso)).getTime() : 0; return isNaN(t) ? 0 : t; }
+function _micro(iso) { const m = /\.(\d+)/.exec(String(iso || '')); return m ? (m[1] + '000000').slice(0, 6) : '000000'; }
+function _stampEq(a, b) { const x = _ms(a); return !!x && x === _ms(b) && _micro(a) === _micro(b); }
 function _quietly(fn) { _quietSaves++; try { return fn(); } finally { _quietSaves--; } }
+
+// Canonical comparison: object key order never matters; a plain value
+// compares as text ("1" and 1 are the same flag).
+function _canon(v) {
+  if (v === null || v === undefined || typeof v !== 'object') return JSON.stringify(v === undefined ? null : v);
+  if (Array.isArray(v)) return '[' + v.map(_canon).join(',') + ']';
+  return '{' + Object.keys(v).filter(k => v[k] !== undefined && typeof v[k] !== 'function').sort()
+    .map(k => JSON.stringify(k) + ':' + _canon(v[k])).join(',') + '}';
+}
+function _hashStr(s) {
+  let h1 = 0xdeadbeef ^ s.length, h2 = 0x41c6ce57 ^ s.length;
+  for (let i = 0; i < s.length; i++) { const c = s.charCodeAt(i); h1 = Math.imul(h1 ^ c, 2654435761); h2 = Math.imul(h2 ^ c, 1597334677); }
+  h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+  h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+  return (h2 >>> 0).toString(16) + (h1 >>> 0).toString(16) + ':' + s.length;
+}
+function _valHash(v) {
+  if (v !== null && typeof v === 'object') return _hashStr(_canon(v));
+  return _hashStr('s:' + (v === null || v === undefined ? '' : String(v)));
+}
+function _rawHash(raw) {
+  if (raw == null) return null;
+  let v; try { v = JSON.parse(raw); } catch (e) { return _hashStr('raw:' + raw); }
+  return _valHash(v);
+}
+function _rowValue(row) { return row && row.data && row.data.value !== undefined ? row.data.value : null; }
+// "Nothing worth keeping" — an empty list / map / text.
+function _trivialVal(v) {
+  if (v === null || v === undefined || v === '') return true;
+  if (Array.isArray(v)) return v.length === 0;
+  if (typeof v === 'object') return Object.keys(v).length === 0;
+  return false;
+}
+// Flags and view settings: never a reason to ask on first sign-in.
+const _SYNC_FLAG_KEYS = new Set(['wt_onboarded', 'wt_xlsx_alloc_imported', 'wt_theme', 'wt_proj_panel_collapsed',
+  'wt_collapsed_projs', 'wt_team_group_person', 'wt_collapsed_task_sections', 'wt_hidden_projs', 'wt_dup_decisions', 'wt_stale_subcodes']);
 
 const _SYNC_LABELS = {
   wt_tasks: 'My Tasks', wt_bigprojs: 'old work sessions', wt_team: 'Team deliverables',
@@ -5962,18 +6069,103 @@ const _SYNC_LABELS = {
 function _syncLabel(k) { return _SYNC_LABELS[k] || 'app settings'; }
 function _syncLabelList(keys) { return [...new Set((keys || []).map(_syncLabel))].join(', '); }
 
-// The losing copy of a true conflict, kept on this device (bounded).
-function _stashConflict(key, raw, from) {
+// ── Set-aside copies (the losing side of a conflict, account snapshots) ────
+function _asideLists() {
+  let c = _syncReadJson(_SYNC_CONFLICTS_KEY, []), s = _syncReadJson(_SYNC_SNAPS_KEY, []);
+  const conflicts = Array.isArray(c) ? c.filter(_isPlainObj) : [];
+  const snaps = Array.isArray(s) ? s.filter(_isPlainObj) : [];
+  const legacy = _syncReadJson(_SYNC_LEGACY_SNAP_KEY, null);
+  if (_isPlainObj(legacy) && _isPlainObj(legacy.data)) snaps.unshift(Object.assign({ reason: 'earlier account change' }, legacy, { _legacy: true }));
+  return { conflicts, snaps };
+}
+function _asideWrite(conflicts, snaps) {
+  const strip = snaps.map(e => { const o = Object.assign({}, e); delete o._legacy; return o; });
   try {
-    let list = _syncReadJson(_SYNC_CONFLICTS_KEY, []);
-    if (!Array.isArray(list)) list = [];
-    list.push({ key, label: _syncLabel(key), at: new Date().toISOString(), from, value: raw });
-    const LIMIT = 1500000;
-    while (list.length > 10 || (list.length > 1 && JSON.stringify(list).length > LIMIT)) list.shift();
-    if (JSON.stringify(list).length > LIMIT) return false;
-    localStorage.setItem(_SYNC_CONFLICTS_KEY, JSON.stringify(list));
+    localStorage.setItem(_SYNC_CONFLICTS_KEY, JSON.stringify(conflicts));
+    localStorage.setItem(_SYNC_SNAPS_KEY, JSON.stringify(strip));
+    localStorage.removeItem(_SYNC_LEGACY_SNAP_KEY);   // now held in the list
     return true;
   } catch (e) { return false; }
+}
+function _asideCount() { const L = _asideLists(); return L.conflicts.length + L.snaps.length; }
+// kind 'conflict': {key, from, value(raw)}; kind 'snap': {user, reason, data{key: raw}}.
+// Returns true only when the copy is stored (or an identical one already is).
+function _asideAdd(kind, entry) {
+  const L = _asideLists();
+  if (kind === 'conflict') {
+    const h = _rawHash(entry.value);
+    if (L.conflicts.some(e => e.key === entry.key && _rawHash(e.value) === h)) return true;
+  } else {
+    const sig = d => _canon(Object.keys(d).sort().map(k => [k, _rawHash(d[k])]));
+    if (L.snaps.some(e => e.user === entry.user && _isPlainObj(e.data) && sig(e.data) === sig(entry.data))) return true;
+  }
+  const item = Object.assign({ at: new Date().toISOString(), downloaded: false }, entry);
+  if (kind === 'conflict') { item.label = _syncLabel(entry.key); L.conflicts.push(item); } else L.snaps.push(item);
+  const size = () => JSON.stringify(L.conflicts).length + JSON.stringify(L.snaps).length;
+  const localH = {};
+  const redundant = e => {
+    if (e.downloaded) return true;
+    if (!e.key || e.value == null) return false;
+    if (!(e.key in localH)) { let r = null; try { r = localStorage.getItem(e.key); } catch (x) { /* ignore */ } localH[e.key] = _rawHash(r); }
+    return localH[e.key] === _rawHash(e.value);
+  };
+  while (size() > _ASIDE_BUDGET) {
+    // Oldest first, and only copies that are not the only copy of anything.
+    const cand = [...L.conflicts.map(e => [L.conflicts, e]), ...L.snaps.map(e => [L.snaps, e])]
+      .filter(([, e]) => e !== item && redundant(e))
+      .sort((a, b) => String(a[1].at || '').localeCompare(String(b[1].at || '')));
+    if (!cand.length) return false;
+    const [arr, e] = cand[0];
+    arr.splice(arr.indexOf(e), 1);
+  }
+  const ok = _asideWrite(L.conflicts, L.snaps);
+  if (ok) _syncSetAsideUi();
+  return ok;
+}
+function _syncReleasedOk(key, h) { return !!(_syncReleased[key] && _syncReleased[key].includes(h)); }
+
+// Settings → Data Backup: one download for everything set aside.
+function _syncSetAsideUi() {
+  const b = document.getElementById('setAsideBtn');
+  if (!b) return;
+  let show = false;
+  try { show = _asideCount() > 0 || Object.keys(_syncHeld).length > 0; } catch (e) { /* ignore */ }
+  b.style.display = show ? '' : 'none';
+  const n = document.getElementById('setAsideNote');
+  if (n) n.style.display = show ? '' : 'none';
+}
+function downloadSetAside() {
+  const L = _asideLists();
+  const parse = r => { try { return JSON.parse(r); } catch (e) { return r; } };
+  const out = {
+    about: 'Copies this app kept instead of deleting them: the other version after something changed on two devices at once, '
+      + 'data a device held when a different account signed in, and versions held back because there was no room to keep a spare copy. '
+      + 'Each part says which data it is and when it was set aside.',
+    downloadedAt: new Date().toISOString(),
+    changedInTwoPlaces: L.conflicts.map(e => ({ data: e.label || _syncLabel(e.key), key: e.key, setAsideAt: e.at, copy: e.from, value: parse(e.value) })),
+    deviceSnapshots: L.snaps.map(s => {
+      const data = {};
+      Object.keys(s.data || {}).forEach(k => { data[k] = parse(s.data[k]); });
+      return { account: s.user || '(no account recorded)', setAsideAt: s.at, reason: s.reason || '', data };
+    }),
+    heldBack: Object.keys(_syncHeld).map(k => ({ data: _syncLabel(k), key: k, thisDevice: parse(_syncHeld[k].local), cloud: _syncHeld[k].cloud }))
+  };
+  _downloadBlob(JSON.stringify(out, null, 2), 'workload-tracker-set-aside-copies-' + new Date().toISOString().slice(0, 10) + '.json');
+  // Everything in the file now has a second home: it may make room later, and
+  // held-back keys may now be settled.
+  L.conflicts.forEach(e => { e.downloaded = true; });
+  L.snaps.forEach(e => { e.downloaded = true; });
+  _asideWrite(L.conflicts, L.snaps);
+  const heldKeys = Object.keys(_syncHeld);
+  heldKeys.forEach(k => {
+    _syncReleased[k] = [_rawHash(_syncHeld[k].local), _valHash(_syncHeld[k].cloud)];
+    delete _syncHeld[k];
+  });
+  _syncSetAsideUi();
+  _backupStatus('Set-aside copies downloaded.' + (heldKeys.length ? ' Syncing ' + _syncLabelList(heldKeys) + ' again now.' : ''), 'ok');
+  // Settle them with a fresh pull (it waits until Settings is closed).
+  if (heldKeys.length && _supabase && _currentUser) _refreshFromCloud({ force: true });
+  _syncUi();
 }
 
 const _storageFullMsg = key => 'This device’s storage is full, so the newer ' + _syncLabel(key) +
@@ -5982,8 +6174,7 @@ const _storageFullMsg = key => 'This device’s storage is full, so the newer ' 
 // Store the cloud copy of one key locally. Never pretends: if the local write
 // fails, nothing is recorded as applied and the key is blocked from pushing.
 function _syncApplyCloud(key, row) {
-  const ms = _ms(row.updated_at);
-  const value = row.data && row.data.value !== undefined ? row.data.value : null;
+  const value = _rowValue(row);
   try { localStorage.setItem(key, JSON.stringify(value)); }
   catch (e) {
     _syncBlocked.add(key);
@@ -5992,58 +6183,109 @@ function _syncApplyCloud(key, row) {
   }
   _syncBlocked.delete(key);
   delete _unsavedRaw[key];
-  _syncStamp(key, ms || Date.now());
-  _syncSetSeen(key, ms);
+  delete _syncHeld[key];
+  _syncStamp(key, _ms(row.updated_at) || Date.now());
+  _syncSetSeen(key, row.updated_at, _valHash(value));
+  _syncClearSent(key);
   _syncClearPending(key);
+  try { _invalidatePlannedCache(); _invalidateActualsCache(); } catch (e) { /* not yet initialised */ }
   return true;
 }
 
 // ── Device ↔ account guard ─────────────────────────────────────────────────
 // localStorage is shared by every account (and signed-out use) on a browser
-// profile. Returns how the next pull must treat this device:
+// profile. Says how the next pull must treat this device — and CHANGES
+// NOTHING (S2): the switch steps run only after the new account's pull has
+// succeeded (_syncSwitchApply), so a failed pull leaves the device as it was.
 //   'same'   — the device last belonged to this account (normal merge)
-//   'first'  — no account recorded: the cloud wins every key it has
-//   'switch' — another account's device: snapshot stashed, stamps and sync
-//              bookkeeping dropped, the cloud wins and nothing local uploads
+//   'first'  — no account recorded (asks when both sides hold real data)
+//   'switch' — another account's device
 function _syncGuardUser() {
   if (!_currentUser) return { mode: 'same' };
   let last = null;
   try { last = localStorage.getItem('wt_last_user'); } catch (e) { /* ignore */ }
-  const res = { mode: last === null ? 'first' : (last !== _currentUser.id ? 'switch' : 'same'), prev: last, snapshotOk: false, hadPending: false };
-  if (res.mode === 'switch') {
-    res.hadPending = _syncPendingKeys().length > 0;
-    try {
-      const snap = {};
-      SYNC_KEYS.forEach(k => { const v = localStorage.getItem(k); if (v !== null) snap[k] = v; });
-      const payload = JSON.stringify({ user: last, at: new Date().toISOString(), data: snap });
-      if (payload.length < 2000000) { localStorage.setItem('wt_local_snapshot', payload); res.snapshotOk = true; }
-    } catch (e) { /* quota — snapshot is best-effort */ }
-    SYNC_KEYS.forEach(k => { try { localStorage.removeItem('_ts_' + k); } catch (e) { /* ignore */ } });
-    _syncResetAll();
-    showSyncToast('This device had data from a different account — it was set aside and your cloud data loaded.', 'warn');
-  }
-  try { localStorage.setItem('wt_last_user', _currentUser.id); } catch (e) { /* ignore */ }
-  return res;
+  return { mode: last === null ? 'first' : (last !== _currentUser.id ? 'switch' : 'same'), prev: last };
 }
-// A pull that did not finish must not leave the device marked as reconciled
-// for this account — the next attempt re-runs the first/switch rules.
-function _restoreLastUser(guard) {
-  if (!guard || guard.mode === 'same') return;
-  try {
-    if (guard.prev === null) localStorage.removeItem('wt_last_user');
-    else localStorage.setItem('wt_last_user', guard.prev);
-  } catch (e) { /* ignore */ }
+function _syncRecordUser(uid) { try { localStorage.setItem('wt_last_user', uid); } catch (e) { /* ignore */ } }
+// Kept for older call sites: the guard no longer writes anything to undo.
+function _restoreLastUser() {}
+// The previous account's copy goes into the set-aside store, then its stamps
+// and bookkeeping are dropped. Returns {snapOk}; throws (nothing changed)
+// when unsynced changes of the previous account could not be set aside.
+function _syncSwitchApply(prev) {
+  const hadPending = _syncPendingKeys().length > 0;
+  const snap = {};
+  SYNC_KEYS.forEach(k => { let v = null; try { v = localStorage.getItem(k); } catch (e) { /* ignore */ } if (_unsavedRaw[k] != null) v = _unsavedRaw[k]; if (v !== null) snap[k] = v; });
+  const snapOk = !Object.keys(snap).length || _asideAdd('snap', { user: prev, reason: 'a different account signed in on this device', data: snap });
+  if (!snapOk && hadPending) {
+    const err = new Error('This device has changes from the account that last signed in here (' + _syncLabelList(_syncPendingKeys()) +
+      ') that have not reached the cloud yet, and there is no room on this device to set them aside. To keep them, sign in with that account first so they can upload. You have not been signed in to this account, and nothing on this device was changed.');
+    err.syncRefused = true;
+    throw err;
+  }
+  SYNC_KEYS.forEach(k => { try { localStorage.removeItem('_ts_' + k); } catch (e) { /* ignore */ } });
+  _syncResetAll();
+  return { snapOk };
 }
 
 let _cloudLoadFailed = false;   // last sign-in pull failed → local data may be stale
 let _lastConflictToastAt = 0;
 
+// First sign-in on a device that holds its own real data while the account
+// also has data: one plain choice, and nothing happens until it is made.
+let _firstAsk = null;
+function _askFirstSignIn(keys) {
+  if (_firstAsk) return _firstAsk;
+  _firstAsk = new Promise(resolve => {
+    const labels = _syncLabelList(keys);
+    const el = document.createElement('div');
+    el.id = 'firstSyncChoice';
+    el.setAttribute('role', 'dialog');
+    el.setAttribute('aria-modal', 'true');
+    el.style.cssText = 'position:fixed;inset:0;z-index:10001;background:rgba(15,23,42,.55);display:flex;align-items:center;justify-content:center;padding:16px;';
+    const card = document.createElement('div');
+    card.style.cssText = 'background:#fff;color:#0f172a;max-width:520px;width:100%;border-radius:10px;padding:20px;font:14px/1.5 Inter,system-ui,sans-serif;box-shadow:0 10px 40px rgba(0,0,0,.3);';
+    const h = document.createElement('div');
+    h.style.cssText = 'font-weight:700;font-size:16px;margin-bottom:8px;';
+    h.textContent = 'This device already has its own data';
+    const p = document.createElement('div');
+    p.textContent = 'This is the first time this device has signed in to your account, but it already holds work of its own that is different from your cloud data: '
+      + labels + '. Which copy should this device use? Nothing changes until you choose.';
+    const mk = (id, primary, title, note, choice) => {
+      const b = document.createElement('button');
+      b.id = id;
+      b.className = primary ? 'btn primary' : 'btn';
+      b.style.cssText = 'display:block;width:100%;text-align:left;margin-top:12px;padding:10px 12px;white-space:normal;';
+      const t = document.createElement('div'); t.style.fontWeight = '600'; t.textContent = title;
+      const n = document.createElement('div'); n.style.cssText = 'font-size:12px;opacity:.85;margin-top:2px;'; n.textContent = note;
+      b.append(t, n);
+      b.onclick = () => { el.remove(); _firstAsk = null; resolve(choice); };
+      return b;
+    };
+    card.append(h, p,
+      mk('firstSyncUseCloud', true, 'Use my cloud data (recommended)',
+        'This device’s own copy is set aside, so nothing is lost — download it any time from Settings → Data Backup → “Download set-aside copies”.', 'cloud'),
+      mk('firstSyncKeepDevice', false, 'Keep this device’s data and upload it',
+        'It replaces the cloud copy of ' + labels + '. The cloud copy is set aside on this device and can be downloaded the same way.', 'device'));
+    el.appendChild(card);
+    document.body.appendChild(el);
+    setTimeout(() => { const b = document.getElementById('firstSyncUseCloud'); if (b) b.focus(); }, 0);
+  });
+  return _firstAsk;
+}
+
 // Pull every row and reconcile each synced key. Returns the keys whose local
 // value changed, or null when it gave up (UI busy with opts.idleOnly, or the
-// user changed meanwhile). Throws on a network/server error.
+// user changed meanwhile). Throws on a network/server error — and then has
+// changed nothing on this device.
 async function _pullFromCloud(mode, opts) {
   opts = opts || {};
   const uidNow = _currentUser.id;
+  // What this device knew when the request left: a key whose bookkeeping
+  // moves while the request is out (an upload finished, here or in another
+  // tab) is settled by that upload, never judged from this older snapshot.
+  const seenAt = JSON.stringify(_bkRead(_SYNC_SEEN_KEY)), sentAt = JSON.stringify(_bkRead(_SYNC_SENT_KEY));
+  const seenAt0 = JSON.parse(seenAt), sentAt0 = JSON.parse(sentAt);
   const { data, error } = await _supabase
     .from('user_data')
     .select('key, data, updated_at')
@@ -6054,66 +6296,101 @@ async function _pullFromCloud(mode, opts) {
 
   const rows = {};
   (data || []).forEach(r => { if (r && SYNC_KEYS.includes(r.key)) rows[r.key] = r; });
-  const st = _syncState();
-  const plan = [];          // { key, act: 'take' | 'push' | 'same' | 'drop' | 'conflict' }
-  const setAside = {};
-  SYNC_KEYS.forEach(key => {
-    const row = rows[key];
-    let raw = null;
-    try { raw = localStorage.getItem(key); } catch (e) { /* ignore */ }
-    if (_unsavedRaw[key] != null) raw = _unsavedRaw[key];
-    const pending = st.pending[key] != null;
-    if (!row) {
-      if (raw === null) return;
-      if (mode === 'switch') {
-        // Another account's data: never uploaded into this one, never inherited.
-        // Kept only when it could not be stashed and still had unsynced edits.
-        if (opts.snapshotOk || !opts.hadPending) plan.push({ key, act: 'drop' });
-        return;
-      }
-      plan.push({ key, act: 'push' });   // the cloud has nothing for this key — the device's copy is the only one
-      return;
-    }
-    const cloudMs = _ms(row.updated_at);
-    if (raw !== null && raw === JSON.stringify(row.data && row.data.value !== undefined ? row.data.value : null)) {
-      plan.push({ key, act: 'same', cloudMs });
-      return;
-    }
-    if (raw === null) { plan.push({ key, act: 'take' }); return; }
-    if (mode !== 'same') {
-      // A device with no history for this account never beats the cloud.
-      if (mode === 'first' && (pending || _getLocalTimestamp(key) > 0)) setAside[key] = raw;
-      plan.push({ key, act: 'take' });
-      return;
-    }
-    const seen = _syncSeen(key);
-    if (seen != null) {
-      if (cloudMs === seen) { if (pending) plan.push({ key, act: 'push', cloudMs }); return; }
-      plan.push({ key, act: pending ? 'conflict' : 'take' });
-      return;
-    }
-    // Upgrading from timestamp-only sync: compare clocks once, cloud wins ties.
-    const lt = _getLocalTimestamp(key);
-    if (lt === 0 || cloudMs >= lt) plan.push({ key, act: pending ? 'conflict' : 'take' });
-    else plan.push({ key, act: 'push', cloudMs });
-  });
+  const localRaw = key => {
+    if (_unsavedRaw[key] != null) return _unsavedRaw[key];
+    try { return localStorage.getItem(key); } catch (e) { return null; }
+  };
+  const pendMap = () => _syncPendingMap();
+  const ev = { conflicts: [], upgrades: [], held: [], firstCloud: [], firstDevice: [], sw: null };
 
-  // Set the device's own copy aside BEFORE anything replaces it.
-  const asideKeys = Object.keys(setAside);
-  let asideOk = true;
-  if (asideKeys.length) {
-    try {
-      const payload = JSON.stringify({ user: null, at: new Date().toISOString(), reason: 'first sign-in on this device', data: setAside });
-      if (payload.length < 2000000) localStorage.setItem('wt_local_snapshot', payload); else asideOk = false;
-    } catch (e) { asideOk = false; }
+  // ── First sign-in on this device: ask only when both sides hold real data ─
+  let choice = null;
+  if (mode === 'first') {
+    const pm = pendMap();
+    const collide = SYNC_KEYS.filter(key => {
+      if (_SYNC_FLAG_KEYS.has(key) || !rows[key]) return false;
+      const raw = localRaw(key);
+      if (raw === null) return false;
+      let lv; try { lv = JSON.parse(raw); } catch (e) { return false; }
+      if (_trivialVal(lv) || _trivialVal(_rowValue(rows[key]))) return false;
+      if (pm[key] == null && !(_getLocalTimestamp(key) > 0)) return false;   // never changed here (defaults, derived)
+      return _valHash(lv) !== _valHash(_rowValue(rows[key]));
+    });
+    if (collide.length) {
+      choice = await _askFirstSignIn(collide);
+      if (!_currentUser || _currentUser.id !== uidNow) return null;
+    }
   }
 
-  const changed = [], toPush = [], conflicts = [];
+  // ── Account switch: set the previous account's copy aside, then reset ────
+  if (mode === 'switch') ev.sw = _syncSwitchApply(opts.prev);   // throws (nothing changed) when it must refuse
+
+  const seenNowStr = k => JSON.stringify(_bkRead(_SYNC_SEEN_KEY)[k] || null);
+  const sentNowStr = k => JSON.stringify(_bkRead(_SYNC_SENT_KEY)[k] || null);
+  const plan = [];   // { key, act }
+  const firstAside = {};
+  SYNC_KEYS.forEach(key => {
+    const row = rows[key];
+    const raw = localRaw(key);
+    if (mode === 'same' && (seenNowStr(key) !== JSON.stringify(seenAt0[key] || null) || sentNowStr(key) !== JSON.stringify(sentAt0[key] || null))) return;
+    if (!row) {
+      if (raw === null) return;
+      if (mode === 'switch') { plan.push({ key, act: 'drop' }); return; }   // another account's data: never uploaded into this one
+      plan.push({ key, act: 'push', none: true });   // the cloud has nothing for this key — the device's copy is the only one
+      return;
+    }
+    const cv = _rowValue(row), cloudH = _valHash(cv);
+    if (raw === null) { plan.push({ key, act: 'take' }); return; }
+    const localH = _rawHash(raw);
+    if (localH === cloudH) { plan.push({ key, act: 'same' }); return; }
+    if (mode === 'switch') { plan.push({ key, act: 'take' }); return; }
+    if (mode === 'first') {
+      if (_SYNC_FLAG_KEYS.has(key)) { plan.push({ key, act: 'take' }); return; }   // flags / view settings
+      const pm = pendMap();
+      let lv = null; try { lv = JSON.parse(raw); } catch (e) { /* unreadable */ }
+      const own = (pm[key] != null || _getLocalTimestamp(key) > 0) && !_trivialVal(lv);
+      if (!own) { plan.push({ key, act: 'take' }); return; }
+      if (_trivialVal(cv)) { plan.push({ key, act: 'push' }); return; }   // local data going up to an empty cloud store
+      if (choice === 'device') { plan.push({ key, act: 'keep-here', first: true }); return; }
+      firstAside[key] = raw;
+      plan.push({ key, act: 'aside-take' });
+      return;
+    }
+    const seen = _syncSeen(key), sent = _syncSent(key);
+    if (!seen && !sent) {
+      // Upgrading from timestamp-only sync: newer side wins once, cloud on a
+      // tie — and the other copy is always set aside, never silently dropped.
+      const lt = _getLocalTimestamp(key);
+      plan.push({ key, act: (lt > 0 && lt > _ms(row.updated_at)) ? 'keep-here' : 'cloud-wins', upgrade: true });
+      return;
+    }
+    const known = (seen && seen.h && seen.h === cloudH) || (sent && sent.h === cloudH) ||
+      (seen && seen.t && _stampEq(seen.t, row.updated_at));
+    if (known) { plan.push({ key, act: 'push' }); return; }
+    const dirty = pendMap()[key] != null || !!(seen && seen.h && seen.h !== localH);
+    if (!dirty) { plan.push({ key, act: 'take' }); return; }
+    if (_syncBlocked.has(key)) { plan.push({ key, act: 'cloud-wins' }); return; }   // the stale copy here never wins
+    const lt = _getLocalTimestamp(key);
+    plan.push({ key, act: lt > _ms(row.updated_at) ? 'keep-here' : 'cloud-wins', conflict: true });
+  });
+
+  // First sign-in, "use my cloud data": this device's own copy goes aside as
+  // one snapshot BEFORE anything replaces it.
+  const asideKeys = Object.keys(firstAside);
+  const firstAsideOk = !asideKeys.length || _asideAdd('snap', { user: null, reason: 'first sign-in on this device', data: firstAside });
+
+  const changed = [], toPush = [];
+  const hold = (key, row) => {
+    _syncHeld[key] = { local: localRaw(key), cloud: _rowValue(row) };
+    ev.held.push(key);
+  };
   plan.forEach(p => {
     const row = rows[p.key];
+    if (p.act !== 'same' && p.act !== 'take' && p.act !== 'drop') delete _syncHeld[p.key];
     if (p.act === 'same') {
-      _syncSetSeen(p.key, p.cloudMs); _syncStamp(p.key, p.cloudMs || Date.now());
-      _syncClearPending(p.key); _syncBlocked.delete(p.key); delete _unsavedRaw[p.key];
+      const h = _valHash(_rowValue(row));
+      _syncSetSeen(p.key, row.updated_at, h); _syncStamp(p.key, _ms(row.updated_at) || Date.now());
+      _syncClearSent(p.key); _syncClearPending(p.key); _syncBlocked.delete(p.key); delete _unsavedRaw[p.key]; delete _syncHeld[p.key];
     } else if (p.act === 'take') {
       if (_syncApplyCloud(p.key, row)) changed.push(p.key);
     } else if (p.act === 'drop') {
@@ -6121,62 +6398,110 @@ async function _pullFromCloud(mode, opts) {
       _syncClearPending(p.key);
       changed.push(p.key);
     } else if (p.act === 'push') {
-      if (p.cloudMs != null) _syncSetSeen(p.key, p.cloudMs);
-      if (st.pending[p.key] == null) _syncMarkPending(p.key);
+      if (row) _syncSetSeen(p.key, row.updated_at, _valHash(_rowValue(row)));
+      else if (p.none) _syncSetSeen(p.key, null, null);
+      if (pendMap()[p.key] == null) _syncMarkPending(p.key);
       toPush.push(p.key);
-    } else if (p.act === 'conflict') {
-      const cloudMs = _ms(row.updated_at);
-      const localRaw = _unsavedRaw[p.key] != null ? _unsavedRaw[p.key] : localStorage.getItem(p.key);
-      if (_getLocalTimestamp(p.key) > cloudMs) {
-        // This device's copy is newer: keep it, set the cloud copy aside.
-        const kept = _stashConflict(p.key, JSON.stringify(row.data ? row.data.value : null), 'another device');
-        _syncSetSeen(p.key, cloudMs);
-        toPush.push(p.key);
-        conflicts.push({ key: p.key, kept, winner: 'here' });
-      } else {
-        const kept = _stashConflict(p.key, localRaw, 'this device');
-        if (_syncApplyCloud(p.key, row)) changed.push(p.key);
-        conflicts.push({ key: p.key, kept, winner: 'cloud' });
-      }
+    } else if (p.act === 'aside-take') {
+      if (!firstAsideOk && !_syncReleasedOk(p.key, _rawHash(localRaw(p.key)))) { hold(p.key, row); return; }
+      if (_syncApplyCloud(p.key, row)) { changed.push(p.key); ev.firstCloud.push(p.key); }
+    } else if (p.act === 'cloud-wins') {
+      // The cloud copy replaces this device's: set this device's copy aside first.
+      const raw = localRaw(p.key);
+      const ok = _asideAdd('conflict', { key: p.key, from: p.upgrade ? 'this device (before the app update)' : 'this device', value: raw }) ||
+        _syncReleasedOk(p.key, _rawHash(raw));
+      if (!ok) { hold(p.key, row); return; }
+      if (_syncApplyCloud(p.key, row)) changed.push(p.key);
+      (p.upgrade ? ev.upgrades : ev.conflicts).push({ key: p.key, winner: 'cloud' });
+    } else if (p.act === 'keep-here') {
+      // This device's copy replaces the cloud's: set the cloud copy aside first.
+      const cv = _rowValue(row);
+      const ok = _asideAdd('conflict', { key: p.key, from: p.first ? 'the cloud (before this device’s data was kept)' : 'the cloud (changed elsewhere)', value: JSON.stringify(cv) }) ||
+        _syncReleasedOk(p.key, _valHash(cv));
+      if (!ok) { hold(p.key, row); return; }
+      _syncSetSeen(p.key, row.updated_at, _valHash(cv));
+      if (pendMap()[p.key] == null) _syncMarkPending(p.key);
+      toPush.push(p.key);
+      if (p.first) ev.firstDevice.push(p.key);
+      else (p.upgrade ? ev.upgrades : ev.conflicts).push({ key: p.key, winner: 'here' });
     }
   });
 
+  if (mode !== 'same') _syncRecordUser(uidNow);   // only now: the pull succeeded and was applied
+  _cloudRowKeys = new Set(Object.keys(rows));
   _pulledFor = uidNow;
   _lastPullAt = Date.now();
-  let told = false;
-  if (asideKeys.length) {
-    told = true;
-    showSyncToast(asideOk
-      ? 'This device already had some data that was not linked to your account. Your cloud data was loaded, and the device’s copy was set aside on this device.'
-      : 'This device had some data that was not linked to your account. Your cloud data was loaded; the device’s copy was too large to keep.', 'warn');
-  }
-  if (conflicts.length) {
-    told = true;
+
+  // One plain message for everything that happened.
+  const parts = [];
+  let kind = 'warn';
+  const winners = (list, cloudTxt, hereTxt) => {
+    const c = list.filter(x => x.winner === 'cloud').map(x => x.key), h = list.filter(x => x.winner === 'here').map(x => x.key);
+    let s = '';
+    if (c.length) s += cloudTxt + (h.length ? ' for ' + _syncLabelList(c) : '') + '. ';
+    if (h.length) s += hereTxt + (c.length ? ' for ' + _syncLabelList(h) : '') + '. ';
+    return s;
+  };
+  const where = ' (Settings → Data Backup → “Download set-aside copies”)';
+  if (ev.sw) parts.push(ev.sw.snapOk
+    ? 'You signed in with a different account on this device. The previous account’s data on this device was set aside' + where + ', and this account’s cloud data is now shown.'
+    : 'You signed in with a different account on this device, and this account’s cloud data is now shown. The previous account’s data was not kept on this device (there was no room), but all of it had already reached that account’s cloud.');
+  if (ev.firstCloud.length) parts.push('Your cloud data is now shown. This device’s own copy of ' + _syncLabelList(ev.firstCloud) + ' was set aside — download it any time from Settings → Data Backup → “Download set-aside copies”.');
+  if (ev.firstDevice.length) parts.push('This device’s ' + _syncLabelList(ev.firstDevice) + ' was kept and is being uploaded to your account. The cloud copy it replaces was set aside' + where + '.');
+  if (ev.upgrades.length) parts.push('First sync with the updated app: ' + _syncLabelList(ev.upgrades.map(c => c.key)) + ' on this device did not match the cloud. ' +
+    winners(ev.upgrades, 'The newer cloud copy is now used', 'This device’s newer copy was kept and is being uploaded') +
+    'The other copy was set aside on this device' + where + '.');
+  if (ev.conflicts.length) {
+    kind = 'error';
     _lastConflictToastAt = Date.now();
-    const here = conflicts.filter(c => c.winner === 'here').map(c => c.key);
-    const there = conflicts.filter(c => c.winner === 'cloud').map(c => c.key);
-    const lost = conflicts.some(c => !c.kept);
-    let msg = 'Changed on two devices at once: ' + _syncLabelList(conflicts.map(c => c.key)) + '. ';
-    if (there.length) msg += 'The newer copy from your other device is now shown here' + (here.length ? ' for ' + _syncLabelList(there) : '') + '. ';
-    if (here.length) msg += 'This device’s newer changes were kept' + (there.length ? ' for ' + _syncLabelList(here) : '') + '. ';
-    msg += lost ? 'The other copy was too large to keep.' : 'The other copy was saved on this device, so nothing is lost.';
-    showSyncToast(msg, 'error');
+    parts.push('Changed on two devices (or browsers) at once: ' + _syncLabelList(ev.conflicts.map(c => c.key)) + '. ' +
+      winners(ev.conflicts, 'The newer copy from elsewhere is now shown here', 'This device’s newer changes were kept') +
+      'The other copy was set aside on this device, so nothing is lost' + where + '.');
   }
+  if (ev.held.length) {
+    kind = 'error';
+    _lastConflictToastAt = Date.now();
+    parts.push(_syncLabelList(ev.held) + ': this device’s copy and the cloud copy are different, and there is no room on this device to keep a spare copy of the one that would be replaced — so nothing was replaced, and ' +
+      (ev.held.length > 1 ? 'these do' : 'this does') + ' not sync for now. Open Settings → Data Backup and click “Download set-aside copies”: the file keeps both versions, and syncing then carries on.');
+  }
+  if (parts.length) showSyncToast(parts.join(' '), kind);
+  _syncSetAsideUi();
   toPush.forEach(k => { _pushKey(k).catch(() => {}); });
   _syncUi();
-  return Object.assign(changed, { told });
+  return Object.assign(changed, { told: parts.length > 0 });
+}
+
+// Sign-in could not be completed safely: sign back out and say why.
+async function _abortSignIn(msg) {
+  _loggingOut = true;
+  try { await _supabase.auth.signOut(); } catch (e) { /* signed out locally anyway */ }
+  _loggingOut = false;
+  _currentUser = null;
+  _pulledFor = null;
+  document.getElementById('appWrapper').style.display = 'none';
+  document.getElementById('authScreen').style.display = '';
+  _showAuthForm('login');
+  hideAuthMessages();
+  showAuthError(msg);
+  const err = new Error(msg);
+  err.signInAborted = true;
+  return err;
 }
 
 async function loadFromSupabase() {
-  if (!_supabase || !_currentUser) { _syncGuardUser(); return; }
+  if (!_supabase || !_currentUser) return;
   const guard = _syncGuardUser();
   _cloudLoadFailed = false;
   try {
-    await _pullFromCloud(guard.mode, { snapshotOk: guard.snapshotOk, hadPending: guard.hadPending });
+    await _pullFromCloud(guard.mode, { prev: guard.prev });
   } catch (e) {
-    _cloudLoadFailed = true;
     _pulledFor = null;
-    _restoreLastUser(guard);
+    if (e && e.syncRefused) throw await _abortSignIn(e.message);
+    if (guard.mode === 'switch') {
+      // Never show (or let anyone edit) the previous account's data under this one.
+      throw await _abortSignIn('Could not reach the cloud to load this account, so you have not been signed in. Nothing on this device was changed — check your connection and try again.');
+    }
+    _cloudLoadFailed = true;
     console.warn('Failed to load from Supabase, using localStorage fallback:', e);
     showSyncToast('Could not load cloud data — using this device’s copy. Your changes are kept here and will upload once the cloud is reachable.', 'warn');
     _scheduleRetry();
@@ -6189,33 +6514,70 @@ async function loadFromSupabase() {
 const _pushChain = {};
 let _retryTimer = null, _retryDelay = 0, _lastPushError = null;
 
+function _isDupError(e) { return !!e && (e.code === '23505' || e.status === 409 || /duplicate key/i.test(e.message || '')); }
+function _pushConflict(key) {
+  _refreshFromCloud({ force: true });
+  const err = new Error('The cloud copy of ' + _syncLabel(key) + ' changed — checking');
+  err.syncConflict = true;
+  return err;
+}
 async function _pushKeyNow(key) {
   if (!_supabase || !_currentUser) throw new Error('Not signed in');
-  const mark = _syncState().pending[key];
-  if (mark == null) return;                       // an earlier push already carried it
+  const mark = _syncPendingMap()[key];
+  if (mark == null) return;                       // an earlier push (here or in another tab) already carried it
   if (_pulledFor !== _currentUser.id) throw new Error('Cloud data not loaded yet');
   if (_syncBlocked.has(key)) throw new Error('This device’s storage is full');
+  if (_syncHeld[key]) { const e = new Error('Held back until the set-aside copies are downloaded'); e.syncHeld = true; throw e; }
   let raw = _unsavedRaw[key] != null ? _unsavedRaw[key] : null;
   if (raw == null) { try { raw = localStorage.getItem(key); } catch (e) { /* ignore */ } }
   if (raw == null) { _syncClearPending(key, mark); return; }
+  let value;
+  try { value = JSON.parse(raw); } catch (e) { throw new Error('The stored ' + _syncLabel(key) + ' could not be read, so it was not uploaded'); }
+  const h = _valHash(value);
   const uidNow = _currentUser.id;
-  // Has the cloud moved on since this device last saw it? Then it is a
-  // conflict — settled by a pull (when the UI is idle), never overwritten here.
-  const { data: row, error: e1 } = await _supabase
-    .from('user_data').select('updated_at').eq('user_id', uidNow).eq('key', key).maybeSingle();
-  if (e1) throw e1;
   const seen = _syncSeen(key);
-  const cloudMs = row ? _ms(row.updated_at) : 0;
-  if (row && (seen == null || cloudMs !== seen)) {
-    _refreshFromCloud({ force: true });
-    const err = new Error('The cloud copy changed — checking');
-    err.syncConflict = true;
-    throw err;
+  const prevSent = _syncSent(key);
+  if (_sbCanCas() && !((_casMiss[key] || 0) >= 2)) {
+    const sendIso = new Date(Math.max(Date.now(), (seen && seen.t ? _ms(seen.t) : 0) + 1)).toISOString();
+    _syncSetSent(key, { h, m: mark });             // durable BEFORE sending
+    const payload = { data: { value }, updated_at: sendIso };
+    const res = (seen && seen.t)
+      ? await _supabase.from('user_data').update(payload).eq('user_id', uidNow).eq('key', key).eq('updated_at', seen.t).select('updated_at')
+      : await _supabase.from('user_data').insert(Object.assign({ user_id: uidNow, key }, payload)).select('updated_at');
+    if (res.error) {
+      if (!(seen && seen.t) && _isDupError(res.error)) { _casMiss[key] = (_casMiss[key] || 0) + 1; throw _pushConflict(key); }
+      throw res.error;
+    }
+    const out = Array.isArray(res.data) ? res.data : (res.data ? [res.data] : []);
+    if (!out.length) { _casMiss[key] = (_casMiss[key] || 0) + 1; throw _pushConflict(key); }   // the cloud moved on: a pull settles it
+    _casMiss[key] = 0;
+    if (!_currentUser || _currentUser.id !== uidNow) return;
+    _syncSetSeen(key, out[0].updated_at || sendIso, h);
+  } else {
+    // Check, then upsert — by content, so a server-rewritten stamp is still ours.
+    const { data: row, error: e1 } = await _supabase
+      .from('user_data').select('updated_at, data').eq('user_id', uidNow).eq('key', key).maybeSingle();
+    if (e1) throw e1;
+    if (!_currentUser || _currentUser.id !== uidNow) return;
+    let floorMs = seen && seen.t ? _ms(seen.t) : 0;
+    if (row) {
+      const cloudH = _valHash(_rowValue(row));
+      if (cloudH === h) {                          // already there (a lost response, or another tab)
+        _syncSetSeen(key, row.updated_at, h); _syncClearSent(key); _syncClearPending(key, mark); _casMiss[key] = 0;
+        return;
+      }
+      const known = (seen && seen.h && seen.h === cloudH) || (prevSent && prevSent.h === cloudH) || (seen && seen.t && _stampEq(seen.t, row.updated_at));
+      if (!known) throw _pushConflict(key);
+      floorMs = Math.max(floorMs, _ms(row.updated_at));
+    }
+    const sendMs = Math.max(Date.now(), floorMs + 1);
+    _syncSetSent(key, { h, m: mark });             // durable BEFORE sending
+    await cloudSave(key, value, sendMs);
+    if (!_currentUser || _currentUser.id !== uidNow) return;
+    _casMiss[key] = 0;
+    _syncSetSeen(key, new Date(sendMs).toISOString(), h);
   }
-  const sendMs = Math.max(Date.now(), cloudMs + 1);
-  await cloudSave(key, JSON.parse(raw), sendMs);
-  if (!_currentUser || _currentUser.id !== uidNow) return;
-  _syncSetSeen(key, sendMs);
+  _syncClearSent(key, h);
   _syncClearPending(key, mark);
 }
 function _pushKey(key) {
@@ -6233,6 +6595,7 @@ function _onPushOk() {
 }
 function _onPushFail(key, err) {
   if (!_currentUser) { _syncUi(); return; }
+  if (err && err.syncHeld) { _syncUi(); return; }                // waits for the user's download, not a retry
   if (err && err.syncConflict) { _scheduleRetry(); return; }   // a pull settles it; retry pushes what is left
   console.warn('Cloud save failed for', key, err);
   _lastPushError = err || true;
@@ -6261,7 +6624,7 @@ async function _flushPending() {
     if (!_currentUser) return;
     if (_pulledFor !== _currentUser.id) { _scheduleRetry(); throw new Error('Could not reach the cloud'); }
   }
-  const res = await Promise.allSettled(_syncPendingKeys().map(_pushKey));
+  const res = await Promise.allSettled(_syncPendingKeys().filter(k => !_syncHeld[k]).map(_pushKey));
   const bad = res.find(r => r.status === 'rejected');
   if (bad) throw bad.reason;
 }
@@ -6286,7 +6649,13 @@ function _syncUi() {
   const btn = document.getElementById('syncStatusBtn');
   if (!btn || !_currentUser) return;
   const left = _syncPendingKeys();
-  if (!left.length) { btn.textContent = '☁'; btn.title = 'All changes synced — click to check for updates'; }
+  const stuck = [...new Set([...Object.keys(_syncHeld), ..._syncBlocked])];
+  if (stuck.length) {
+    btn.textContent = '⚠';
+    btn.title = 'Not syncing: ' + _syncLabelList(stuck) + ' — ' + (Object.keys(_syncHeld).length
+      ? 'download the set-aside copies (Settings → Data Backup) to carry on.'
+      : 'this device’s storage is full.');
+  } else if (!left.length) { btn.textContent = '☁'; btn.title = 'All changes synced — click to check for updates'; }
   else if (_lastPushError || _retryTimer || _pulledFor !== _currentUser.id) {
     btn.textContent = '⚠'; btn.title = 'Not synced yet: ' + _syncLabelList(left) + ' — retrying automatically. Click to retry now.';
   } else { btn.textContent = '⟳'; btn.title = 'Syncing ' + _syncLabelList(left) + '…'; }
@@ -6303,10 +6672,13 @@ async function syncToCloud() {
   } catch (e) { /* reported below */ }
   if (!_currentUser) return;
   const left = _syncPendingKeys();
-  if (!left.length) {
+  const held = Object.keys(_syncHeld);
+  if (!left.length && !held.length) {
     _syncFailCount = 0; _retryDelay = 0; _lastPushError = null;
     // Only "synced" when nothing is pending — and never over a conflict notice.
     if (Date.now() - _lastConflictToastAt > 3000) showSyncToast('All changes synced to cloud.', 'success');
+  } else if (held.length && left.every(k => _syncHeld[k])) {
+    if (Date.now() - _lastConflictToastAt > 3000) showSyncToast('Not syncing: ' + _syncLabelList(held) + ' — open Settings → Data Backup and click “Download set-aside copies” to carry on.', 'error');
   } else {
     showSyncToast('Not synced yet: ' + _syncLabelList(left) + '. Your changes are safe on this device and will keep retrying.', 'error');
     _scheduleRetry();
@@ -6324,6 +6696,7 @@ function _uiBusy() {
     if (!app || app.style.display === 'none') return false;
     const open = [...document.querySelectorAll('.modal-overlay')].some(m => getComputedStyle(m).display !== 'none');
     if (open) return true;
+    if (document.getElementById('firstSyncChoice')) return true;
     const a = document.activeElement;
     if (a && a !== document.body) {
       if (a.isContentEditable || a.tagName === 'TEXTAREA' || a.tagName === 'SELECT') return true;
@@ -6353,8 +6726,8 @@ async function _refreshFromCloud(opts) {
     const guard = reconciled ? { mode: 'same' } : _syncGuardUser();
     _lastPullAt = Date.now();
     try {
-      const changed = await _pullFromCloud(guard.mode, { idleOnly: true, snapshotOk: guard.snapshotOk, hadPending: guard.hadPending });
-      if (changed === null) { _restoreLastUser(guard); if (_currentUser) _deferRefresh(); return false; }
+      const changed = await _pullFromCloud(guard.mode, { idleOnly: true, prev: guard.prev });
+      if (changed === null) { if (_currentUser) _deferRefresh(); return false; }
       _cloudLoadFailed = false;
       if (changed.length) {
         initApp();   // reload state from storage and re-render (nothing is open: checked above)
@@ -6362,8 +6735,8 @@ async function _refreshFromCloud(opts) {
       }
       return true;
     } catch (e) {
-      _restoreLastUser(guard);
       console.warn('Cloud refresh failed:', e);
+      if (e && e.syncRefused) showSyncToast(e.message, 'error');
       _scheduleRetry();
       return false;
     } finally { _refreshRunning = null; }
@@ -6380,6 +6753,31 @@ document.addEventListener('visibilitychange', () => {
 });
 window.addEventListener('focus', () => { _refreshFromCloud(); });
 
+// Another tab of this app changed shared storage. Pending marks it could not
+// upload are picked up here (that tab may have been closed); data it saved is
+// re-read once the UI is idle, so this tab never saves from stale memory.
+let _xtabFlushTimer = null, _localReloadTimer = null;
+window.addEventListener('storage', e => {
+  if (!e || !e.key) return;
+  if (e.key === _SYNC_PENDING_KEY) {
+    _syncUi();
+    if (_supabase && _currentUser && _pulledFor === _currentUser.id && _syncPendingKeys().length) {
+      clearTimeout(_xtabFlushTimer);
+      _xtabFlushTimer = setTimeout(() => {
+        if (_supabase && _currentUser && _pulledFor === _currentUser.id) _flushPending().catch(() => { /* retried */ });
+      }, 4000);
+    }
+  } else if (e.key === _SYNC_CONFLICTS_KEY || e.key === _SYNC_SNAPS_KEY) {
+    _syncSetAsideUi();
+  } else if (SYNC_KEYS.includes(e.key) && _appInitialized && !_localReloadTimer) {
+    _localReloadTimer = setInterval(() => {
+      if (_uiBusy()) return;
+      clearInterval(_localReloadTimer); _localReloadTimer = null;
+      try { reloadStateFromLocalStorage(); initApp(); } catch (x) { console.warn('Reload after another tab’s change failed', x); }
+    }, 500);
+  }
+});
+
 // Auth events from supabase-js. Work is deferred out of the callback (awaiting
 // Supabase calls inside it can deadlock the client's auth lock) and stands
 // down while an explicit sign-in / sign-up / sign-out is running.
@@ -6389,7 +6787,7 @@ function _onAuthEvent(event, session) {
     if (event === 'SIGNED_IN' && session && session.user) {
       if (_currentUser && _currentUser.id === session.user.id) return;   // already signed in as this user
       _currentUser = session.user;
-      await loadFromSupabase();
+      try { await loadFromSupabase(); } catch (e) { return; }   // sign-in aborted: the auth screen says why
       showApp();
     } else if (event === 'SIGNED_OUT') {
       if (!_currentUser) return;
@@ -7231,7 +7629,7 @@ function save(key, data) {
   if (!changed) {
     // Nothing new — but if this key is still waiting from an earlier failed
     // upload, the caller's promise reports that upload, not a fake success.
-    if (signedIn) return _syncState().pending[key] != null ? _pushKey(key) : Promise.resolve();
+    if (signedIn) return _syncPendingMap()[key] != null ? _pushKey(key) : Promise.resolve();
     return;
   }
   if (!storedOk) {
@@ -7242,7 +7640,7 @@ function save(key, data) {
   }
   const now = Date.now();
   _syncStamp(key, now);
-  _syncMarkPending(key, now);
+  _syncMarkPending(key, now, !storedOk);   // !storedOk: the user was already told storage is full
   if (signedIn) return _pushKey(key);
   _syncUi();
 }
@@ -23291,6 +23689,9 @@ document.addEventListener('keydown', e => {
 
 function reloadStateFromLocalStorage() {
   // Re-read all data from localStorage (which may have been populated from Supabase)
+  // Cloud values written straight to storage bypass save(): drop the derived
+  // planned / actuals caches so every tab's numbers are right immediately.
+  try { _invalidatePlannedCache(); _invalidateActualsCache(); } catch (e) { /* not yet initialised */ }
   PROJECTS = load('wt_projects_meta', null) || JSON.parse(JSON.stringify(DEFAULT_PROJECTS));
   Object.keys(PROJECTS).forEach(k => {
     if (!PROJECTS[k].subCodes) PROJECTS[k].subCodes = [];
@@ -23540,7 +23941,11 @@ function _runStartupMigrations() {
   if (_currentUser && _cloudLoadFailed) return;
   const run = () => {
     if (migrateProjects()) saveProjects();
-    migrateXlsxAllocations();
+    // The built-in allocation seed only ever fills an account that has no
+    // projects or allocations of its own: it must never overwrite real cloud
+    // values on a device that just pulled them.
+    const cloudHasOwn = !!(_currentUser && _cloudRowKeys && (_cloudRowKeys.has('wt_projects_meta') || _cloudRowKeys.has('wt_allocations')));
+    if (!cloudHasOwn) migrateXlsxAllocations();
     reconcileProjOrder(true);
   };
   if (_currentUser) run(); else _quietly(run);
@@ -25244,6 +25649,7 @@ function openSettingsModal() {
 
   // Reset backup status
   document.getElementById('backupStatus').innerHTML = '';
+  _syncSetAsideUi();
 
   document.getElementById('settingsModal').classList.add('open');
 }

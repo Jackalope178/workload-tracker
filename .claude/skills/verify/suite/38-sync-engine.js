@@ -64,10 +64,15 @@ function seedAccount(be, u) {
         wt_sync_pending: { wt_tasks: Date.now() }, wt_time_off: [{ id: '_to', from: '2026-12-24', to: '2026-12-26', label: 'Hols' }], _ts_wt_time_off: String(Date.now()) };
       const { ctx, page } = await L.device(browser, be, 'fresh2', { seed }); close.push(ctx);
       await L.signIn(page, 'kim@example.com', 'secret123');
+      // Dec 2026 (S6): both sides hold real data, so the device asks first;
+      // the recommended answer is the cloud copy.
+      await page.waitForSelector('#firstSyncUseCloud', { timeout: 5000 });
+      await page.click('#firstSyncUseCloud');
       await page.waitForTimeout(1200);
-      const r = await page.evaluate(() => ({ tasks: tasks.map(t => t.name), snap: JSON.parse(localStorage.getItem('wt_local_snapshot') || 'null'), toast: document.getElementById('syncToastMsg').textContent }));
+      const r = await page.evaluate(() => ({ tasks: tasks.map(t => t.name), snaps: JSON.parse(localStorage.getItem('wt_local_snapshots') || '[]'), toast: document.getElementById('syncToastMsg').textContent }));
+      const snap = r.snaps.find(s => s.user === null);
       step('device with no account history never beats the cloud', r.tasks.join() === 'Cloud task 1,Cloud task 2' && L.names(be.get(u, 'wt_tasks')).length === 2, r.tasks);
-      step('its own copy was set aside first (wt_local_snapshot) and the user told', !!(r.snap && r.snap.data && /Typed on this device/.test(r.snap.data.wt_tasks || '')) && /set aside/.test(r.toast), r.toast);
+      step('its own copy was set aside first (wt_local_snapshots) and the user told', !!(snap && snap.data && /Typed on this device/.test(snap.data.wt_tasks || '')) && /set aside/.test(r.toast), r.toast);
       step('a key the cloud does not have at all is uploaded (offline-first path)', Array.isArray(be.get(u, 'wt_time_off')) && be.get(u, 'wt_time_off').length === 1);
     }
 

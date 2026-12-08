@@ -26,7 +26,8 @@ const pend = page => page.evaluate(() => (typeof _syncPendingKeys === 'function'
       const bob = be.users['bob@example.com'].id;
       const bobCloud = JSON.stringify([...be.rows.values()].filter(r => r.user_id === bob).map(r => r.data));
       step('sign-up uploads none of the previous account’s data', !/salary negotiation|Priya/.test(bobCloud), be.keys(bob));
-      const r = await page.evaluate(() => ({ tasks: tasks.map(t => t.name), persons: PERSONS.slice(), snap: JSON.parse(localStorage.getItem('wt_local_snapshot') || 'null'), app: document.getElementById('appWrapper').style.display !== 'none' }));
+      // Dec 2026 (S1): snapshots are a list (one per account change, bounded), not one key.
+      const r = await page.evaluate(() => ({ tasks: tasks.map(t => t.name), persons: PERSONS.slice(), snap: (JSON.parse(localStorage.getItem('wt_local_snapshots') || '[]')).find(s => s.user), app: document.getElementById('appWrapper').style.display !== 'none' }));
       step('the new account does not inherit it on screen', r.app && !r.tasks.some(n => /Kim/.test(n)) && !r.persons.includes('Priya'), r.tasks);
       step('…it was set aside in the device-local snapshot, not lost', !!(r.snap && r.snap.user === kim && /salary negotiation/.test((r.snap.data || {}).wt_tasks || '')));
       step('Kim’s own cloud copy is untouched', L.names(be.get(kim, 'wt_tasks')).join() === 'Kim synced task');

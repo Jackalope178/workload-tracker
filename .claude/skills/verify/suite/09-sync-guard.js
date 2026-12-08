@@ -20,22 +20,29 @@ const { launch, step, done } = require('./_lib');
   });
   step('save() stamps _ts_<key> (the merge’s freshness signal)', r.ts > 0, r.ts);
 
-  // 2. Account SWITCH: stamps dropped (cloud will win), snapshot stashed, user recorded
+  // 2. Account SWITCH (Dec 2026, S2): the guard only DECIDES — it changes
+  //    nothing, so a failed pull leaves the device as it was. The switch
+  //    steps (_syncSwitchApply, run by the pull after it succeeded) stash a
+  //    snapshot and drop the stamps; the pull then records the new user.
   r = await page.evaluate(() => {
     _currentUser = { id: 'user-B' };
-    _syncGuardUser();
-    const snap = JSON.parse(localStorage.getItem('wt_local_snapshot') || 'null');
+    const g = _syncGuardUser();
+    const untouched = localStorage.getItem('_ts_wt_tasks') !== null && localStorage.getItem('wt_last_user') === 'user-A';
+    _syncSwitchApply(g.prev);
+    _syncRecordUser('user-B');
+    const snap = (JSON.parse(localStorage.getItem('wt_local_snapshots') || '[]')).find(s => s.user === 'user-A');
     return {
+      mode: g.mode, untouched,
       tsCleared: localStorage.getItem('_ts_wt_tasks') === null,
       snapUser: snap && snap.user,
       snapHasTasks: !!(snap && snap.data && snap.data.wt_tasks),
-      lastUser: localStorage.getItem('wt_last_user'),
-      toast: document.getElementById('syncToastMsg')?.textContent || ''
+      lastUser: localStorage.getItem('wt_last_user')
     };
   });
+  step('the guard alone changes nothing (no stamps dropped, user not recorded)', r.mode === 'switch' && r.untouched, r);
   step('account switch drops _ts_ stamps so cloud wins', r.tsCleared);
-  step('previous account’s data stashed in wt_local_snapshot', r.snapUser === 'user-A' && r.snapHasTasks, { user: r.snapUser });
-  step('wt_last_user updated + user informed', r.lastUser === 'user-B' && /different account/i.test(r.toast), r.toast);
+  step('previous account’s data stashed in wt_local_snapshots', r.snapUser === 'user-A' && r.snapHasTasks, { user: r.snapUser });
+  step('wt_last_user updated after the switch', r.lastUser === 'user-B', r.lastUser);
 
   // 3. SAME user signing in again: stamps untouched (offline edits stay defended)
   r = await page.evaluate(() => {
@@ -47,18 +54,19 @@ const { launch, step, done } = require('./_lib');
   });
   step('same-user sign-in leaves timestamps intact (offline work defended)', r.same);
 
-  // 4. First-ever sign-in on a device (no recorded user): keep merge semantics
+  // 4. First-ever sign-in on a device (no recorded user): the guard keeps
+  //    stamps and records nothing (the pull records the user once it worked).
   r = await page.evaluate(() => {
     localStorage.removeItem('wt_last_user');
     const before = localStorage.getItem('_ts_wt_tasks');
     _currentUser = { id: 'user-C' };
-    _syncGuardUser();
-    return { same: localStorage.getItem('_ts_wt_tasks') === before, lastUser: localStorage.getItem('wt_last_user') };
+    const g = _syncGuardUser();
+    return { mode: g.mode, same: localStorage.getItem('_ts_wt_tasks') === before, lastUser: localStorage.getItem('wt_last_user') };
   });
-  step('first sign-in on a device keeps stamps (the pull then lets the cloud win — scenario 38)', r.same && r.lastUser === 'user-C', r.lastUser);
+  step('first sign-in on a device keeps stamps and records nothing before the pull (scenario 38/51)', r.mode === 'first' && r.same && r.lastUser === null, r);
 
   // 5. wt_last_user / wt_local_snapshot / _ts_ must stay OUT of SYNC_KEYS
-  r = await page.evaluate(() => SYNC_KEYS.filter(k => k === 'wt_last_user' || k === 'wt_local_snapshot' || k.startsWith('_ts_')));
+  r = await page.evaluate(() => SYNC_KEYS.filter(k => k === 'wt_last_user' || /^wt_local_snapshot|^wt_sync_/.test(k) || k.startsWith('_ts_')));
   step('device-local sync bookkeeping is never itself synced', r.length === 0, r);
 
   await done(browser);
