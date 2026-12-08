@@ -949,7 +949,10 @@ the cloud account, and offline edits could be dropped silently.
   text>, h: <content hash>}}`; `wt_sync_sent` `{key: {h, m}}` (written
   before every upload, so this device recognises its own write after a
   lost response or a closed tab); `wt_sync_conflicts` and
-  `wt_local_snapshots` (set-aside copies); plus `wt_last_user`,
+  `wt_local_snapshots` (set-aside copies); `wt_sync_held` (the recorded
+  decision for a store whose losing copy could not be set aside, plus the
+  hashes of the exact copies the user downloaded); `wt_sync_first_choice`
+  (the first-sign-in answer, shared by this device's tabs); plus `wt_last_user`,
   `wt_quarantine`, `wt_bigprojs_premigration` and `_ts_*`. Every
   bookkeeping map is **read from localStorage on every access and written
   one key at a time** (`_bkRead` / `_bkSet`) — a per-tab cached copy let
@@ -976,20 +979,51 @@ the cloud account, and offline edits could be dropped silently.
   the old engine) compares stamps once, cloud winning ties, and always
   sets the other copy aside.
 - **A losing copy is never the only casualty.** Set-aside copies share one
-  budget (`_ASIDE_BUDGET`); only copies already downloaded, or identical
-  to what is here, are dropped, oldest first. If a copy cannot be kept,
-  **nothing is replaced**: the key is held back (`_syncHeld`, ⚠) until the
-  user clicks Settings → Data Backup → **Download set-aside copies**
-  (`downloadSetAside`), which releases it. Messages must stay truthful —
-  never "set aside" when it was not, never "your other device" when it was
-  this one.
+  budget (`_ASIDE_BUDGET`, kept in localStorage on purpose — the recovery
+  screen must be able to read them synchronously); only copies already
+  downloaded, or identical to what is here, are dropped, oldest first. If
+  a copy cannot be kept, **nothing is replaced**: the decision is recorded
+  in `wt_sync_held`, the key is held (⚠) and the user is told once which
+  side will win. Settings → Data Backup → **Download set-aside copies**
+  (`downloadSetAside`) records the hashes of the exact copies in the file,
+  and **the recorded decision is applied only while both copies still
+  match them** — a held key is never re-judged from scratch (that let an
+  edit made while held flip the winner and overwrite the cloud). A copy
+  that changed while held is decided again in the same direction and its
+  losing copy must really be stored; a download never counts for a copy it
+  did not contain. Messages stay truthful — never "set aside" when it was
+  not, never "your other device" when it was this one — and held /
+  storage-full notices show once per state.
+- **A tab never saves over another tab's change.** `save()` remembers, per
+  store, the text this tab's memory was loaded from or last wrote
+  (`_lastSeenRaw`). If storage holds something else at save time, another
+  tab changed it and the stores are merged three ways (`_mergeStale`):
+  lists of records by id (`_mergeById`), maps by key (`_mergeMap`), name
+  lists as sets (`_mergeNames` — this tab's order, plus what the other tab
+  added, minus what it removed). A record changed on both sides keeps this
+  tab's version and the other tab's whole copy is set aside first, with
+  one notice; nothing this tab deleted comes back. A list that cannot be
+  merged record by record (a missing or duplicate id) is written exactly
+  as this tab holds it, with the other copy set aside. The merged result
+  is put back into the caller's object in place (`_intoPlace` — which must
+  leave `x` alone when asked to copy `x` into itself: that once emptied a
+  whole store), and `_syncNameSet` puts merged names back into the Sets
+  behind stores whose call sites save a copy (`[...set]`). **Always pass
+  the live global to `save()`**, or add the store to `_NAME_SETS`. Known
+  rough edge: a project reorder in one tab can be undone by a stale tab
+  adding a project at the same moment (no project is lost).
+- **NUL characters** are stripped in `save()` and before upload
+  (`_stripNul`) — the jsonb column refuses them, and one stray character
+  used to stop a store syncing forever.
 - **Accounts.** `_syncGuardUser` only decides (`same` / `first` /
   `switch`) and writes nothing. The destructive switch steps
   (`_syncSwitchApply`: snapshot, drop stamps and bookkeeping) and
   `wt_last_user` are written only after the new account's pull succeeded;
   a failed pull on a switch signs back out with storage unchanged; the
   switch is refused when the previous account's unsynced changes cannot be
-  set aside. Sign-up runs the same guard and merge as sign-in. **A first
+  set aside, and rolled back entirely (sign-in refused) when any of the
+  new account's data cannot be stored. Sign-up runs the same guard and
+  merge as sign-in. **A first
   sign-in on a device that holds its own real data, into an account that
   also has data, asks once** (`_askFirstSignIn`: use the cloud copy
   [recommended] / keep this device's data); a fresh device takes the cloud
@@ -1016,7 +1050,7 @@ the cloud account, and offline edits could be dropped silently.
   is not merged record by record; what changed is that the losing copy is
   always kept. Verified on the live project (Dec 2026): no triggers on
   `user_data`, `data` is `jsonb`, RLS on with `auth.uid() = user_id`.
-- Scenarios 09, 38, 39, 50 and 51 enforce this against the simulated
+- Scenarios 09, 38, 39, 50, 51, 55 and 56 enforce this against the simulated
   backend `suite/_fakesb.js` (switches for jsonb key order, a timestamp
   trigger, server clock offset, Postgres stamp format, delays, lost
   responses and failures). The real service cannot be reached from the
@@ -1068,7 +1102,7 @@ the cloud account, and offline edits could be dropped silently.
 | Linked cards / promote / pin / meeting cards / heading rollups | `boardPromoteCard`, `_boardTaskFromSelection`, `boardPinItem`, `_boardPinBtn`, `_boardRefResolve`, `_boardRefOpen`, `_boardHeadingRollup`, `boardAddMeeting`, `_boardSafeUrl`, `boardRevealCard`, `_boardOriginChip`, `_boardCard`, `createdAt` |
 | ⌂ Dash / "This week" strip / command-panel tiles / program signals | `renderProjDash`, `_weekStrip`, `_weekStripHtml`, `_weekStripGo`, `_projSignals`, `_SIG_RANK`, `_sigBurnHtml`, `_sigNextHtml`, `_sigBatonHtml`, `_scTileHtml`, `boardTogglePanel`, `wt_board_panel` |
 | ▬ Timeline / bars / relay segments / meeting bubbles / Start & After fields | `renderProjTimeline`, `_tlItems`, `_tlRowHtml`, `tl-mtg`, `_tlCollapsedSummary`, `_stepWhoCompact`, `_tlDerivedStart`, `_tlToggleProj`, `_tlToggleDone`, `_populateDependsOn`, `editStart`, `editDependsOn`, `dependsOn`, `createdAt` |
-| Cloud sync / auth | `SYNC_KEYS`, `cloudSave`, `loadFromSupabase`, `_pullFromCloud`, `_pushKey`, `_pushKeyNow`, `_sbCanCas`, `_flushPending`, `_refreshFromCloud`, `_uiBusy`, `_syncPendingKeys`, `_bkRead`, `_bkSet`, `_valHash`, `_canon`, `_stampEq`, `_asideAdd`, `_ASIDE_BUDGET`, `_syncHeld`, `downloadSetAside`, `_syncGuardUser`, `_syncSwitchApply`, `_syncRecordUser`, `_askFirstSignIn`, `_runStartupMigrations`, `_onAuthEvent`, `_authErrMsg`, `_RESTORE_DEFAULTS`, `_syncUi` |
+| Cloud sync / auth | `SYNC_KEYS`, `cloudSave`, `loadFromSupabase`, `_pullFromCloud`, `_pushKey`, `_pushKeyNow`, `_sbCanCas`, `_flushPending`, `_refreshFromCloud`, `_uiBusy`, `_syncPendingKeys`, `_bkRead`, `_bkSet`, `_valHash`, `_canon`, `_stampEq`, `_asideAdd`, `_ASIDE_BUDGET`, `_heldRecs`, `_isHeld`, `_dropHold`, `downloadSetAside`, `_lastSeenRaw`, `_mergeStale`, `_mergeById`, `_mergeMap`, `_mergeNames`, `_intoPlace`, `_syncNameSet`, `_NAME_SETS`, `_stripNul`, `_scheduleLocalReload`, `_firstChoiceFor`, `_syncGuardUser`, `_syncSwitchApply`, `_syncRecordUser`, `_askFirstSignIn`, `_runStartupMigrations`, `_onAuthEvent`, `_authErrMsg`, `_RESTORE_DEFAULTS`, `_syncUi` |
 | In-app orientation / ⓘ help | `INFO_COPY`, `infoIcon`, `showWelcome`, `_TAB_TIPS` |
 | Tabs / navigation | `_switchTab`, `data-tab` |
 | Theming (light-only) | `applyTheme`, `data-theme`, `:root` |

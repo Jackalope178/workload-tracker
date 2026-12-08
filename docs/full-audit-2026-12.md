@@ -44,7 +44,16 @@ flight mistaken for another device; the upgrade path discarding a
 device's offline edit without a copy; and false conflicts if the server
 rewrote timestamps. The repair (scenarios 50 and 51) addressed each, made
 writes compare-and-swap, made every losing copy recoverable from
-Settings, and was sent back to the same reviewer.
+Settings, and was sent back to the same reviewer. The second review
+confirmed those fixed and found that a paused ("held") conflict was
+re-judged from scratch after the user downloaded the copies, and that a
+tab with a form open could save over another tab's change; the third
+found that the new two-tab merge could empty a whole store when both tabs
+changed a name list or a list with a duplicate id. Each was fixed
+(scenarios 55 and 56) and the fourth pass ended with "ship". Three rounds
+of independent review each found a real defect that the author's own
+tests passed — the simulated backend was only as good as the behaviours
+someone thought to switch on.
 
 ## B. Billing ledger
 
