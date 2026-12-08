@@ -170,8 +170,8 @@ const HOSTILE = '<img src=x onerror="window.__x35=1">';
   step('the row no longer shows the bare 📌 ↗ ⏭ 📅 ⏩ icons', r.bareIcons === 0, r.bareIcons);
   step('every task row carries one ⋯ button', r.moreCount === r.rows, r);
   step('⋯ on a recurring row lists labelled items (icon + words)',
-    JSON.stringify(r.labels) === JSON.stringify(['📌 Pin to board', '↗ Assign…', '⏭ Skip this one', '📅 Move this one…']), r.labels);
-  step('⋯ on a one-off row offers pin + assign only', JSON.stringify(r.plainLabels) === JSON.stringify(['📌 Pin to board', '↗ Assign…']), r.plainLabels);
+    JSON.stringify(r.labels) === JSON.stringify(['⏱ Log time…', '📌 Pin to board', '↗ Assign…', '⏭ Skip this one', '📅 Move this one…']), r.labels);
+  step('⋯ on a one-off row offers log time + pin + assign only', JSON.stringify(r.plainLabels) === JSON.stringify(['⏱ Log time…', '📌 Pin to board', '↗ Assign…']), r.plainLabels);
 
   // pin
   r = await page.evaluate(() => {

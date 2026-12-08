@@ -1873,6 +1873,25 @@
   .active-timer-strip.visible ~ .main #panel-timesheet > .toolbar { top: calc(var(--header-h) + var(--timer-h) + var(--tabs-h) + 4px); }
 
   .active-timer-strip.visible { display: flex; }
+  .timer-strip-log { margin-left: auto; font-size: 11px; padding: 2px 10px; color: var(--accent); border-color: var(--accent); }
+  .header-log-btn { font-size: 11px !important; padding: 4px 12px !important; font-weight: 600; color: #fff !important; background: var(--success) !important; border-color: var(--success) !important; }
+  /* The one Log form (log time from anywhere) */
+  #tsEntryModal .log-modal { width: min(520px, 94vw); }
+  .log-pick-wrap { position: relative; display: flex; align-items: center; }
+  .log-pick-wrap .edit-input { flex: 1; padding-right: 30px; }
+  .log-pick-clear { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); border: none; background: transparent; color: var(--text3); font-size: 18px; line-height: 1; cursor: pointer; padding: 4px 8px; min-width: 32px; min-height: 32px; }
+  .log-pick-clear:hover, .log-pick-clear:focus-visible { color: var(--text); }
+  .log-pick-list { border: 1px solid var(--border2); border-radius: 6px; max-height: 220px; overflow-y: auto; background: var(--bg); }
+  .log-pick-item { display: flex; align-items: baseline; gap: 8px; padding: 8px 10px; cursor: pointer; font-size: 12px; color: var(--text); border-bottom: 1px solid var(--border); min-height: 36px; box-sizing: border-box; }
+  .log-pick-item:last-child { border-bottom: none; }
+  .log-pick-item:hover { background: var(--bg3); }
+  .log-pick-item.hl { background: color-mix(in srgb, var(--accent) 14%, transparent); box-shadow: inset 3px 0 0 var(--accent); }
+  .log-pick-item .lp-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .log-pick-item .lp-proj { font-size: 10px; color: var(--text3); white-space: nowrap; max-width: 45%; overflow: hidden; text-overflow: ellipsis; }
+  .log-pick-empty { padding: 8px 10px; font-size: 11px; color: var(--text3); }
+  .log-pick-chosen { font-size: 11px; color: var(--text2); }
+  .log-pick-note { white-space: pre-line; font-size: 11px; color: var(--text2); line-height: 1.5; background: var(--bg3); border-radius: 6px; padding: 6px 9px; }
+  .log-actions { flex-wrap: wrap; }
   .active-timer-dot { width: 7px; height: 7px; background: var(--accent); border-radius: 50%; animation: pulse 1s infinite; }
 
   @keyframes pulse {
@@ -3454,6 +3473,7 @@ if (typeof XLSX === 'undefined') {
   <div class="header-title">PM <span>//</span> Workload</div>
   <div class="header-meta" id="headerMeta"></div>
   <div class="header-actions" style="display:flex;gap:6px;margin-left:12px;">
+    <button class="btn header-btn header-log-btn" id="headerLogBtn" onclick="openAddTsEntryModal()" title="Log time — against a task or not (L)">⏱ Log time</button>
     <button class="btn header-btn" onclick="openManageProjectsModal()" style="font-size:10px;padding:4px 10px;" title="Add / edit project codes">⬡ Projects</button>
     <button class="btn header-btn" onclick="openSettingsModal()" style="font-size:10px;padding:4px 10px;" title="API Settings">⚙ Settings</button>
     <button class="btn header-btn" id="syncStatusBtn" onclick="syncToCloud()" style="font-size:10px;padding:4px 10px;display:none;" title="Click to sync">☁</button>
@@ -3471,6 +3491,7 @@ if (typeof XLSX === 'undefined') {
 <div class="active-timer-strip" id="activeStrip">
   <div class="active-timer-dot"></div>
   <span id="activeStripText">Timer running</span>
+  <button type="button" class="btn timer-strip-log" id="activeStripLog" onclick="logFromTimer()" title="Stop the timer and log its time — Cancel leaves it running">⏹ Stop &amp; log</button>
 </div>
 
 <div class="tabs" role="tablist">
@@ -3519,7 +3540,6 @@ if (typeof XLSX === 'undefined') {
       <button class="btn" id="focusModeBtn" onclick="toggleFocusMode()" title="Overdue + Today in full, urgent first — everything else parks below as one-line counts you can peek into">🎯 Focus</button>
       <button class="btn" id="taskViewToggle" onclick="toggleTaskView()" title="Switch between the task list and the week planner">📅 Week</button>
       <button class="btn primary" onclick="openAddTaskForProject('overhead','')">+ Add Task</button>
-      <button class="btn" onclick="openAddTsEntryModal()" style="background:var(--success);border-color:var(--success);color:#fff;" title="Skip the task list — log hours straight to the timesheet">Log</button>
       <button class="btn" id="clearFiltersBtn" onclick="_clearAllTaskFilters()" style="display:none;font-size:10px;padding:4px 10px;color:var(--text3);">✕ Clear filters</button>
     </div>
 
@@ -3632,7 +3652,6 @@ if (typeof XLSX === 'undefined') {
         <input type="file" accept=".xlsx,.xls,.csv" onchange="handleTsAuditImport(event)" style="display:none;">
       </label>
       <span class="info-i" onclick="showInfoPopover(event,'tsAudit')" title="What does the audit compare?">i</span>
-      <button class="btn primary" onclick="openAddTsEntryModal()" style="font-size:11px;padding:4px 10px;">+ Log time</button>
     </div>
     <div id="tsAuditStatus" style="display:none;padding:6px 10px;margin:6px 14px 0;border-radius:6px;font-size:11px;"></div>
     <div id="tsCapacityBar" style="padding:10px 14px;border-bottom:1px solid var(--border);display:none;"></div>
@@ -4366,15 +4385,30 @@ if (typeof XLSX === 'undefined') {
   </div>
 </div>
 
-<!-- ADD / EDIT TIMESHEET ENTRY MODAL -->
+<!-- THE ONE LOG FORM (log time from anywhere) — also edits a Timesheet entry -->
 <div class="modal-overlay" id="tsEntryModal">
-  <div class="modal">
-    <div class="modal-title" id="tsEntryModalTitle">Log Time</div>
+  <div class="modal log-modal" role="dialog" aria-labelledby="tsEntryModalTitle">
+    <div class="modal-title" id="tsEntryModalTitle">Log time</div>
     <div style="margin-bottom:12px;"></div>
     <div class="edit-form-grid">
-      <div class="edit-form-group" style="grid-column:1/-1;">
-        <label class="edit-label" for="tsEntryName">Task</label>
-        <input class="edit-input" id="tsEntryName" placeholder="What did you work on?">
+      <div class="edit-form-group full" id="logPickGroup">
+        <label class="edit-label" for="tsEntryName" id="tsEntryNameLabel">What did you work on?</label>
+        <div class="log-pick-wrap">
+          <input class="edit-input" id="tsEntryName" autocomplete="off" spellcheck="false" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="logPickList" placeholder="Search your open tasks — or leave empty" oninput="_logPickInput()" onkeydown="_logPickKey(event)" onfocus="_logPickFocus()" onblur="_logPickBlur()">
+          <button type="button" class="log-pick-clear" id="logPickClear" onclick="logPickClear()" title="Clear — log time that belongs to no task" aria-label="Clear the picked task" style="display:none;">×</button>
+        </div>
+        <div class="log-pick-list" id="logPickList" role="listbox" aria-label="Your open tasks" style="display:none;"></div>
+        <div class="log-pick-chosen" id="logPickChosen" style="display:none;"></div>
+        <div class="log-pick-note" id="logPickNote" style="display:none;"></div>
+      </div>
+      <div class="edit-form-group">
+        <label class="edit-label" for="tsEntryActual">Hours</label>
+        <input class="edit-input" type="text" inputmode="decimal" autocomplete="off" id="tsEntryActual" placeholder="e.g. 1.5" title="Hours — 1.5, 1:30 or 90m" oninput="_logHoursTouched=true">
+      </div>
+      <div class="edit-form-group">
+        <label class="edit-label" for="tsEntryDate">Date worked</label>
+        <input class="edit-input" type="date" id="tsEntryDate">
+        <span id="tsEntryDateChips" style="display:flex;gap:4px;flex-wrap:wrap;"></span>
       </div>
       <div class="edit-form-group">
         <label class="edit-label" for="tsEntryProject">Project</label>
@@ -4384,21 +4418,18 @@ if (typeof XLSX === 'undefined') {
         <label class="edit-label" for="tsEntrySubCode">Sub-code</label>
         <select class="edit-input" id="tsEntrySubCode"></select>
       </div>
-      <div class="edit-form-group">
-        <label class="edit-label" for="tsEntryDate">Date</label>
-        <input class="edit-input" type="date" id="tsEntryDate">
-      </div>
-      <div class="edit-form-group">
-        <label class="edit-label" for="tsEntryActual">Hours</label>
-        <input class="edit-input" type="text" inputmode="decimal" autocomplete="off" id="tsEntryActual" placeholder="e.g. 1.5" title="Hours — 1.5, 1:30 or 90m">
+      <div class="edit-form-group full" id="tsEntryNoteGroup">
+        <label class="edit-label" for="tsEntryNote">Note <span style="font-weight:400;color:var(--text3);">(optional)</span></label>
+        <input class="edit-input" id="tsEntryNote" autocomplete="off" maxlength="200" placeholder="What you did, in a few words">
       </div>
     </div>
     <div id="tsEntryLockNote" style="display:none;font-size:11px;color:var(--text2);line-height:1.5;margin-top:8px;"></div>
     <input type="hidden" id="tsEntryEst" value="0">
-    <div class="modal-actions" style="margin-top:14px;">
+    <div class="modal-actions log-actions" style="margin-top:14px;">
       <button class="btn" id="tsEntryDeleteBtn" style="margin-right:auto;color:var(--danger);border-color:var(--danger);display:none;" onclick="deleteTsEntry()">Delete</button>
       <button class="btn" onclick="closeTsEntryModal()">Cancel</button>
-      <button class="btn primary" onclick="saveTsEntry()">Save</button>
+      <button class="btn" id="logFinishBtn" style="display:none;" onclick="logFormSubmit('finish')">Log &amp; finish task</button>
+      <button class="btn primary" id="tsEntrySaveBtn" onclick="saveTsEntry()">Log time</button>
     </div>
   </div>
 </div>
@@ -7989,6 +8020,7 @@ function taskRowMenu(e, taskId, occDate, effDate) {
   if (!t) return;
   const anchor = e.currentTarget;
   const items = [
+    { value: 'log', label: '⏱ Log time…' },
     { value: 'pin', label: '📌 Pin to board' },
     { value: 'assign', label: '↗ Assign…' }
   ];
@@ -8003,7 +8035,8 @@ function taskRowMenu(e, taskId, occDate, effDate) {
   }
 }
 function _taskRowMenuPick(v, anchor, taskId, occ) {
-  if (v === 'pin') boardPinItem('task', taskId);
+  if (v === 'log') logTimeFor(taskId);
+  else if (v === 'pin') boardPinItem('task', taskId);
   else if (v === 'assign') setTimeout(() => showTaskAssignDropdown({ currentTarget: anchor, stopPropagation() {} }, taskId), 0);
   else if (v === 'skip') skipRecurOccurrence(taskId, occ);
   else if (v === 'move') openRescheduleModal(taskId, occ);
@@ -8374,7 +8407,7 @@ function renderTasks() {
         <div class="task-check" onclick="openCompletionModal('${task.id}')" title="Complete task"></div>
         <div class="project-dot" style="background:${escHtml(projColor(task.project))};" title="${escHtml(projLabel(task.project))}"></div>
         <div class="task-name" onclick="openEditModal('${task.id}')">${task.milestone ? '<span class="ms-badge" title="Milestone — a date, no hours">◆</span>' : ''}<span class="task-name-text">${escHtml(task.name)}</span>${_boardOriginChip(task)}${task._deliverableId ? '<span class="from-team-badge" title="Your turn on a team deliverable — handed to you via the board">↩ team</span>' : ''}${_taskRelayPassBtn(task)}${delegateTagsHtml(task.delegatedTo)}${task.notes ? `<span class="task-waiting task-note-inline" onclick="event.stopPropagation();openNotesFor('task','${task.id}')" title="${escHtml(task.notes)}">📝 ${escHtml(task.notes)}</span>` : ''}${task.recurrence ? `<span class="recur-badge" style="flex-shrink:0;">${recurLabel(task)}</span>` : ''}${spreadBadgeHtml(task, task.due)}${blocksBadgeHtml(task, true)}</div>
-        <div class="task-recur-actions"><button class="row-edit-btn row-more-btn" onclick="taskRowMenu(event,'${task.id}','${item._occurrenceDate || task.due || ''}','${item._date || ''}')" title="More: pin, assign${task.recurrence && task.due ? ', skip or move this one' : ''}…" aria-label="More actions">⋯</button></div>
+        <div class="task-recur-actions"><button class="row-edit-btn row-more-btn" onclick="taskRowMenu(event,'${task.id}','${item._occurrenceDate || task.due || ''}','${item._date || ''}')" title="More: log time, pin, assign${task.recurrence && task.due ? ', skip or move this one' : ''}…" aria-label="More actions">⋯</button></div>
         <span class="task-category">${escHtml(projLabel(task.project))}</span>
         <div onclick="showPriorityDropdown(event,'${task.id}')" style="cursor:pointer;" title="Change priority">${priorityBadge(task.priority)}</div>
         <div class="task-due ${dc}" onclick="${task.recurrence && task.due ? `openRescheduleModal('${task.id}','${item._occurrenceDate || task.due}')` : `openDueDatePicker(this, '${task.id}')`}" ${task.recurrence && task.due ? 'title="Move just this occurrence — the rest of the series stays on schedule"' : ''}>${fmtDate(item._date)}${deadlineChipHtml(item._deadline, task.workDate, `openTaskDeadlinePicker(this,'${task.id}')`)}</div>
@@ -11658,6 +11691,7 @@ function boardCardMenu(ev, id) {
     if (r.found) items.push({ value: 'open', label: '↗ Open' });
     if (r.found && ref.type === 'task') {
       const t = tasks.find(x => x.id === ref.id);
+      if (t && !t.completed && (!normDelegated(t.delegatedTo).length || normDelegated(t.delegatedTo).includes('Me'))) items.push({ value: 'log', label: '⏱ Log time…' });
       if (t && !t._deliverableId) items.push({ value: 'assign', label: '↗ Assign to…' });
       if (t && t._deliverableId) {
         const d = teamItems.find(x => x.id === t._deliverableId);
@@ -11685,6 +11719,7 @@ function boardCardMenu(ev, id) {
     if (v === 'pin') { _boardMaterialize(id, null, null); return; }
     if (v === 'promote') { boardPromoteCard(id); return; }
     if (v === 'open') { _boardRefOpen(c); return; }
+    if (v === 'log') { const tid = (c.ref || {}).id; setTimeout(() => logTimeFor(tid), 0); return; }
     if (v === 'assign') {
       const ref = c.ref || {}; const fake = { currentTarget: anchor, stopPropagation() {} };
       if (ref.type === 'task') showTaskAssignDropdown(fake, ref.id); else showAssignDropdown(fake, ref.projId, ref.type === 'session' ? ref.id : ref.sessionId, ref.type === 'subtask' ? ref.id : undefined);
@@ -13029,6 +13064,7 @@ function renderProjItemRow(item, projKey, scId) {
         <div class="timer-btn${t.timerStart ? ' running' : ''}" onclick="${t.timerStart ? `stopTimer('${t.id}')` : `startTimer('${t.id}')`}" title="${t.timerStart ? 'Stop' : 'Start'} timer">${t.timerStart ? '⏹' : '▶'}</div>
       </div>
       <div class="session-row-actions" onclick="event.stopPropagation()" onmousedown="event.stopPropagation()">
+        ${isDone ? '' : `<button class="row-edit-btn row-more-btn" onclick="taskRowMenu(event,'${t.id}','${t.due || ''}','${t.workDate || t.due || ''}')" title="More: log time, pin, assign${t.recurrence && t.due ? ', skip or move this one' : ''}…" aria-label="More actions">⋯</button>`}
         ${_boardPinBtn('task', t.id)}
         <button class="row-edit-btn" onclick="deleteTaskFromProjects('${t.id}')" title="Delete" style="color:var(--danger);">×</button>
       </div>
@@ -16355,26 +16391,306 @@ function _tsEntryActionHtml(id) {
   return `<button class="row-edit-btn" onclick="deleteTsEntry('${id}')" title="Delete" style="color:var(--danger);">×</button>`;
 }
 
-function _tsEntryFormReset(title, date) {
+// ── The one Log form: log time from anywhere (Dec 2026) ──
+// One form for every "I worked on this" moment: the ⏱ Log time header button,
+// the L key, the timer strip's Stop & log, "Log time…" in the row ⋯ menus and
+// on linked board cards, and the Timesheet's per-day + Log. It also edits a
+// Timesheet entry (openEditTsEntry), where the picker is a plain description.
+// What happens on save depends on what was picked (_logPickMode):
+//  · nothing      → a plain ledger entry (project, date, hours, note) — the
+//                   old manual entry.
+//  · a plain task → Log time keeps it OPEN: the time becomes a DONE STEP on
+//                   the task, linked to its entry exactly like a logged step
+//                   (_blockRef on the entry, entryId on the step — Math
+//                   invariant #8). So _childPlannedHours takes it out of the
+//                   remainder (logged + planned never counts it twice),
+//                   un-ticking the step retracts the entry, and the Timesheet
+//                   shows it locked. An estimate smaller than the steps is
+//                   raised to their total (saveEditTask's rule).
+//                   Log & finish → confirmComplete, the one completion path.
+//  · repeating / milestone / non-relay baton mirror → finish only (a series
+//                   or a date can't hold a logged step).
+//  · a relay leg mirror → the existing pass form (relayAdvance) — the leg's
+//                   time is billed by passing, never by a step (invariant #3).
+//  · one of my steps (inside a task delegated to others) → the step branch
+//                   of confirmComplete (Math invariants #8 and #13).
+let _logPick = null;          // { type:'task', id } | { type:'step', taskId, stepId } | null
+let _logPickRows = [];        // rows currently listed (picked by INDEX — never by name)
+let _logPickHl = -1;          // highlighted row
+let _logHoursTouched = false; // the user typed in Hours — a pick no longer overwrites it
+let _logHoursFromTimer = false;
+let _logEditing = false;      // the form is editing an existing Timesheet entry
+
+function _logTaskOf(pick) {
+  if (!pick) return null;
+  return tasks.find(t => t.id === (pick.type === 'step' ? pick.taskId : pick.id)) || null;
+}
+function _logStepOf(pick) {
+  const t = pick && pick.type === 'step' ? _logTaskOf(pick) : null;
+  return t ? (t.blocks || []).find(b => b.id === pick.stepId) || null : null;
+}
+// What can be picked: my open tasks (mine or co-assigned — invariant #11) and
+// my own open steps inside tasks handed entirely to others (Math inv. #13).
+function _logCandidates() {
+  const rows = [];
+  tasks.forEach(t => {
+    if (t.completed) return;
+    const del = normDelegated(t.delegatedTo);
+    const pl = t.project ? projLabel(t.project) : 'No project yet';
+    if (!del.length || del.includes('Me')) {
+      rows.push({ pick: { type: 'task', id: t.id }, name: t.name || '(untitled)', sub: pl, hay: `${t.name || ''} ${pl} ${t.project ? projBillingCode(t.project) || '' : ''}`.toLowerCase(), date: t.workDate || t.due || '', run: t.timerStart ? 1 : 0 });
+    } else {
+      (t.blocks || []).forEach(b => {
+        if (b.done || !_stepWho(b).includes('Me')) return;
+        rows.push({ pick: { type: 'step', taskId: t.id, stepId: b.id }, name: b.desc || 'Step', sub: `step of ${t.name || 'a task'} · ${pl}`, hay: `${b.desc || ''} ${t.name || ''} ${pl}`.toLowerCase(), date: b.date || t.workDate || t.due || '', run: 0 });
+      });
+    }
+  });
+  return rows.sort((a, b) => (b.run - a.run) || ((a.date ? 0 : 1) - (b.date ? 0 : 1)) || (a.date < b.date ? -1 : a.date > b.date ? 1 : 0) || a.name.localeCompare(b.name));
+}
+function _logPickLabel(pick) {
+  const t = _logTaskOf(pick);
+  if (!t) return '';
+  if (pick.type === 'step') { const b = _logStepOf(pick); return b ? (b.desc || 'Step') : ''; }
+  return t.name || '';
+}
+
+// Which save the pick allows.
+function _logPickMode(pick) {
+  if (_logEditing) return 'edit';
+  const t = _logTaskOf(pick);
+  if (!t) return 'free';
+  if (pick.type === 'step') return 'step';
+  if (t._deliverableId) {
+    const d = teamItems.find(x => x.id === t._deliverableId);
+    if (d && _isRelay(d) && !_relayDone(d) && relayStage(d) && relayStage(d).who === 'Me') return 'relay';
+    return 'mirror';
+  }
+  if (t.milestone) return 'milestone';
+  if (t.recurrence) return 'recur';
+  return 'task';
+}
+
+function _logRenderList(q) {
+  const list = document.getElementById('logPickList');
+  const inp = document.getElementById('tsEntryName');
+  if (!list || _logEditing) return;
+  const terms = String(q || '').toLowerCase().split(/\s+/).filter(Boolean);
+  const all = _logCandidates().filter(r => terms.every(w => r.hay.includes(w)));
+  _logPickRows = all.slice(0, 60);
+  if (_logPickHl >= _logPickRows.length) _logPickHl = _logPickRows.length - 1;
+  list.innerHTML = _logPickRows.length
+    ? _logPickRows.map((r, i) => `<div class="log-pick-item${i === _logPickHl ? ' hl' : ''}" role="option" id="logPickOpt${i}" aria-selected="${i === _logPickHl}" onmousedown="event.preventDefault()" onclick="_logPickChoose(${i})">${r.run ? '<span title="Timer running">⏱</span>' : ''}<span class="lp-name">${escHtml(r.name)}</span><span class="lp-proj">${escHtml(r.sub)}</span></div>`).join('')
+      + (all.length > _logPickRows.length ? `<div class="log-pick-empty">${all.length - _logPickRows.length} more — keep typing to narrow it down</div>` : '')
+    : `<div class="log-pick-empty">${terms.length ? 'No open task matches — this will be logged with no task, under the project below.' : 'No open tasks — this will be logged with no task.'}</div>`;
+  list.style.display = '';
+  if (inp) {
+    inp.setAttribute('aria-expanded', 'true');
+    if (_logPickHl >= 0) inp.setAttribute('aria-activedescendant', 'logPickOpt' + _logPickHl); else inp.removeAttribute('aria-activedescendant');
+  }
+  const hl = document.getElementById('logPickOpt' + _logPickHl);
+  if (hl && hl.scrollIntoView) hl.scrollIntoView({ block: 'nearest' });
+}
+function _logHideList() {
+  const list = document.getElementById('logPickList');
+  if (list) list.style.display = 'none';
+  const inp = document.getElementById('tsEntryName');
+  if (inp) { inp.setAttribute('aria-expanded', 'false'); inp.removeAttribute('aria-activedescendant'); }
+}
+function _logListOpen() {
+  const list = document.getElementById('logPickList');
+  return !!(list && list.style.display !== 'none');
+}
+function _logPickInput() {
+  if (_logEditing) return;
+  if (_logPick) { _logPick = null; _logAfterPickChange(); }
+  const q = document.getElementById('tsEntryName').value;
+  _logPickHl = q.trim() ? 0 : -1;
+  _logRenderList(q);
+}
+function _logPickFocus() {
+  if (_logEditing || _logPick) return;
+  _logPickHl = -1;
+  _logRenderList(document.getElementById('tsEntryName').value);
+}
+function _logPickBlur() {
+  setTimeout(() => { if (document.activeElement !== document.getElementById('tsEntryName')) _logHideList(); }, 120);
+}
+function _logPickKey(e) {
+  if (_logEditing) return;
+  const open = _logListOpen();
+  const q = _logPick ? '' : e.target.value;
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+    e.preventDefault();
+    if (!open) { _logPickHl = -1; _logRenderList(q); }
+    const n = _logPickRows.length;
+    if (!n) return;
+    _logPickHl = e.key === 'ArrowDown' ? Math.min(_logPickHl + 1, n - 1) : Math.max(_logPickHl - 1, 0);
+    _logRenderList(q);
+  } else if (e.key === 'Enter' && open && _logPickHl >= 0 && _logPickRows[_logPickHl]) {
+    e.preventDefault();          // pick, don't submit (the form-level Enter skips handled events)
+    _logPickChoose(_logPickHl);
+  } else if (e.key === 'Escape' && open && e.target.value.trim()) {
+    // With a search typed, Esc closes the list first; on an untouched box it
+    // closes the form in one press like every other form.
+    e.preventDefault(); e.stopPropagation();
+    _logHideList();
+  } else if (e.key === 'Tab') {
+    _logHideList();
+  }
+}
+function _logPickChoose(i) {
+  const r = _logPickRows[i];
+  if (r) _logPickSet(r.pick, { focus: true });
+}
+function _logPickSet(pick, opts) {
+  _logPick = pick;
+  _logPickHl = -1;
+  _logHideList();
+  document.getElementById('tsEntryName').value = _logPickLabel(pick);
+  _logAfterPickChange();
+  if (opts && opts.focus) document.getElementById('tsEntryActual').focus();
+}
+function logPickClear() {
+  _logPick = null;
+  const inp = document.getElementById('tsEntryName');
+  inp.value = '';
+  _logAfterPickChange();
+  inp.focus();
+}
+// Re-read the pick: project lock, hours from its timer, date chips, buttons
+// and the one-line explanations.
+function _logAfterPickChange() {
+  const pick = _logPick, t = _logTaskOf(pick), b = _logStepOf(pick);
+  const mode = _logPickMode(pick);
+  const projSel = document.getElementById('tsEntryProject'), scSel = document.getElementById('tsEntrySubCode');
+  const hoursEl = document.getElementById('tsEntryActual');
+  const chosen = document.getElementById('logPickChosen'), note = document.getElementById('logPickNote');
+  const save = document.getElementById('tsEntrySaveBtn'), fin = document.getElementById('logFinishBtn');
+  document.getElementById('logPickClear').style.display = t && !_logEditing ? '' : 'none';
+  if (_logEditing || !t) {
+    chosen.style.display = 'none'; note.style.display = 'none'; fin.style.display = 'none';
+    if (!_logEditing) {
+      projSel.disabled = false; scSel.disabled = false;
+      save.textContent = 'Log time';
+      if (_logHoursFromTimer && !_logHoursTouched) { hoursEl.value = ''; _logHoursFromTimer = false; }
+      _setDateChips('tsEntryDateChips', 'tsEntryDate', '');
+    }
+    return;
+  }
+  // Project / sub-code: the task's, locked. A task with no project yet (an
+  // Inbox capture) asks for one here and keeps it.
+  if (t.project) {
+    const pv = PROJECTS[t.project];
+    _tsKeepOption('tsEntryProject', t.project, pv ? `${pv.label}${pv.billingCode ? ` (${pv.billingCode})` : ''}` : `${t.project} (deleted project)`);
+    populateSubCodeSelect('tsEntrySubCode', t.project, t.subCode || '');
+    if (t.subCode) _tsKeepOption('tsEntrySubCode', t.subCode, `${t.subCode} (removed sub-code)`); else scSel.value = '';
+    projSel.disabled = true; scSel.disabled = true;
+  } else {
+    projSel.disabled = false; scSel.disabled = false;
+    _tsKeepOption('tsEntryProject', '', 'Pick a project…');
+    populateSubCodeSelect('tsEntrySubCode', '');
+  }
+  // Hours: the picked task's timer (the shared _timerPrefill rules), unless
+  // the user already typed a number.
+  const tp = pick.type === 'task' ? _timerPrefill(t) : { secs: 0, hours: null };
+  if (!_logHoursTouched) {
+    if (tp.hours != null && tp.hours > 0) { hoursEl.value = tp.hours; _logHoursFromTimer = true; }
+    else if (_logHoursFromTimer) { hoursEl.value = ''; _logHoursFromTimer = false; }
+  }
+  _setDateChips('tsEntryDateChips', 'tsEntryDate', b ? b.date : (t.workDate || t.due));
+  const pl = t.project ? projLabel(t.project) + (t.subCode ? ' · ' + (getSubCodeLabel(t.project, t.subCode) || t.subCode) : '') : 'No project yet';
+  chosen.textContent = (b ? `Step of “${t.name}” · ` : '') + pl;
+  chosen.style.display = '';
+  const lines = [];
+  const d = t._deliverableId ? teamItems.find(x => x.id === t._deliverableId) : null;
+  if (mode === 'task') {
+    lines.push(t.est > 0 ? `Log time keeps the task open — the time comes off what's left (${fmtQ(_ownPlannedHours(t))}h of ${fmtQ(t.est)}h left now).`
+      : 'Log time keeps the task open and records the time on it.');
+  } else if (mode === 'recur') {
+    const nx = nextActiveRecurrenceAfter(t, t.due || today());
+    lines.push(`This task repeats, so its time is logged by finishing this occurrence${nx ? ` — the next one (${fmtDate(nx)}) stays planned` : ''}.`);
+  } else if (mode === 'milestone') {
+    lines.push('A milestone is a date, not work, so it can\'t keep logged time and stay open — logging marks it reached.');
+  } else if (mode === 'mirror') {
+    lines.push(`This is your part of the team deliverable “${d ? d.name : t.name}”, so logging finishes your part.`);
+  } else if (mode === 'relay') {
+    lines.push(`This is your leg of the relay “${d ? d.name : t.name}” — its time is logged when you pass it on, so the pass form opens with these hours.`);
+  } else if (mode === 'step') {
+    lines.push(`Logging a step marks it done — the task itself stays with ${normDelegated(t.delegatedTo).join(', ')}.`);
+  }
+  if (!t.project && mode !== 'relay') lines.push('This task has no project yet — pick one below; it will be saved on the task.');
+  if (tp.secs >= 60) lines.push(tp.forgotten
+    ? `⚠ The timer reads ${fmtSecs(tp.secs)} — that looks like a timer left running, so nothing is filled in. Type the real time; the timer is cleared when you log.`
+    : `⏱ Timer: ${fmtSecs(tp.secs)} — cleared when you log. Cancel leaves it as it is.`);
+  note.textContent = lines.join('\n');
+  note.style.display = lines.length ? '' : 'none';
+  save.textContent = { task: 'Log time', recur: 'Log & finish this occurrence', milestone: 'Log & finish milestone', mirror: 'Log & finish my part', relay: 'Open the pass form →', step: 'Log & finish step' }[mode] || 'Log time';
+  fin.style.display = mode === 'task' ? '' : 'none';
+}
+
+function _tsEntryFormReset(title, date, editing) {
   editingTsEntryId = null;
+  _logEditing = !!editing;
+  _logPick = null; _logPickRows = []; _logPickHl = -1;
+  _logHoursTouched = false; _logHoursFromTimer = false;
   document.getElementById('tsEntryModalTitle').textContent = title;
-  document.getElementById('tsEntryName').value = '';
+  const nameEl = document.getElementById('tsEntryName');
+  nameEl.value = '';
+  nameEl.placeholder = editing ? 'What did you work on?' : 'Search your open tasks — or leave empty';
+  if (editing) nameEl.removeAttribute('role'); else nameEl.setAttribute('role', 'combobox');
+  document.getElementById('tsEntryNameLabel').textContent = editing ? 'Description' : 'What did you work on?';
+  document.getElementById('tsEntryNote').value = '';
+  document.getElementById('tsEntryNoteGroup').style.display = editing ? 'none' : '';
   document.getElementById('tsEntryDate').value = date;
+  _setDateChips('tsEntryDateChips', 'tsEntryDate', '');
   document.getElementById('tsEntryEst').value = '';
   document.getElementById('tsEntryActual').value = '';
   document.getElementById('tsEntryDeleteBtn').style.display = 'none';
   document.getElementById('tsEntryProject').disabled = false;
   document.getElementById('tsEntrySubCode').disabled = false;
   const note = document.getElementById('tsEntryLockNote'); if (note) { note.textContent = ''; note.style.display = 'none'; }
+  _logHideList();
   populateProjectSelects();
   const selProj = document.getElementById('tsEntryProject').value || '';
   populateSubCodeSelect('tsEntrySubCode', selProj);
+  _logAfterPickChange();
+  document.getElementById('tsEntrySaveBtn').textContent = editing ? 'Save' : 'Log time';
   document.getElementById('tsEntryModal').classList.add('open');
 }
 
-function openAddTsEntryModal() { _tsEntryFormReset('Log Time', today()); }
+// opts: { taskId, stepId } pre-picks that row; { date } pre-fills the day
+// (the Timesheet's per-day + Log — nothing pre-picked). With neither, a
+// running timer's task is pre-picked.
+function openAddTsEntryModal(opts) {
+  opts = opts && typeof opts === 'object' && !opts.target ? opts : {};
+  _tsEntryFormReset('Log time', opts.date || today(), false);
+  let pick = null;
+  if (opts.taskId) pick = opts.stepId ? { type: 'step', taskId: opts.taskId, stepId: opts.stepId } : { type: 'task', id: opts.taskId };
+  else if (!opts.date) {
+    const r = _allRunningTimers().find(x => x.type === 'task' && !x.target.completed);
+    if (r) pick = { type: 'task', id: r.id };
+  }
+  const t = _logTaskOf(pick), st = _logStepOf(pick);
+  if (pick && t && !t.completed && (pick.type === 'task' || (st && !st.done))) {
+    _logPickSet(pick, { focus: false });
+    setTimeout(() => document.getElementById('tsEntryActual').focus(), 0);
+  } else {
+    setTimeout(() => document.getElementById('tsEntryName').focus(), 0);
+  }
+}
 
-function openAddTsEntryForDate(dateStr) { _tsEntryFormReset('Log Time', dateStr); }
+function openAddTsEntryForDate(dateStr) { openAddTsEntryModal({ date: dateStr }); }
+
+// The timer strip's ⏹ Stop & log: the running task picked, its time filled
+// in. The timer keeps running while the form is open — saving clears it,
+// Cancel leaves it exactly as it was.
+function logFromTimer() {
+  const r = _allRunningTimers().find(x => x.type === 'task' && !x.target.completed);
+  openAddTsEntryModal(r ? { taskId: r.id } : {});
+}
+// "⏱ Log time…" in a row ⋯ menu / on a linked board card.
+function logTimeFor(taskId) { openAddTsEntryModal({ taskId }); }
 
 // Make sure a select shows `value` even when it is not a live option (an
 // archived or deleted project, a removed sub-code) — editing an entry must
@@ -16395,7 +16711,7 @@ function openEditTsEntry(entryId) {
   if (!entry) return;
   const lock = _tsEntryLockKind(entry);
   if (lock === 'source') { showSyncToast(_tsEntryLockMsg(entry), 'warn'); return; }
-  _tsEntryFormReset('Edit Entry', entry.dateCompleted || '');
+  _tsEntryFormReset('Edit Entry', entry.dateCompleted || '', true);
   editingTsEntryId = entryId;
   document.getElementById('tsEntryName').value = entry.name;
   document.getElementById('tsEntryEst').value = entry.estHours || '';
@@ -16416,10 +16732,182 @@ function openEditTsEntry(entryId) {
 
 function closeTsEntryModal() {
   document.getElementById('tsEntryModal').classList.remove('open');
+  _logHideList();
   editingTsEntryId = null;
+  _logEditing = false;
 }
 
+function _logRerender() {
+  renderTasks(); renderProjects(); renderTeam(); renderTimesheet(); renderCapacity();
+}
+
+// The primary button / Enter (saveTsEntry routes new logs here) and the
+// "Log & finish task" button. `which` = 'primary' | 'finish'.
+function logFormSubmit(which) {
+  if (editingTsEntryId) return saveTsEntry();
+  // What the box says is what gets logged: text that no longer names the
+  // picked task is a free description, never a silent log against it.
+  if (_logPick && document.getElementById('tsEntryName').value.trim() !== _logPickLabel(_logPick).trim()) {
+    _logPick = null; _logHoursTouched = true; _logAfterPickChange();
+  }
+  const pick = _logPick;
+  const t = _logTaskOf(pick), b = _logStepOf(pick);
+  if (pick && (!t || t.completed || (pick.type === 'step' && (!b || b.done)))) {
+    _logPick = null; _logAfterPickChange();
+    return _formError('tsEntryName', 'That task is no longer open — pick another, or clear it to log with no task.');
+  }
+  const mode = _logPickMode(pick);
+  const date = document.getElementById('tsEntryDate').value;
+  const note = (document.getElementById('tsEntryNote').value || '').trim();
+  if (mode === 'relay') {
+    // A relay leg bills by being passed on (invariant #3) — hand over to the
+    // existing pass form, carrying whatever was typed here.
+    const parsed = _readHoursInput('tsEntryActual', { max: HOURS_MAX_ENTRY });
+    if (parsed === undefined) return;
+    const d = teamItems.find(x => x.id === t._deliverableId);
+    closeTsEntryModal();
+    relayAdvance(d.id);
+    if (parsed != null) { const hp = document.getElementById('relayPassHours'); if (hp) hp.value = Math.max(0, snapQuarter(parsed)); }
+    if (date) { const pd = document.getElementById('relayPassDate'); if (pd) pd.value = date; }
+    return;
+  }
+  // A log entry with no date shows on no period, month or allocation (L8).
+  if (!date) return _formError('tsEntryDate', 'Pick the day this time was worked.');
+  let actual = _readHoursInput('tsEntryActual', { max: HOURS_MAX_ENTRY });
+  if (actual === undefined) return;
+  if (actual == null) return _formError('tsEntryActual', 'How many hours? (e.g. 1.5, 1:30 or 90m)');
+  actual = enforceQuarter(actual, 'logged hours');
+  // 0h logs nothing — an empty row in the billing ledger helps no one (G3).
+  // (Closing a task without billing is the completion checkbox's 0h.)
+  if (!(actual > 0)) return _formError('tsEntryActual', 'Nothing to log at 0h — type the time worked.');
+  const project = document.getElementById('tsEntryProject').value;
+  const subCode = document.getElementById('tsEntrySubCode')?.value || '';
+  if (!pick) {
+    // New time needs a billing code (same rule as _compNeedsProject).
+    if (!project) return _formError('tsEntryProject', 'Pick a project to log this time to.');
+    return _logPlainEntry(actual, date, note, project, subCode);
+  }
+  // An Inbox capture has no project: the one moment that decision is forced
+  // is logging time (_compNeedsProject) — asked here and kept on the task.
+  let projSet = null;
+  if (!t.project) {
+    if (!project) return _formError('tsEntryProject', 'This task has no project yet — pick one to log this time to.');
+    projSet = { project: t.project, subCode: t.subCode };
+    t.project = project; t.subCode = subCode;
+  }
+  if (mode === 'task' && which !== 'finish') return _logKeepOpen(t, actual, date, note, projSet);
+  return _logFinish(t, b, actual, date, note);
+}
+
+// No task: today's manual entry — a plain ledger entry.
+function _logPlainEntry(h, date, note, project, subCode) {
+  const typed = document.getElementById('tsEntryName').value.trim();
+  const name = [typed, note].filter(Boolean).join(' — ') || 'Logged time';
+  const entry = { id: uid(), name, project, subCode, dateCompleted: date, estHours: 0, actualHours: h, category: '' };
+  completed.unshift(entry);
+  save('wt_completed', completed);
+  closeTsEntryModal();
+  _logRerender();
+  _registerUndo(`Logged ${fmtQ(h)}h to ${projLabel(project)} on ${fmtDate(date)}.`, () => {
+    if (!completed.some(c => c.id === entry.id)) return;
+    completed = completed.filter(c => c.id !== entry.id);
+    save('wt_completed', completed);
+    _logRerender();
+    showSyncToast('Undone — that time entry was removed.', 'success');
+  });
+}
+
+// Log time and keep the task open: a done, dated step linked to its entry —
+// the same record openBlockCompletionModal + confirmComplete write for a
+// logged step (Math invariant #8), so every step rule holds.
+function _logKeepOpen(t, h, date, note, projSet) {
+  const desc = note || 'Logged time';
+  const prevEst = t.est;
+  const tsecs = _timerSecs(t), hadTimer = tsecs > 0 || !!t.timerStart;
+  const step = { id: uid(), desc, date, hours: h, done: true };
+  const entry = {
+    id: uid(), name: t.name + ' — ' + desc, project: t.project, subCode: t.subCode || '',
+    dateCompleted: date, estHours: h, actualHours: h, category: t.category || '',
+    _blockRef: t.id + '_' + step.id
+  };
+  step.entryId = entry.id;
+  t.blocks = t.blocks || [];
+  t.blocks.push(step);
+  // saveEditTask's rule: an estimate smaller than its steps is raised to
+  // their total, or the remainder clamps at 0 and the task says less than it is.
+  const total = t.blocks.reduce((a, x) => a + (Number(x.hours) || 0), 0);
+  const raised = total > (Number(prevEst) || 0) + 1e-9;
+  if (raised) t.est = Math.max(0, snapQuarter(total));
+  // The timer's time is billed now — clear it so it can't be billed again.
+  if (hadTimer) { t.timer = 0; t.timerStart = null; }
+  completed.unshift(entry);
+  save('wt_completed', completed);
+  save('wt_tasks', tasks);
+  if (hadTimer) { _ensureTickerRunning(); updateActiveStrip(); }
+  closeTsEntryModal();
+  _logRerender();
+  const left = _ownPlannedHours(t);
+  const leftTxt = left > 0 ? `${fmtQ(left)}h left on it` : 'nothing left on it — tick it when it is done';
+  const msg = !raised ? `Logged ${fmtQ(h)}h to ${t.name} — ${leftTxt}.`
+    : (Number(prevEst) || 0) > 0 ? `Logged ${fmtQ(h)}h to ${t.name} — that is past its ${fmtQ(prevEst)}h estimate, so the estimate is now ${fmtQ(t.est)}h (${leftTxt}).`
+    : `Logged ${fmtQ(h)}h to ${t.name} — it had no estimate, so the estimate is now ${fmtQ(t.est)}h (${leftTxt}).`;
+  const newProj = t.project;
+  _registerUndo(msg, () => {
+    // Void when the logged step moved on since (un-ticked, deleted, its
+    // entry already gone) — never take back time twice (the L2 rule).
+    const t2 = tasks.find(x => x.id === t.id);
+    const s2 = t2 && (t2.blocks || []).find(x => x.id === step.id);
+    if (!t2 || !s2 || !s2.done || s2.entryId !== entry.id || !completed.some(c => c.id === entry.id)) {
+      showSyncToast('Undo skipped — that logged time has changed since, so nothing was taken back.', 'warn');
+      return;
+    }
+    completed = completed.filter(c => c.id !== entry.id);
+    t2.blocks = t2.blocks.filter(x => x.id !== step.id);
+    if (raised && t2.est === Math.max(0, snapQuarter(total))) t2.est = prevEst;
+    if (projSet && t2.project === newProj) { t2.project = projSet.project; t2.subCode = projSet.subCode; }
+    if (hadTimer && !t2.timer && !t2.timerStart) t2.timer = tsecs;
+    save('wt_completed', completed);
+    save('wt_tasks', tasks);
+    _logRerender();
+    showSyncToast(`Undone — the ${fmtQ(h)}h was taken back off ${t2.name}.`, 'success');
+  });
+}
+
+// Log & finish: the existing completion path (confirmComplete) with this
+// form's hours and date — never a second way of completing.
+function _logFinish(t, b, h, date, note) {
+  const before = new Set(completed.map(c => c.id));
+  const openBefore = (t.blocks || []).filter(x => !x.done).length;
+  const recurring = !!t.recurrence && !b;
+  if (b) {
+    completingTaskId = null;
+    _completingCtx = { type: 'block', taskId: t.id, blockId: b.id, timerSecs: 0 };
+  } else {
+    completingTaskId = t.id;
+    _completingCtx = null;
+    // The form's hours are the timer's time — clear it so it can't be billed twice.
+    if (t.timer || t.timerStart) { t.timer = 0; t.timerStart = null; }
+  }
+  document.getElementById('compBillable').value = h;
+  document.getElementById('compDate').value = date;
+  populateSubCodeSelect('compSubCode', t.project, t.subCode || '');
+  if (t.subCode) _tsKeepOption('compSubCode', t.subCode, t.subCode); else document.getElementById('compSubCode').value = '';
+  closeTsEntryModal();
+  confirmComplete();
+  _ensureTickerRunning(); updateActiveStrip();
+  const added = completed.find(c => !before.has(c.id));
+  if (!added) return;
+  if (note) { added.name = `${added.name} — ${note}`; save('wt_completed', completed); renderTimesheet(); }
+  if (b) showSyncToast(`Logged ${fmtQ(h)}h — step “${b.desc || 'step'}” of ${t.name} is done.`, 'success');
+  else if (openBefore) return;   // confirmComplete's warning about the open steps it closed stays on screen
+  else if (recurring && tasks.some(x => x.id === t.id)) showSyncToast(`Logged ${fmtQ(h)}h — this occurrence of ${t.name} is done; the next one is ${fmtDate(t.due)}.`, 'success');
+  else if (t._deliverableId) showSyncToast(`Logged ${fmtQ(h)}h and finished your part of ${t.name}.`, 'success');
+  else showSyncToast(`Logged ${fmtQ(h)}h and finished ${t.name}.`, 'success');
+}
+
+// Saves an edited Timesheet entry; a new log goes through logFormSubmit.
 function saveTsEntry() {
+  if (!editingTsEntryId) return logFormSubmit('primary');
   const name     = document.getElementById('tsEntryName').value.trim();
   const project  = document.getElementById('tsEntryProject').value;
   const subCode  = document.getElementById('tsEntrySubCode')?.value || '';
@@ -16437,21 +16925,15 @@ function saveTsEntry() {
   if (!(actual > 0)) return _formError('tsEntryActual', editingTsEntryId
     ? 'An entry needs some time — use Delete to remove it instead.'
     : 'Nothing to log at 0h — type the time worked.');
-  const entry = editingTsEntryId ? completed.find(c => c.id === editingTsEntryId) : null;
-  // New time needs a billing code (same rule as _compNeedsProject); an edit
-  // keeps whatever code the entry already had unless another is picked (L4).
-  if (!entry && !project) return _formError('tsEntryProject', 'Pick a project to log this time to.');
-
-  if (entry) {
-    const lock = _tsEntryLockKind(entry);
-    if (lock === 'source') { showSyncToast(_tsEntryLockMsg(entry), 'warn'); return; }
-    entry.name = name; entry.dateCompleted = date; entry.actualHours = actual;
-    if (lock !== 'relay') {
-      entry.project = project; entry.subCode = subCode;
-      entry.estHours = estHours; entry.category = category;
-    }
-  } else {
-    completed.unshift({ id: uid(), name, project, subCode, dateCompleted: date, estHours, actualHours: actual, category });
+  const entry = completed.find(c => c.id === editingTsEntryId);
+  // An edit keeps whatever code the entry already had unless another is picked (L4).
+  if (!entry) { closeTsEntryModal(); return; }
+  const lock = _tsEntryLockKind(entry);
+  if (lock === 'source') { showSyncToast(_tsEntryLockMsg(entry), 'warn'); return; }
+  entry.name = name; entry.dateCompleted = date; entry.actualHours = actual;
+  if (lock !== 'relay') {
+    entry.project = project; entry.subCode = subCode;
+    entry.estHours = estHours; entry.category = category;
   }
 
   save('wt_completed', completed);
@@ -22323,6 +22805,14 @@ document.addEventListener('keydown', e => {
     }
   }
 
+  // L: the one Log form, from any tab (not while typing or with a form open).
+  if ((e.key === 'l' || e.key === 'L') && !e.ctrlKey && !e.metaKey && !e.altKey && !_isTextEditable(e.target)
+      && !document.querySelector('.modal-overlay.open')) {
+    e.preventDefault();
+    openAddTsEntryModal();
+    return;
+  }
+
   // ←/→: slide between a project's boards (tab-bar arrows keep their own handler)
   if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey) {
     const activeTab = document.querySelector('.tab.active')?.dataset.tab;
@@ -22351,7 +22841,7 @@ document.addEventListener('keydown', e => {
   // ?: show keyboard shortcuts help
   if (e.key === '?' && !e.ctrlKey && !e.metaKey) {
     e.preventDefault();
-    showSyncToast('Keys: N=quick capture, Shift+N=full task, 1-6=tabs, /=search, Esc=close what is on top, Enter=save, Ctrl+Z=undo (outside text boxes)', 'success');
+    showSyncToast('Keys: L=log time, N=quick capture, Shift+N=full task, 1-6=tabs, /=search, Esc=close what is on top, Enter=save, Ctrl+Z=undo (outside text boxes)', 'success');
   }
 });
 
