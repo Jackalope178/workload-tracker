@@ -48,7 +48,7 @@ async function downloadSetAside(page) {
       await addTask(A.page, 'Huge local edit', { notes: 'n'.repeat(1100000) });   // bigger than the set-aside budget
       await A.page.waitForTimeout(400);
       be.failUpsert = false;
-      be.put(u, 'wt_tasks', [L.T('_a', 'Cloud task 1'), L.T('_z', 'Newer from the phone')], Date.now() + 120000);   // true conflict, the cloud is newer
+      be.put(u, 'wt_tasks', [L.T('_a', 'Cloud task 1'), L.T('_z', 'Newer from the phone')], Date.now());   // true conflict: written on the phone after this edit (not future-stamped)
       await focus(A.page);
       await A.page.waitForTimeout(1200);
       const r = await A.page.evaluate(() => ({ tasks: tasks.map(t => t.name), btn: document.getElementById('syncStatusBtn').textContent, toast: document.getElementById('syncToastMsg').textContent }));
@@ -56,12 +56,21 @@ async function downloadSetAside(page) {
       step('S1: …and the newer cloud copy is not overwritten either', L.names(be.get(u, 'wt_tasks')).includes('Newer from the phone') && !L.names(be.get(u, 'wt_tasks')).includes('Huge local edit'));
       step('S1: the message is truthful (says nothing was replaced, how to carry on; never "set aside, nothing is lost")',
         /no room/.test(r.toast) && /Download set-aside copies/.test(r.toast) && !/nothing is lost/.test(r.toast) && r.btn === '⚠', r.toast);
+      // the owner keeps working on the held store before downloading
+      await addTask(A.page, 'Edited while held');
+      await A.page.waitForTimeout(400);
       const d1 = await downloadSetAside(A.page);
       const held = d1.json && d1.json.heldBack && d1.json.heldBack[0];
-      step('S1: the download holds both versions', !!(held && JSON.stringify(held.thisDevice).includes('Huge local edit') && JSON.stringify(held.cloud).includes('Newer from the phone')), d1.json && Object.keys(d1.json));
+      step('S1: the download holds both current versions (including the edit made while held)', !!(held && JSON.stringify(held.thisDevice).includes('Edited while held') && JSON.stringify(held.cloud).includes('Newer from the phone')), d1.json && Object.keys(d1.json));
       await A.page.waitForTimeout(4000);   // the re-check waits until Settings is closed
+      const r1 = await A.page.evaluate(() => ({ tasks: tasks.map(t => t.name), btn: document.getElementById('syncStatusBtn').textContent }));
+      step('S1: a store edited while held is not replaced on the strength of the earlier hold (nothing replaced either way)',
+        r1.tasks.includes('Edited while held') && L.names(be.get(u, 'wt_tasks')).join() === 'Cloud task 1,Newer from the phone' && r1.btn === '⚠', { r1, cloud: L.names(be.get(u, 'wt_tasks')) });
+      const d2 = await downloadSetAside(A.page);
+      await A.page.waitForTimeout(4000);
       const r2 = await A.page.evaluate(() => ({ tasks: tasks.map(t => t.name), btn: document.getElementById('syncStatusBtn').textContent }));
-      step('S1: after the download, syncing carries on (the newer cloud copy is used)', r2.tasks.includes('Newer from the phone') && r2.btn === '☁', r2);
+      step('S1: after downloading those copies, syncing carries on in the announced direction (the newer cloud copy is used; the edit is in the file)',
+        r2.tasks.includes('Newer from the phone') && !r2.tasks.includes('Edited while held') && r2.btn === '☁' && !!(d2.json && JSON.stringify(d2.json.heldBack).includes('Edited while held')), r2);
     }
 
     // ── S1 + S2: more than one snapshot; a second switch keeps the first ────
@@ -157,10 +166,12 @@ async function downloadSetAside(page) {
       step('S5: a pending mark the browser refused is still tracked and the user is told plainly',
         r.pend.includes('wt_tasks') && r.toasts.some(t => /could not write down/.test(t)), r);
       await A.page.evaluate(() => window.__restoreSet());
+      const lostMark = await A.page.evaluate(() => Object.keys(JSON.parse(localStorage.getItem('wt_sync_pending') || '{}')));
       be.failUpsert = false;
       await L.reload(A.page);            // memory lost: the mark exists nowhere now
       await A.page.waitForTimeout(1500);
-      step('S5: …and the change is still uploaded by a later load', L.names(be.get(u, 'wt_tasks')).includes('Pending mark not storable'), L.names(be.get(u, 'wt_tasks')));
+      step('S5: …the mark itself was never stored, yet a later load still uploads the change (the local copy differs from the last-synced one)',
+        !lostMark.includes('wt_tasks') && L.names(be.get(u, 'wt_tasks')).includes('Pending mark not storable'), { lostMark, cloud: L.names(be.get(u, 'wt_tasks')) });
     }
     // ── S5: set-aside copies stay within budget; only downloaded copies are dropped
     {

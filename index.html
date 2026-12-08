@@ -5943,6 +5943,8 @@ async function cloudLoad(key) {
 const _SYNC_PENDING_KEY = 'wt_sync_pending';
 const _SYNC_SEEN_KEY = 'wt_sync_seen';
 const _SYNC_SENT_KEY = 'wt_sync_sent';
+const _SYNC_HELD_KEY = 'wt_sync_held';      // {key: {act, kind, localH, cloudH, cloudT, at, rel}} — a held key's recorded decision
+const _FIRST_CHOICE_KEY = 'wt_sync_first_choice';   // {uid, choice, at} — the first-sign-in answer, shared by this device's tabs
 const _SYNC_CONFLICTS_KEY = 'wt_sync_conflicts';
 const _SYNC_SNAPS_KEY = 'wt_local_snapshots';
 const _SYNC_LEGACY_SNAP_KEY = 'wt_local_snapshot';   // single snapshot of the first cut; read, folded into the list
@@ -5954,11 +5956,11 @@ let _authFlowBusy = false;    // an explicit sign-in / sign-up is running (auth 
 let _loggingOut = false;
 const _syncBlocked = new Set();   // keys whose newer cloud copy could not be stored here (storage full)
 const _unsavedRaw = {};           // key → JSON this device could not store (storage full); still uploaded
-const _syncHeld = {};             // key → {local, cloud} — differs from the cloud, no room to set a copy aside
-const _syncReleased = {};         // key → [hashes] of copies the user has downloaded (may now be replaced)
+const _syncHeld = {};             // key → {cloud} — a held key's cloud copy (memory; every pull refills it) for the download
+const _syncTold = {};             // key → last held / storage-full state this tab announced (toast once per state)
 const _casMiss = {};              // key → consecutive compare-and-swap misses (safety valve)
 let _cloudRowKeys = null;         // keys the last successful pull found in the cloud
-const _bkMem = { [_SYNC_PENDING_KEY]: {}, [_SYNC_SEEN_KEY]: {}, [_SYNC_SENT_KEY]: {} };
+const _bkMem = { [_SYNC_PENDING_KEY]: {}, [_SYNC_SEEN_KEY]: {}, [_SYNC_SENT_KEY]: {}, [_SYNC_HELD_KEY]: {} };
 
 function _syncReadJson(k, fb) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : fb; } catch (e) { return fb; } }
 function _syncWriteJson(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; } }
@@ -6009,8 +6011,14 @@ function _syncSetSeen(key, t, h) { _bkSet(_SYNC_SEEN_KEY, key, { t: t || null, h
 function _syncSent(key) { const v = _bkRead(_SYNC_SENT_KEY)[key]; return _isPlainObj(v) ? v : null; }
 function _syncSetSent(key, v) { _bkSet(_SYNC_SENT_KEY, key, v); }
 function _syncClearSent(key, h) { const s = _syncSent(key); if (s && (h == null || s.h === h)) _syncSetSent(key, undefined); }
+// Held keys: the decision that waits for the user's download is stored
+// durably, so a reload or a closed tab can never turn it into another one.
+function _heldRecs() { return _bkRead(_SYNC_HELD_KEY); }
+function _isHeld(key) { return _heldRecs()[key] != null; }
+function _heldKeys() { const h = _heldRecs(); return SYNC_KEYS.filter(k => h[k] != null); }
+function _dropHold(key) { _bkSet(_SYNC_HELD_KEY, key, undefined); delete _syncHeld[key]; delete _syncTold[key]; }
 function _syncResetAll() {
-  [_SYNC_PENDING_KEY, _SYNC_SEEN_KEY, _SYNC_SENT_KEY].forEach(n => { _bkMem[n] = {}; _syncWriteJson(n, {}); });
+  [_SYNC_PENDING_KEY, _SYNC_SEEN_KEY, _SYNC_SENT_KEY, _SYNC_HELD_KEY].forEach(n => { _bkMem[n] = {}; _syncWriteJson(n, {}); });
   _syncBlocked.clear();
   Object.keys(_unsavedRaw).forEach(k => delete _unsavedRaw[k]);
   Object.keys(_syncHeld).forEach(k => delete _syncHeld[k]);
@@ -6125,14 +6133,13 @@ function _asideAdd(kind, entry) {
   if (ok) _syncSetAsideUi();
   return ok;
 }
-function _syncReleasedOk(key, h) { return !!(_syncReleased[key] && _syncReleased[key].includes(h)); }
 
 // Settings → Data Backup: one download for everything set aside.
 function _syncSetAsideUi() {
   const b = document.getElementById('setAsideBtn');
   if (!b) return;
   let show = false;
-  try { show = _asideCount() > 0 || Object.keys(_syncHeld).length > 0; } catch (e) { /* ignore */ }
+  try { show = _asideCount() > 0 || _heldKeys().length > 0; } catch (e) { /* ignore */ }
   b.style.display = show ? '' : 'none';
   const n = document.getElementById('setAsideNote');
   if (n) n.style.display = show ? '' : 'none';
@@ -6151,7 +6158,13 @@ function downloadSetAside() {
       Object.keys(s.data || {}).forEach(k => { data[k] = parse(s.data[k]); });
       return { account: s.user || '(no account recorded)', setAsideAt: s.at, reason: s.reason || '', data };
     }),
-    heldBack: Object.keys(_syncHeld).map(k => ({ data: _syncLabel(k), key: k, thisDevice: parse(_syncHeld[k].local), cloud: _syncHeld[k].cloud }))
+    heldBack: _heldKeys().map(k => {
+      let local = null; try { local = localStorage.getItem(k); } catch (e) { /* ignore */ }
+      if (_unsavedRaw[k] != null) local = _unsavedRaw[k];
+      const c = _syncHeld[k];
+      return { data: _syncLabel(k), key: k, thisDevice: parse(local),
+        cloud: c ? c.cloud : '(the cloud copy has not been loaded on this page yet — sign in, wait a moment and download again)' };
+    })
   };
   _downloadBlob(JSON.stringify(out, null, 2), 'workload-tracker-set-aside-copies-' + new Date().toISOString().slice(0, 10) + '.json');
   // Everything in the file now has a second home: it may make room later, and
@@ -6159,10 +6172,15 @@ function downloadSetAside() {
   L.conflicts.forEach(e => { e.downloaded = true; });
   L.snaps.forEach(e => { e.downloaded = true; });
   _asideWrite(L.conflicts, L.snaps);
-  const heldKeys = Object.keys(_syncHeld);
+  // A held key is released only for the exact two copies in this file (stored
+  // with its decision, so it survives a reload): if either changes before the
+  // decision is applied, that is a new decision and this download does not count.
+  const heldKeys = _heldKeys().filter(k => _syncHeld[k]);
   heldKeys.forEach(k => {
-    _syncReleased[k] = [_rawHash(_syncHeld[k].local), _valHash(_syncHeld[k].cloud)];
-    delete _syncHeld[k];
+    const rec = _heldRecs()[k];
+    let local = null; try { local = localStorage.getItem(k); } catch (e) { /* ignore */ }
+    if (_unsavedRaw[k] != null) local = _unsavedRaw[k];
+    _bkSet(_SYNC_HELD_KEY, k, Object.assign({}, rec, { rel: { localH: _rawHash(local), cloudH: _valHash(_syncHeld[k].cloud) } }));
   });
   _syncSetAsideUi();
   _backupStatus('Set-aside copies downloaded.' + (heldKeys.length ? ' Syncing ' + _syncLabelList(heldKeys) + ' again now.' : ''), 'ok');
@@ -6176,17 +6194,18 @@ const _storageFullMsg = key => 'This device’s storage is full, so the newer ' 
 
 // Store the cloud copy of one key locally. Never pretends: if the local write
 // fails, nothing is recorded as applied and the key is blocked from pushing.
-function _syncApplyCloud(key, row) {
+function _syncApplyCloud(key, row, quiet) {
   const value = _rowValue(row);
   try { localStorage.setItem(key, JSON.stringify(value)); }
   catch (e) {
     _syncBlocked.add(key);
-    showSyncToast(_storageFullMsg(key), 'error');
+    // Once per key until its state changes; the ⚠ icon carries it in between.
+    if (!quiet && _syncTold[key] !== 'full') { _syncTold[key] = 'full'; showSyncToast(_storageFullMsg(key), 'error'); }
     return false;
   }
   _syncBlocked.delete(key);
   delete _unsavedRaw[key];
-  delete _syncHeld[key];
+  _dropHold(key);
   _syncStamp(key, _ms(row.updated_at) || Date.now());
   _syncSetSeen(key, row.updated_at, _valHash(value));
   _syncClearSent(key);
@@ -6236,10 +6255,21 @@ let _lastConflictToastAt = 0;
 
 // First sign-in on a device that holds its own real data while the account
 // also has data: one plain choice, and nothing happens until it is made.
-let _firstAsk = null;
-function _askFirstSignIn(keys) {
+let _firstAsk = null, _firstAskDone = null;
+function _firstChoiceFor(uid) {
+  const c = _syncReadJson(_FIRST_CHOICE_KEY, null);
+  return (_isPlainObj(c) && c.uid === uid && (c.choice === 'cloud' || c.choice === 'device') && Date.now() - (c.at || 0) < 3600000) ? c.choice : null;
+}
+function _askFirstSignIn(keys, uid) {
   if (_firstAsk) return _firstAsk;
   _firstAsk = new Promise(resolve => {
+    // The first answer on this device wins: another tab's answer closes this
+    // dialog and is followed here (storage listener → _firstAskDone).
+    const finish = choice => {
+      const d = document.getElementById('firstSyncChoice'); if (d) d.remove();
+      _firstAsk = null; _firstAskDone = null; resolve(choice);
+    };
+    _firstAskDone = () => { const c = _firstChoiceFor(uid); if (c) finish(c); };
     const labels = _syncLabelList(keys);
     const el = document.createElement('div');
     el.id = 'firstSyncChoice';
@@ -6262,7 +6292,11 @@ function _askFirstSignIn(keys) {
       const t = document.createElement('div'); t.style.fontWeight = '600'; t.textContent = title;
       const n = document.createElement('div'); n.style.cssText = 'font-size:12px;opacity:.85;margin-top:2px;'; n.textContent = note;
       b.append(t, n);
-      b.onclick = () => { el.remove(); _firstAsk = null; resolve(choice); };
+      b.onclick = () => {
+        const already = _firstChoiceFor(uid);
+        if (!already) _syncWriteJson(_FIRST_CHOICE_KEY, { uid, choice, at: Date.now() });
+        finish(already || choice);
+      };
       return b;
     };
     card.append(h, p,
@@ -6320,22 +6354,53 @@ async function _pullFromCloud(mode, opts) {
       return _valHash(lv) !== _valHash(_rowValue(rows[key]));
     });
     if (collide.length) {
-      choice = await _askFirstSignIn(collide);
+      choice = _firstChoiceFor(uidNow) || await _askFirstSignIn(collide, uidNow);
       if (!_currentUser || _currentUser.id !== uidNow) return null;
     }
   }
 
   // ── Account switch: set the previous account's copy aside, then reset ────
-  if (mode === 'switch') ev.sw = _syncSwitchApply(opts.prev);   // throws (nothing changed) when it must refuse
+  // Everything is remembered first: if any cloud copy then cannot be stored
+  // (storage full), the device is put back exactly as it was and the sign-in
+  // is refused — never the previous account's data under this one.
+  let pre = null;
+  if (mode === 'switch') {
+    pre = { data: {}, ts: {}, bk: {}, unsaved: Object.assign({}, _unsavedRaw) };
+    SYNC_KEYS.forEach(k => { try { pre.data[k] = localStorage.getItem(k); pre.ts[k] = localStorage.getItem('_ts_' + k); } catch (e) { /* ignore */ } });
+    [_SYNC_PENDING_KEY, _SYNC_SEEN_KEY, _SYNC_SENT_KEY, _SYNC_HELD_KEY, _SYNC_CONFLICTS_KEY, _SYNC_SNAPS_KEY, _SYNC_LEGACY_SNAP_KEY].forEach(n => { try { pre.bk[n] = localStorage.getItem(n); } catch (e) { /* ignore */ } });
+    ev.sw = _syncSwitchApply(opts.prev);   // throws (nothing changed) when it must refuse
+  }
 
   const seenNowStr = k => JSON.stringify(_bkRead(_SYNC_SEEN_KEY)[k] || null);
   const sentNowStr = k => JSON.stringify(_bkRead(_SYNC_SENT_KEY)[k] || null);
   const plan = [];   // { key, act }
   const firstAside = {};
+  const heldNow = _heldRecs();
   SYNC_KEYS.forEach(key => {
     const row = rows[key];
     const raw = localRaw(key);
     if (mode === 'same' && (seenNowStr(key) !== JSON.stringify(seenAt0[key] || null) || sentNowStr(key) !== JSON.stringify(sentAt0[key] || null))) return;
+    // A held key: its recorded decision is applied exactly — and only — when
+    // the user has downloaded these very two copies. If either copy changed
+    // while held, the same direction is decided again, but now the losing
+    // copy must really be stored here (an earlier download does not count).
+    let keepDir = null;
+    const H = mode === 'same' ? heldNow[key] : null;
+    if (H) {
+      if (row && raw !== null) {
+        const lh = _rawHash(raw), ch = _valHash(_rowValue(row));
+        if (lh === H.localH && ch === H.cloudH) {
+          _syncHeld[key] = { cloud: _rowValue(row) };
+          if (H.rel && H.rel.localH === lh && H.rel.cloudH === ch) { plan.push({ key, act: H.act, released: true, kind: H.kind }); return; }
+          plan.push({ key, act: 'stay-held' });
+          return;
+        }
+        if (lh === ch) { _dropHold(key); plan.push({ key, act: 'same' }); return; }
+        keepDir = H.act;
+      }
+      _dropHold(key);
+    }
+    if (keepDir) { plan.push({ key, act: keepDir, kind: H.kind, again: true }); return; }
     if (!row) {
       if (raw === null) return;
       if (mode === 'switch') { plan.push({ key, act: 'drop' }); return; }   // another account's data: never uploaded into this one
@@ -6354,9 +6419,9 @@ async function _pullFromCloud(mode, opts) {
       const own = (pm[key] != null || _getLocalTimestamp(key) > 0) && !_trivialVal(lv);
       if (!own) { plan.push({ key, act: 'take' }); return; }
       if (_trivialVal(cv)) { plan.push({ key, act: 'push' }); return; }   // local data going up to an empty cloud store
-      if (choice === 'device') { plan.push({ key, act: 'keep-here', first: true }); return; }
+      if (choice === 'device') { plan.push({ key, act: 'keep-here', kind: 'first' }); return; }
       firstAside[key] = raw;
-      plan.push({ key, act: 'aside-take' });
+      plan.push({ key, act: 'aside-take', kind: 'first' });
       return;
     }
     const seen = _syncSeen(key), sent = _syncSent(key);
@@ -6364,7 +6429,7 @@ async function _pullFromCloud(mode, opts) {
       // Upgrading from timestamp-only sync: newer side wins once, cloud on a
       // tie — and the other copy is always set aside, never silently dropped.
       const lt = _getLocalTimestamp(key);
-      plan.push({ key, act: (lt > 0 && lt > _ms(row.updated_at)) ? 'keep-here' : 'cloud-wins', upgrade: true });
+      plan.push({ key, act: (lt > 0 && lt > _ms(row.updated_at)) ? 'keep-here' : 'cloud-wins', kind: 'upgrade' });
       return;
     }
     const known = (seen && seen.h && seen.h === cloudH) || (sent && sent.h === cloudH) ||
@@ -6374,7 +6439,7 @@ async function _pullFromCloud(mode, opts) {
     if (!dirty) { plan.push({ key, act: 'take' }); return; }
     if (_syncBlocked.has(key)) { plan.push({ key, act: 'cloud-wins' }); return; }   // the stale copy here never wins
     const lt = _getLocalTimestamp(key);
-    plan.push({ key, act: lt > _ms(row.updated_at) ? 'keep-here' : 'cloud-wins', conflict: true });
+    plan.push({ key, act: lt > _ms(row.updated_at) ? 'keep-here' : 'cloud-wins', kind: 'conflict' });
   });
 
   // First sign-in, "use my cloud data": this device's own copy goes aside as
@@ -6382,20 +6447,41 @@ async function _pullFromCloud(mode, opts) {
   const asideKeys = Object.keys(firstAside);
   const firstAsideOk = !asideKeys.length || _asideAdd('snap', { user: null, reason: 'first sign-in on this device', data: firstAside });
 
-  const changed = [], toPush = [];
-  const hold = (key, row) => {
-    _syncHeld[key] = { local: localRaw(key), cloud: _rowValue(row) };
-    ev.held.push(key);
+  const changed = [], toPush = [], failedTakes = [];
+  ev.released = [];
+  // Nothing replaced: record the decision durably and say so (once per state).
+  const hold = (key, row, act, kind, again) => {
+    const rec = { act: act === 'aside-take' ? 'cloud-wins' : act, kind: kind || 'conflict', localH: _rawHash(localRaw(key)),
+      cloudH: _valHash(_rowValue(row)), cloudT: row.updated_at, at: new Date().toISOString() };
+    _bkSet(_SYNC_HELD_KEY, key, rec);
+    _syncHeld[key] = { cloud: _rowValue(row) };
+    const sig = rec.act + '|' + rec.localH + '|' + rec.cloudH;
+    if (_syncTold[key] !== sig) { _syncTold[key] = sig; ev.held.push({ key, act: rec.act, again: !!again }); }
   };
   plan.forEach(p => {
     const row = rows[p.key];
-    if (p.act !== 'same' && p.act !== 'take' && p.act !== 'drop') delete _syncHeld[p.key];
+    if (p.act === 'stay-held') return;
+    if (p.released) {
+      // The user downloaded exactly these two copies: apply the recorded decision.
+      if (p.act === 'keep-here') {
+        _dropHold(p.key);
+        _syncSetSeen(p.key, row.updated_at, _valHash(_rowValue(row)));
+        if (pendMap()[p.key] == null) _syncMarkPending(p.key);
+        toPush.push(p.key);
+        ev.released.push({ key: p.key, winner: 'here' });
+      } else if (_syncApplyCloud(p.key, row)) {
+        changed.push(p.key);
+        ev.released.push({ key: p.key, winner: 'cloud' });
+      }
+      return;
+    }
     if (p.act === 'same') {
       const h = _valHash(_rowValue(row));
       _syncSetSeen(p.key, row.updated_at, h); _syncStamp(p.key, _ms(row.updated_at) || Date.now());
-      _syncClearSent(p.key); _syncClearPending(p.key); _syncBlocked.delete(p.key); delete _unsavedRaw[p.key]; delete _syncHeld[p.key];
+      _syncClearSent(p.key); _syncClearPending(p.key); _syncBlocked.delete(p.key); delete _unsavedRaw[p.key]; _dropHold(p.key);
     } else if (p.act === 'take') {
-      if (_syncApplyCloud(p.key, row)) changed.push(p.key);
+      if (_syncApplyCloud(p.key, row, mode === 'switch')) changed.push(p.key);
+      else failedTakes.push(p.key);
     } else if (p.act === 'drop') {
       try { localStorage.removeItem(p.key); localStorage.removeItem('_ts_' + p.key); } catch (e) { /* ignore */ }
       _syncClearPending(p.key);
@@ -6406,29 +6492,48 @@ async function _pullFromCloud(mode, opts) {
       if (pendMap()[p.key] == null) _syncMarkPending(p.key);
       toPush.push(p.key);
     } else if (p.act === 'aside-take') {
-      if (!firstAsideOk && !_syncReleasedOk(p.key, _rawHash(localRaw(p.key)))) { hold(p.key, row); return; }
+      if (!firstAsideOk) { hold(p.key, row, 'cloud-wins', 'first'); return; }
       if (_syncApplyCloud(p.key, row)) { changed.push(p.key); ev.firstCloud.push(p.key); }
     } else if (p.act === 'cloud-wins') {
-      // The cloud copy replaces this device's: set this device's copy aside first.
+      // The cloud copy replaces this device's: this device's copy must really
+      // be stored first, or nothing is replaced.
       const raw = localRaw(p.key);
-      const ok = _asideAdd('conflict', { key: p.key, from: p.upgrade ? 'this device (before the app update)' : 'this device', value: raw }) ||
-        _syncReleasedOk(p.key, _rawHash(raw));
-      if (!ok) { hold(p.key, row); return; }
+      const from = p.kind === 'upgrade' ? 'this device (before the app update)' : p.kind === 'first' ? 'this device (before first sign-in)' : 'this device';
+      if (!_asideAdd('conflict', { key: p.key, from, value: raw })) { hold(p.key, row, 'cloud-wins', p.kind, p.again); return; }
       if (_syncApplyCloud(p.key, row)) changed.push(p.key);
-      (p.upgrade ? ev.upgrades : ev.conflicts).push({ key: p.key, winner: 'cloud' });
+      if (p.kind === 'first') ev.firstCloud.push(p.key);
+      else (p.kind === 'upgrade' ? ev.upgrades : ev.conflicts).push({ key: p.key, winner: 'cloud' });
     } else if (p.act === 'keep-here') {
-      // This device's copy replaces the cloud's: set the cloud copy aside first.
+      // This device's copy replaces the cloud's: the cloud copy must really be
+      // stored first, or nothing is replaced.
       const cv = _rowValue(row);
-      const ok = _asideAdd('conflict', { key: p.key, from: p.first ? 'the cloud (before this device’s data was kept)' : 'the cloud (changed elsewhere)', value: JSON.stringify(cv) }) ||
-        _syncReleasedOk(p.key, _valHash(cv));
-      if (!ok) { hold(p.key, row); return; }
+      const from = p.kind === 'first' ? 'the cloud (before this device’s data was kept)' : 'the cloud (changed elsewhere)';
+      if (!_asideAdd('conflict', { key: p.key, from, value: JSON.stringify(cv) })) { hold(p.key, row, 'keep-here', p.kind, p.again); return; }
       _syncSetSeen(p.key, row.updated_at, _valHash(cv));
       if (pendMap()[p.key] == null) _syncMarkPending(p.key);
       toPush.push(p.key);
-      if (p.first) ev.firstDevice.push(p.key);
-      else (p.upgrade ? ev.upgrades : ev.conflicts).push({ key: p.key, winner: 'here' });
+      if (p.kind === 'first') ev.firstDevice.push(p.key);
+      else (p.kind === 'upgrade' ? ev.upgrades : ev.conflicts).push({ key: p.key, winner: 'here' });
     }
   });
+
+  if (mode === 'switch' && failedTakes.length) {
+    // Put the device back exactly as it was (written copies removed first, to free the space).
+    SYNC_KEYS.forEach(k => { try { localStorage.removeItem(k); } catch (e) { /* ignore */ } });
+    Object.keys(pre.bk).forEach(n => { try { if (pre.bk[n] == null) localStorage.removeItem(n); else localStorage.setItem(n, pre.bk[n]); } catch (e) { /* ignore */ } if (_bkMem[n]) _bkMem[n] = {}; });
+    SYNC_KEYS.forEach(k => {
+      try {
+        if (pre.data[k] != null) localStorage.setItem(k, pre.data[k]);
+        if (pre.ts[k] != null) localStorage.setItem('_ts_' + k, pre.ts[k]); else localStorage.removeItem('_ts_' + k);
+      } catch (e) { console.error('Could not put back', k, e); }
+    });
+    _syncBlocked.clear();
+    Object.keys(_syncHeld).forEach(k => delete _syncHeld[k]);
+    Object.assign(_unsavedRaw, pre.unsaved);
+    const err = new Error('There is not enough room on this device to load this account’s data, so you have not been signed in. Nothing on this device was changed. Free some space (export a backup, then remove old items) and try again.');
+    err.syncRefused = true;
+    throw err;
+  }
 
   if (mode !== 'same') _syncRecordUser(uidNow);   // only now: the pull succeeded and was applied
   _cloudRowKeys = new Set(Object.keys(rows));
@@ -6461,12 +6566,24 @@ async function _pullFromCloud(mode, opts) {
       winners(ev.conflicts, 'The newer copy from elsewhere is now shown here', 'This device’s newer changes were kept') +
       'The other copy was set aside on this device, so nothing is lost' + where + '.');
   }
-  if (ev.held.length) {
+  if (ev.released.length) parts.push(winners(ev.released.map(r => Object.assign({}, r)),
+      'Set-aside download received: the cloud copy is now used on this device', 'Set-aside download received: this device’s copy is being uploaded') +
+    'The version it replaced is in the file you downloaded.');
+  const heldMsg = (list, cloudDir) => {
+    if (!list.length) return;
     kind = 'error';
     _lastConflictToastAt = Date.now();
-    parts.push(_syncLabelList(ev.held) + ': this device’s copy and the cloud copy are different, and there is no room on this device to keep a spare copy of the one that would be replaced — so nothing was replaced, and ' +
-      (ev.held.length > 1 ? 'these do' : 'this does') + ' not sync for now. Open Settings → Data Backup and click “Download set-aside copies”: the file keeps both versions, and syncing then carries on.');
-  }
+    const keys = list.map(h => h.key), many = new Set(keys.map(_syncLabel)).size > 1;
+    const again = list.filter(h => h.again).map(h => h.key);
+    if (again.length) parts.push(_syncLabelList(again) + ' changed while it was waiting, so the copies set aside earlier no longer match and need downloading once more.');
+    parts.push(_syncLabelList(keys) + ': this device’s copy and the cloud copy are different. ' +
+      (cloudDir ? 'The cloud copy is to be used here, but there is no room on this device to keep a spare copy of this device’s version'
+                : 'This device’s copy is to be kept and uploaded, but there is no room on this device to keep a spare copy of the cloud’s version') +
+      ' — so nothing has been replaced yet, and ' + (many ? 'they do' : 'it does') + ' not sync for now. Open Settings → Data Backup and click “Download set-aside copies”: the file keeps both versions, and then ' +
+      (cloudDir ? 'the cloud copy is used here.' : 'this device’s copy is uploaded.'));
+  };
+  heldMsg(ev.held.filter(h => h.act !== 'keep-here'), true);
+  heldMsg(ev.held.filter(h => h.act === 'keep-here'), false);
   if (parts.length) showSyncToast(parts.join(' '), kind);
   _syncSetAsideUi();
   toPush.forEach(k => { _pushKey(k).catch(() => {}); });
@@ -6530,12 +6647,20 @@ async function _pushKeyNow(key) {
   if (mark == null) return;                       // an earlier push (here or in another tab) already carried it
   if (_pulledFor !== _currentUser.id) throw new Error('Cloud data not loaded yet');
   if (_syncBlocked.has(key)) throw new Error('This device’s storage is full');
-  if (_syncHeld[key]) { const e = new Error('Held back until the set-aside copies are downloaded'); e.syncHeld = true; throw e; }
+  if (_isHeld(key)) { const e = new Error('Held back until the set-aside copies are downloaded'); e.syncHeld = true; throw e; }
   let raw = _unsavedRaw[key] != null ? _unsavedRaw[key] : null;
   if (raw == null) { try { raw = localStorage.getItem(key); } catch (e) { /* ignore */ } }
   if (raw == null) { _syncClearPending(key, mark); return; }
   let value;
   try { value = JSON.parse(raw); } catch (e) { throw new Error('The stored ' + _syncLabel(key) + ' could not be read, so it was not uploaded'); }
+  if (raw.indexOf('\\u0000') !== -1) {
+    // The cloud's JSON column refuses the NUL character, which would stop this
+    // store syncing for good: strip it here too (save() strips new ones), and
+    // keep the device's copy identical to what is uploaded.
+    value = _stripNul(value);
+    raw = JSON.stringify(value);
+    if (_unsavedRaw[key] != null) _unsavedRaw[key] = raw; else { try { localStorage.setItem(key, raw); } catch (e) { /* uploaded anyway */ } }
+  }
   const h = _valHash(value);
   const uidNow = _currentUser.id;
   const seen = _syncSeen(key);
@@ -6627,7 +6752,8 @@ async function _flushPending() {
     if (!_currentUser) return;
     if (_pulledFor !== _currentUser.id) { _scheduleRetry(); throw new Error('Could not reach the cloud'); }
   }
-  const res = await Promise.allSettled(_syncPendingKeys().filter(k => !_syncHeld[k]).map(_pushKey));
+  const held = _heldKeys();
+  const res = await Promise.allSettled(_syncPendingKeys().filter(k => !held.includes(k)).map(_pushKey));
   const bad = res.find(r => r.status === 'rejected');
   if (bad) throw bad.reason;
 }
@@ -6652,10 +6778,11 @@ function _syncUi() {
   const btn = document.getElementById('syncStatusBtn');
   if (!btn || !_currentUser) return;
   const left = _syncPendingKeys();
-  const stuck = [...new Set([...Object.keys(_syncHeld), ..._syncBlocked])];
+  const heldK = _heldKeys();
+  const stuck = [...new Set([...heldK, ..._syncBlocked])];
   if (stuck.length) {
     btn.textContent = '⚠';
-    btn.title = 'Not syncing: ' + _syncLabelList(stuck) + ' — ' + (Object.keys(_syncHeld).length
+    btn.title = 'Not syncing: ' + _syncLabelList(stuck) + ' — ' + (heldK.length
       ? 'download the set-aside copies (Settings → Data Backup) to carry on.'
       : 'this device’s storage is full.');
   } else if (!left.length) { btn.textContent = '☁'; btn.title = 'All changes synced — click to check for updates'; }
@@ -6675,12 +6802,12 @@ async function syncToCloud() {
   } catch (e) { /* reported below */ }
   if (!_currentUser) return;
   const left = _syncPendingKeys();
-  const held = Object.keys(_syncHeld);
+  const held = _heldKeys();
   if (!left.length && !held.length) {
     _syncFailCount = 0; _retryDelay = 0; _lastPushError = null;
     // Only "synced" when nothing is pending — and never over a conflict notice.
     if (Date.now() - _lastConflictToastAt > 3000) showSyncToast('All changes synced to cloud.', 'success');
-  } else if (held.length && left.every(k => _syncHeld[k])) {
+  } else if (held.length && left.every(k => held.includes(k))) {
     if (Date.now() - _lastConflictToastAt > 3000) showSyncToast('Not syncing: ' + _syncLabelList(held) + ' — open Settings → Data Backup and click “Download set-aside copies” to carry on.', 'error');
   } else {
     showSyncToast('Not synced yet: ' + _syncLabelList(left) + '. Your changes are safe on this device and will keep retrying.', 'error');
@@ -6770,16 +6897,22 @@ window.addEventListener('storage', e => {
         if (_supabase && _currentUser && _pulledFor === _currentUser.id) _flushPending().catch(() => { /* retried */ });
       }, 4000);
     }
-  } else if (e.key === _SYNC_CONFLICTS_KEY || e.key === _SYNC_SNAPS_KEY) {
-    _syncSetAsideUi();
-  } else if (SYNC_KEYS.includes(e.key) && _appInitialized && !_localReloadTimer) {
-    _localReloadTimer = setInterval(() => {
-      if (_uiBusy()) return;
-      clearInterval(_localReloadTimer); _localReloadTimer = null;
-      try { reloadStateFromLocalStorage(); initApp(); } catch (x) { console.warn('Reload after another tab’s change failed', x); }
-    }, 500);
+  } else if (e.key === _SYNC_CONFLICTS_KEY || e.key === _SYNC_SNAPS_KEY || e.key === _SYNC_HELD_KEY) {
+    _syncSetAsideUi(); _syncUi();
+  } else if (e.key === _FIRST_CHOICE_KEY) {
+    if (_firstAskDone) _firstAskDone();
+  } else if (SYNC_KEYS.includes(e.key) && _appInitialized) {
+    _scheduleLocalReload();
   }
 });
+function _scheduleLocalReload() {
+  if (_localReloadTimer) return;
+  _localReloadTimer = setInterval(() => {
+    if (_uiBusy()) return;
+    clearInterval(_localReloadTimer); _localReloadTimer = null;
+    try { reloadStateFromLocalStorage(); initApp(); } catch (x) { console.warn('Reload after another tab’s change failed', x); }
+  }, 500);
+}
 
 // Auth events from supabase-js. Work is deferred out of the callback (awaiting
 // Supabase calls inside it can deadlock the client's auth lock) and stands
@@ -6789,6 +6922,9 @@ function _onAuthEvent(event, session) {
     if (_authFlowBusy || _loggingOut) return;
     if (event === 'SIGNED_IN' && session && session.user) {
       if (_currentUser && _currentUser.id === session.user.id) return;   // already signed in as this user
+      // A stale event (the sign-in was refused and signed back out since) must not sign in again.
+      try { const cur = await _supabase.auth.getSession(); if (!cur.data.session || !cur.data.session.user || cur.data.session.user.id !== session.user.id) return; } catch (e) { return; }
+      if (_authFlowBusy || _loggingOut || (_currentUser && _currentUser.id === session.user.id)) return;
       _currentUser = session.user;
       try { await loadFromSupabase(); } catch (e) { return; }   // sign-in aborted: the auth screen says why
       showApp();
@@ -6816,6 +6952,7 @@ let _appInitialized = false;
 
 async function boot() {
   _bootPhase = false;   // page-load code is done; from here on, saves are real changes
+  _noteAllBases();      // what this tab's memory was loaded from (save() compares against it)
   try {
   applyTheme();
 
@@ -7611,13 +7748,35 @@ function save(key, data) {
   const synced = SYNC_KEYS.includes(key);
   let raw;
   try { raw = JSON.stringify(data); } catch (e) { console.error('save: could not serialise', key, e); return; }
+  // The cloud's JSON column refuses the NUL character (it would stop the whole
+  // store uploading, for good): strip it from every text before it is stored.
+  if (synced && raw.indexOf('\\u0000') !== -1) { data = _stripNul(data); raw = JSON.stringify(data); }
   let prev = null;
   try { prev = localStorage.getItem(key); } catch (e) { /* ignore */ }
+  // Another tab changed this store since this tab read it (N3): never write
+  // over it blindly — merge, or set the other version aside first.
+  let staleConflict = false;
+  if (synced && _unsavedRaw[key] == null && Object.prototype.hasOwnProperty.call(_lastSeenRaw, key) && prev !== _lastSeenRaw[key] && prev !== raw) {
+    const m = _mergeStale(key, _lastSeenRaw[key], data, prev);
+    if (m.refused) {
+      _scheduleLocalReload();
+      showSyncToast('Another tab of this app changed ' + _syncLabel(key) + ' at the same time as this one, and there is no room on this device to keep a spare copy of its version — so this tab’s change was NOT saved, and the other tab’s version is kept. This tab now reloads it: please make your change again.', 'error');
+      return;
+    }
+    data = m.data;
+    raw = JSON.stringify(data);
+    staleConflict = !!m.conflict;
+  }
   const changed = prev !== raw;
   let storedOk = true;
   if (changed) {
     try { localStorage.setItem(key, raw); delete _unsavedRaw[key]; }
     catch (e) { storedOk = false; console.error('localStorage save failed for', key, e); }
+  }
+  if (synced && storedOk) _lastSeenRaw[key] = raw;
+  if (staleConflict && !_staleTold[key]) {
+    _staleTold[key] = true;
+    showSyncToast('Another tab of this app changed ' + _syncLabel(key) + ' at the same time as this one. This tab’s change was saved, and the other tab’s version was set aside (Settings → Data Backup → “Download set-aside copies”).', 'warn');
   }
   // Invalidate caches when underlying data changes
   try {
@@ -7644,11 +7803,113 @@ function save(key, data) {
   const now = Date.now();
   _syncStamp(key, now);
   _syncMarkPending(key, now, !storedOk);   // !storedOk: the user was already told storage is full
+  const heldRec = signedIn ? _heldRecs()[key] : null;
+  if (heldRec && !_heldEditTold[key]) {
+    _heldEditTold[key] = true;
+    showSyncToast(_syncLabel(key) + ' is not syncing until you download the set-aside copies (Settings → Data Backup → “Download set-aside copies”). ' +
+      (heldRec.act === 'keep-here'
+        ? 'Your change is kept on this device and will be uploaded then.'
+        : 'The cloud copy is to be used here, so a change you make now is kept only in that file once the cloud copy is used — it is safer to wait until you have downloaded it.'), 'warn');
+  }
   if (signedIn) return _pushKey(key);
   _syncUi();
 }
 
 let _syncFailCount = 0;
+
+// ── Saving over another tab's change (N3) ──────────────────────────────────
+// _lastSeenRaw[key] is the stored text this tab's memory was loaded from (boot,
+// reloadStateFromLocalStorage) or last wrote. When storage holds something
+// else at save time, another tab (or a pull) changed it. Rule:
+//  • the other version only differs in text, or equals ours → write ours;
+//  • this tab changed nothing in the store → keep the other version (adopted);
+//  • lists of records with ids, and maps: three-way merge per record / key —
+//    a record only one side changed (added, edited or deleted) takes that
+//    side's version; a record BOTH changed differently (including one side
+//    deleting it) takes THIS tab's version, and the other tab's whole copy is
+//    set aside first, with one notice. Nothing this tab deleted comes back.
+//  • anything else (plain values, name lists) → this tab's version, the other
+//    tab's copy set aside first, with one notice.
+// If the other copy must be set aside and cannot be (no room), this tab's
+// change is NOT written: the other tab's version stays and the user is asked
+// to redo the change. The merged result is put back into the caller's object
+// (in place), so this tab's memory includes the other tab's records.
+const _lastSeenRaw = {}, _staleTold = {}, _heldEditTold = {};
+function _noteBase(key) { try { _lastSeenRaw[key] = localStorage.getItem(key); } catch (e) { /* ignore */ } }
+function _noteAllBases() { SYNC_KEYS.forEach(_noteBase); }
+function _stripNul(v) {
+  if (typeof v === 'string') return v.indexOf('\u0000') === -1 ? v : v.split('\u0000').join('');
+  if (Array.isArray(v)) { for (let i = 0; i < v.length; i++) v[i] = _stripNul(v[i]); return v; }
+  if (v && typeof v === 'object') {
+    Object.keys(v).forEach(k => {
+      const nk = _stripNul(k), nv = _stripNul(v[k]);
+      if (nk !== k) { delete v[k]; v[nk] = nv; } else v[k] = nv;
+    });
+  }
+  return v;
+}
+function _intoPlace(target, value) {
+  if (Array.isArray(target) && Array.isArray(value)) {
+    target.length = 0;
+    for (let i = 0; i < value.length; i++) target.push(value[i]);
+    return target;
+  }
+  if (_isPlainObj(target) && _isPlainObj(value) || (target && typeof target === 'object' && !Array.isArray(target) && _isPlainObj(value))) {
+    Object.keys(target).forEach(k => { if (!Object.prototype.hasOwnProperty.call(value, k)) delete target[k]; });
+    Object.keys(value).forEach(k => { target[k] = value[k]; });
+    return target;
+  }
+  return value;
+}
+function _mergeById(base, ours, theirs) {
+  const ok = a => Array.isArray(a) && a.every(r => _isPlainObj(r) && r.id != null && r.id !== '') && new Set(a.map(r => String(r.id))).size === a.length;
+  if (!ok(base) || !ok(ours) || !ok(theirs)) return null;
+  const B = new Map(base.map(r => [String(r.id), r])), O = new Map(ours.map(r => [String(r.id), r])), T = new Map(theirs.map(r => [String(r.id), r]));
+  const h = r => r === undefined ? '-' : _valHash(r);
+  let conflict = false;
+  const out = [];
+  ours.forEach(r => {
+    const id = String(r.id), b = h(B.get(id)), o = h(r), t = h(T.get(id));
+    if (o === b) { if (T.has(id)) out.push(T.get(id)); }                     // untouched here: theirs (gone if they deleted it)
+    else { if (t !== b && t !== o) conflict = true; out.push(r); }          // changed here: ours
+  });
+  B.forEach((r, id) => { if (!O.has(id) && T.has(id) && h(T.get(id)) !== h(r)) conflict = true; });   // deleted here, edited there: stays deleted
+  theirs.forEach(r => { const id = String(r.id); if (!B.has(id) && !O.has(id)) out.push(r); });   // added there
+  return { value: out, conflict };
+}
+function _mergeMap(base, ours, theirs) {
+  if (!_isPlainObj(base) || !(ours && typeof ours === 'object' && !Array.isArray(ours)) || !_isPlainObj(theirs)) return null;
+  const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+  const h = (o, k) => has(o, k) ? _valHash(o[k]) : '-';
+  let conflict = false;
+  const out = {};
+  Object.keys(ours).forEach(k => {
+    const b = h(base, k), o = h(ours, k), t = h(theirs, k);
+    if (o === b) { if (has(theirs, k)) out[k] = theirs[k]; }
+    else { if (t !== b && t !== o) conflict = true; out[k] = ours[k]; }
+  });
+  Object.keys(base).forEach(k => { if (!has(ours, k) && has(theirs, k) && h(theirs, k) !== h(base, k)) conflict = true; });
+  Object.keys(theirs).forEach(k => { if (!has(base, k) && !has(ours, k)) out[k] = theirs[k]; });
+  return { value: out, conflict };
+}
+function _mergeStale(key, baseRaw, ours, theirsRaw) {
+  const parse = r => { if (r == null) return undefined; try { return JSON.parse(r); } catch (e) { return undefined; } };
+  const theirs = parse(theirsRaw);
+  if (theirs === undefined) return { data: ours };   // removed or unreadable there: nothing of theirs to keep
+  const shape = _STORE_SHAPES[key];
+  let base = parse(baseRaw);
+  if (base === undefined) base = shape === 'list' ? [] : (shape === 'map' || shape === 'projects') ? {} : null;
+  const H = v => _valHash(v === undefined ? null : v);
+  const hb = H(base), ho = H(ours), ht = H(theirs);
+  if (ht === ho || ht === hb) return { data: ours };
+  if (ho === hb) return { data: _intoPlace(ours, theirs) };   // this tab changed nothing here: keep theirs
+  let merged = null;
+  if (shape === 'list') merged = _mergeById(base, ours, theirs);
+  else if (shape === 'map' || shape === 'projects') merged = _mergeMap(base, ours, theirs);
+  if (merged && !merged.conflict) return { data: _intoPlace(ours, merged.value) };
+  if (!_asideAdd('conflict', { key, from: 'another tab of this app', value: theirsRaw })) return { refused: true };
+  return { data: _intoPlace(ours, merged ? merged.value : ours), conflict: true };
+}
 
 function showSyncToast(msg, type) {
   const toast = document.getElementById('syncToast');
@@ -23708,6 +23969,7 @@ function reloadStateFromLocalStorage() {
   // Cloud values written straight to storage bypass save(): drop the derived
   // planned / actuals caches so every tab's numbers are right immediately.
   try { _invalidatePlannedCache(); _invalidateActualsCache(); } catch (e) { /* not yet initialised */ }
+  _noteAllBases();   // memory is re-read from storage right below
   PROJECTS = load('wt_projects_meta', null) || JSON.parse(JSON.stringify(DEFAULT_PROJECTS));
   Object.keys(PROJECTS).forEach(k => {
     if (!PROJECTS[k].subCodes) PROJECTS[k].subCodes = [];

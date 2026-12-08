@@ -240,13 +240,14 @@ const focus = page => page.evaluate(() => { _lastPullAt = 0; window.dispatchEven
       await A.page.waitForTimeout(500);
       const t2 = await A.ctx.newPage(); t2.on('dialog', d => d.accept());
       await t2.goto(A.page.url()); await L.settle(t2);
+      await t2.evaluate(() => openEditModal('_b'));         // tab 2 has a form open, so it cannot reload yet
       await addTask(A.page, 'From tab 1');
       await t2.waitForTimeout(1500);
-      await addTask(t2, 'From tab 2');
+      await t2.evaluate(() => { document.getElementById('editName').value = 'From tab 2'; saveEditTask(); });
       await t2.waitForTimeout(1200);
       const both = ['From tab 1', 'From tab 2'];
       const stored = await t2.evaluate(() => JSON.parse(localStorage.getItem('wt_tasks')).map(t => t.name));
-      step('B1: a second tab picks up the first tab’s save before its own (nothing overwritten)',
+      step('B1/N3: a second tab with a form open saves without losing the first tab’s save',
         both.every(n => stored.includes(n) && L.names(be.get(u, 'wt_tasks')).includes(n)), { stored, cloud: L.names(be.get(u, 'wt_tasks')) });
     }
   } finally {
