@@ -90,7 +90,7 @@ const pastYM = M0 > 0 ? ymOf(Y, 0) : null;              // January of this year,
   // 3. Summary totals = the sum of the 12 rows, with no "YTD" claim.
   const s = v.summary;
   step('summary totals equal the sum of the listed rows',
-    s.includes(v.sumText.logged + ' logged') && s.includes(v.sumText.planned + ' planned') && s.includes(v.sumText.committed + ' committed') && s.includes(v.sumText.cap + ' capacity'),
+    s.includes(v.sumText.logged + ' logged') && s.includes(v.sumText.planned + ' planned') && s.includes(v.sumText.committed + ' booked') && s.includes(v.sumText.cap + ' capacity'),
     { summary: s, want: v.sumText });
   step('summary no longer says YTD and names the window', !/YTD/.test(s) && s.includes(v.label), s);
 

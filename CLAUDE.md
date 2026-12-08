@@ -97,7 +97,7 @@ Tab switching: `_switchTab(tab)`; active tab persists in `wt_active_tab`.
 | `wt_boards` | Whiteboards: `{ id, projKey, scId, createdAt }` — one per sub-code plus `scId: ''` (the project's **Loose thoughts** board). Auto-created by `_ensureBoards` the first time a project's boards render; boards of inactive/removed sub-codes stay listed while they hold cards (never hide a thought). **Meeting boards** (Sep 2026) add `meetingTaskId` (a meeting-priority task's id) plus `title`/`date` snapshots: created on first open from the 📅 Meetings list, never listed as sub-code tiles (`_boardsForProject` filters them), and kept reachable under "Past" while they hold cards even after the meeting task is deleted. |
 | `wt_time_off` | Time-off ranges `{ id, from, to, label }` — 0h room in the forward fill only (see Math invariant #11). |
 | `wt_overhead_weekly` | Hours per week of meetings/admin churn that never become tasks — subtracted (÷5 per day) from forward-fill room only. |
-| `wt_person_capacity` | `{ name: hoursPerWeek }` — set from the "h/wk" box in Manage Persons (`setPersonWeeklyCapByIdx`), read by `personWeeklyCap` / `_teamRoomWeek`. Synced and in backups since Dec 2026. |
+| `wt_person_capacity` | `{ name: hoursPerWeek }` — set from the "h/wk" box in the People dialog (`setPersonWeeklyCapByIdx`), read by `personWeeklyCap` / `_teamRoomWeek`. Synced and in backups since Dec 2026. |
 | `wt_board_cards` | Stickies: `{ id, boardId, kind: 'note' \| 'heading' \| 'ref' \| 'meeting', x, y, w, h, color, z, text, urgent, important, createdAt, updatedAt }`. `color` is a palette NAME (`BOARD_COLORS`), never a hex — it is rendered as a CSS class. `urgent`/`important` (`null` = unsorted) drive the ⊞ Sort 2×2 view (`_boardQuadOf`). **`ref` cards** (Sep 2026) carry `ref: { type: 'task' \| 'team' \| 'session' \| 'subtask', id, projId?, sessionId?, label }` and NO text — `_boardRefResolve` looks the item up on every render (due/status/who are never copied); `label` is only the fallback name shown when the item no longer exists. **`meeting` cards** carry `date` and `url` (rendered as a link only when `_boardSafeUrl` accepts an http(s) URL). **Cards carry no hours** — a task created from a card keeps est/dates/code on the task, and the task carries `_boardCard` (the sticky it came from; 💭 chip → `boardRevealCard`). |
 
 Plus ~20 smaller preference/UI keys (`wt_theme`, `wt_ts_capacity`, collapse
@@ -498,6 +498,27 @@ These look like inconsistencies or bugs but are intentional. Violating them is a
    priority badges were 1.6–2.5:1). Modal labels carry `for=` (ids never
    renamed — code reads fields by id). At ≤ 600px the Projects split
    stacks. Scenario 49 enforces this.
+
+17. **One word per hours quantity, one name per setup screen, one form per
+   add** (Dec 2026 audit). The math lenses stay separate (invariant #1);
+   the WORDS are fixed so two screens can never look as if they disagree:
+   logged + planned against capacity is **"booked"**; capacity minus
+   booked is **"free"** (header, Capacity, Timesheet month and week rows);
+   capacity minus *logged only* (Timesheet pay-period and whole-month
+   bars) is **"not yet logged"**; allocation minus booked is **"budget
+   left"**; a person's allocation minus done + planned is **"allocation
+   left"**; **"banked / to target"** stays on the pay-period bar. Never
+   "committed", bare "left" or "open" for hours. Setup screens: **"Project
+   codes"** (header button + dialog), **"People"** (dialog + every button
+   that opens it), **"Sub-codes"**. Every add-task door opens the full
+   form through `openAddTaskForProject`, labelled **"+ Add Task"**, with
+   the project and sub-code it was opened from (the per-sub-code inline
+   quick add in ☰ List was removed; quick capture → Inbox is the one
+   zero-decision door). In ☰ List the dashed square **selects for a bulk
+   move** and the green circle **completes** — different actions, each
+   titled. Icon-only controls carry a `title` and an `aria-label`
+   (`_labelIconControls` fills any that lack one from the title). No
+   user-facing text names a storage key. Scenario 54 enforces this.
 
 ## Math Invariants (July 2026 audit)
 
@@ -952,6 +973,7 @@ allocations, weekend 15th in `capMoveItem`) were subsequently fixed.
 | Overdue carry-in / one "late" / past open work | `_openWorkBefore`, `_lateWork`, `_carryInItems`, `_carryInRows`, `_carryInHours`, `allocGetCarryIn`, `allocGetAllProjectCarryIn`, `lateNoProgram`, `_ffOverdueFlex` |
 | Spread shares in My Tasks / after-deadline drops | `_spreadExtra`, `_spreadRowShare`, `_spreadContEls`, `_afterDueToast`, `_stepAfterDueToast`, `extraLoad` |
 | People rename / delete, sub-code and project delete, Undo | `_renamePersonEverywhere`, `_personNameProblem`, `_personBlockingItems`, `setPersonWeeklyCapByIdx`, `_subCodeUsage`, `_removedSc`, `_registerUndo`, `_undoLast`, `_undoSlot`, `_boardTaskName` |
+| Hours words / setup names / icon labels | `_labelIconControls`, `_queueIconLabels`, `_iconLabelShort`, `openAddTaskForProject`, `openManageProjectsModal` |
 | Keyboard (Escape / Ctrl+Z / Enter) | `_escCloseTopmost`, `_escLayers`, `_escCloseModal`, `_isTextEditable`, `_ENTER_SUBMIT` |
 | Storage shape guard / recovery / backup validation | `_STORE_SHAPES`, `_STORE_LABELS`, `_shapeGuard`, `_quarantineStore`, `_showStoreNotice`, `_wtShowRecovery`, `_validateBackup`, `_BK_CLEAR_EXEMPT`, `importBackup`, `wt_quarantine` |
 | Supabase address override / reserved keys / handler args | `_renderSbWarning`, `sbResetToDefault`, `_validSbUrl`, `_hasProj`, `_safeNewProjKey`, `_isReservedProjKey`, `jsArg` |

@@ -225,6 +225,9 @@
   }
 
   .filter-select:focus { border-color: var(--accent); }
+  /* A visible keyboard focus ring on search and filter boxes (the border
+     tint alone was too faint to find where the cursor went). */
+  .search-box:focus-visible, .filter-select:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
   .filter-select option, .edit-input option, select option {
     background: var(--bg3);
     color: var(--text);
@@ -360,7 +363,7 @@
   }
   .focus-stub:hover { opacity: 1; border-color: var(--text3); }
   .focus-stub.open { opacity: 1; border-color: var(--accent); margin-bottom: 4px; }
-  .focus-stub .focus-stub-label { font-weight: 600; color: var(--text2); }
+  .focus-stub .focus-stub-label { font-weight: 700; color: var(--text2); text-transform: uppercase; letter-spacing: 0.06em; font-size: 10px; }  /* same case as the open section headers beside it */
   .focus-stub .focus-stub-meta { color: var(--text3); }
   .focus-stub .focus-stub-peek { margin-left: auto; color: var(--accent); font-weight: 600; font-size: 10px; }
   /* A stub names any problem inside it (a day that doesn't fit, work after its
@@ -1611,11 +1614,11 @@
 
   /* CAPACITY TAB */
   .cap-toolbar {
-    display: flex; align-items: center; gap: 12px;
+    display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
     padding: 10px 14px; border-bottom: 1px solid var(--border); background: var(--bg2);
   }
   .cap-legend {
-    display: flex; align-items: center; gap: 14px; padding: 6px 14px;
+    display: flex; align-items: center; gap: 14px; flex-wrap: wrap; padding: 6px 14px;
     border-bottom: 1px solid var(--border); font-size: 10px; color: var(--text3);
   }
   .cap-legend-dot {
@@ -3474,8 +3477,8 @@ if (typeof XLSX === 'undefined') {
   <div class="header-meta" id="headerMeta"></div>
   <div class="header-actions" style="display:flex;gap:6px;margin-left:12px;">
     <button class="btn header-btn header-log-btn" id="headerLogBtn" onclick="openAddTsEntryModal()" title="Log time — against a task or not (L)">⏱ Log time</button>
-    <button class="btn header-btn" onclick="openManageProjectsModal()" style="font-size:10px;padding:4px 10px;" title="Add / edit project codes">⬡ Projects</button>
-    <button class="btn header-btn" onclick="openSettingsModal()" style="font-size:10px;padding:4px 10px;" title="API Settings">⚙ Settings</button>
+    <button class="btn header-btn" onclick="openManageProjectsModal()" style="font-size:10px;padding:4px 10px;" title="Project codes: add or edit projects, billing codes, sub-codes and colors" aria-label="Project codes">⬡ Project codes</button>
+    <button class="btn header-btn" onclick="openSettingsModal()" style="font-size:10px;padding:4px 10px;" title="Settings: backup, restore, cloud connection">⚙ Settings</button>
     <button class="btn header-btn" id="syncStatusBtn" onclick="syncToCloud()" style="font-size:10px;padding:4px 10px;display:none;" title="Click to sync">☁</button>
     <span id="authUserDisplay" style="font-size:10px;color:var(--text3);max-width:120px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"></span>
     <button class="btn header-btn" id="logoutBtn" onclick="handleLogout()" style="font-size:10px;padding:4px 10px;display:none;color:var(--danger);border-color:var(--danger);" title="Sign out">↪ Logout</button>
@@ -3570,13 +3573,13 @@ if (typeof XLSX === 'undefined') {
       <!-- Left Panel (collapsible code list) -->
       <div id="projLeftPanel" class="proj-left-panel">
         <div class="proj-left-header">
-          <span>Project Codes</span>
-          <button onclick="toggleProjPanel()" title="Collapse panel">◀</button>
+          <span>Project codes</span>
+          <button onclick="toggleProjPanel()" title="Collapse the project list" aria-label="Collapse project list">◀</button>
         </div>
         <div id="projCodeList"></div>
       </div>
       <!-- Collapse toggle strip -->
-      <div id="projPanelToggle" class="proj-panel-toggle" style="display:none;" onclick="toggleProjPanel()" title="Expand project panel">▶</div>
+      <div id="projPanelToggle" class="proj-panel-toggle" style="display:none;" onclick="toggleProjPanel()" title="Expand the project list" aria-label="Expand project list" role="button">▶</div>
       <!-- Capacity split (toggleable, opens on the left of the project content) -->
       <div id="projCapPanel" class="proj-cap-panel" style="display:none;"></div>
       <!-- Right Panel (sub-code tables) -->
@@ -3611,7 +3614,7 @@ if (typeof XLSX === 'undefined') {
         <option value="blocked">Blocked</option>
         <option value="complete">Complete</option>
       </select>
-      <button class="btn" onclick="openManagePersonsModal()">+ Add Team Member</button>
+      <button class="btn" onclick="openManagePersonsModal()" title="People: add, rename or remove teammates">👥 People</button>
       <button class="btn primary" onclick="openAddTeamModal()">+ Add Deliverable</button>
       <select class="filter-select" id="teamBoardPerson" onchange="_setTeamBoardPerson(this.value)" style="display:none;margin-left:auto;"></select>
       <div style="display:flex;gap:4px;align-items:center;margin-left:auto;" id="teamViewBtns">
@@ -3619,7 +3622,7 @@ if (typeof XLSX === 'undefined') {
         <button class="btn" id="teamGroupBtn" onclick="setTeamView('person')" style="font-size:10px;padding:3px 10px;" title="Group by person">👤 By Person</button>
         <button class="btn" id="teamBoardBtn" onclick="setTeamView('board')" style="font-size:10px;padding:3px 10px;" title="Kanban board">▤ Board</button>
       </div>
-      <button class="btn" id="teamHideTasksBtn" onclick="_toggleTeamHideTasks()" style="font-size:10px;padding:3px 10px;" title="Show or hide delegated personal 'task' cards">task</button>
+      <button class="btn" id="teamHideTasksBtn" onclick="_toggleTeamHideTasks()" style="font-size:10px;padding:3px 10px;" title="Show or hide the tasks you assigned to others" aria-label="Delegated tasks">Delegated tasks</button>
       <button class="btn" id="clearTeamFiltersBtn" onclick="_clearAllTeamFilters()" style="display:none;font-size:10px;padding:4px 10px;color:var(--text3);">✕ Clear filters</button>
     </div>
     <div id="teamList"></div>
@@ -3634,9 +3637,9 @@ if (typeof XLSX === 'undefined') {
       </div>
       <span class="info-i" onclick="showInfoPopover(event,'tsViews')" title="How do the two views differ?">i</span>
       <div id="tsPeriodNav" style="display:flex;align-items:center;gap:4px;">
-        <button class="btn" onclick="tsPeriodPrev()">‹</button>
+        <button class="btn" onclick="tsPeriodPrev()" title="Previous period" aria-label="Previous period">‹</button>
         <span id="tsPeriodLabel" style="font-size:12px;min-width:150px;text-align:center;color:var(--text2);"></span>
-        <button class="btn" onclick="tsPeriodNext()">›</button>
+        <button class="btn" onclick="tsPeriodNext()" title="Next period" aria-label="Next period">›</button>
         <button class="btn" onclick="tsPeriodToday()" style="font-size:11px;padding:3px 8px;">Today</button>
       </div>
       <select class="filter-select" id="tsFilterProject">
@@ -3678,7 +3681,7 @@ if (typeof XLSX === 'undefined') {
       <span><span class="cap-legend-dot" style="background:var(--success);"></span> Room available</span>
       <span><span class="cap-legend-dot" style="background:var(--warn);"></span> Nearing full (80%+)</span>
       <span><span class="cap-legend-dot" style="background:var(--danger);"></span> Over capacity</span>
-      <span style="margin-left:6px;font-size:10px;color:var(--text3);">Bar = logged + planned vs working-day capacity</span>
+      <span style="margin-left:6px;font-size:10px;color:var(--text3);">Bar = booked (logged + planned) vs working-day capacity</span>
     </div>
     <div id="capContent"></div>
   </div>
@@ -3688,9 +3691,9 @@ if (typeof XLSX === 'undefined') {
     <div class="alloc-toolbar">
       <span style="font-size:12px;font-weight:600;color:var(--text);">Budget Allocations</span>
       <div style="display:flex;align-items:center;gap:4px;">
-        <button class="btn" onclick="allocYearPrev()">‹</button>
+        <button class="btn" onclick="allocYearPrev()" title="Previous year" aria-label="Previous year">‹</button>
         <span id="allocYearLabel" style="font-size:12px;min-width:50px;text-align:center;color:var(--text2);font-weight:600;"></span>
-        <button class="btn" onclick="allocYearNext()">›</button>
+        <button class="btn" onclick="allocYearNext()" title="Next year" aria-label="Next year">›</button>
       </div>
       <select class="filter-select" id="allocViewMode" onchange="renderAllocations()">
         <option value="detail">Detail View</option>
@@ -3703,7 +3706,6 @@ if (typeof XLSX === 'undefined') {
         ⬆ Import XLS
         <input type="file" accept=".xlsx,.xls,.csv" onchange="handleAllocImport(event)" style="display:none;">
       </label>
-      <button class="btn" onclick="openManageProjectsModal()" style="font-size:10px;padding:3px 8px;">Manage Sub-Codes</button>
     </div>
     <div id="allocImportStatus" style="display:none;padding:6px 10px;margin-bottom:6px;border-radius:6px;font-size:11px;"></div>
     <div class="alloc-legend" id="allocLegend">
@@ -3725,7 +3727,7 @@ if (typeof XLSX === 'undefined') {
     <div class="modal-subtitle">All other occurrences stay on their original schedule.</div>
     <div class="modal-row" style="margin-top:12px;">
       <label class="modal-label" for="rescheduleInput">New date</label>
-      <span style="display:flex;gap:4px;align-items:center;"><input type="date" id="rescheduleInput" class="edit-input" style="width:auto;"><button type="button" class="btn" onclick="capPickForInput(this,'rescheduleInput',null,'Reschedule occurrence')" title="Pick a day with free capacity in view" style="padding:4px 8px;">◷</button></span>
+      <span style="display:flex;gap:4px;align-items:center;"><input type="date" id="rescheduleInput" class="edit-input" style="width:auto;"><button type="button" class="btn" onclick="capPickForInput(this,'rescheduleInput',null,'Reschedule occurrence')" title="Pick a day with free capacity in view" aria-label="Pick a day" style="padding:4px 8px;">◷</button></span>
     </div>
     <div class="modal-actions">
       <button class="btn" onclick="closeRescheduleModal()">Cancel</button>
@@ -3780,7 +3782,7 @@ if (typeof XLSX === 'undefined') {
 
 <div id="syncToast" style="display:none;position:fixed;bottom:24px;right:24px;background:var(--bg3);border:1px solid var(--border);border-radius:6px;padding:10px 16px;align-items:center;gap:8px;z-index:9999;font-size:12px;box-shadow:0 4px 12px #0006;max-width:360px;">
   <span id="syncToastMsg" style="color:var(--text2);"></span>
-  <button onclick="document.getElementById('syncToast').style.display='none'" style="background:none;border:none;color:var(--text3);cursor:pointer;font-size:14px;padding:0 0 0 8px;">✕</button>
+  <button onclick="document.getElementById('syncToast').style.display='none'" title="Dismiss" aria-label="Dismiss" style="background:none;border:none;color:var(--text3);cursor:pointer;font-size:14px;padding:0 0 0 8px;">✕</button>
 </div>
 
 <!-- COMPLETION MODAL -->
@@ -3865,7 +3867,7 @@ if (typeof XLSX === 'undefined') {
       </div>
       <div class="edit-form-group">
         <label class="edit-label" for="editDue">Due Date</label>
-        <div style="display:flex;gap:4px;"><input class="edit-input" type="date" id="editDue" style="flex:1;min-width:0;" oninput="_syncEditSecButtons()"><button type="button" class="btn" onclick="capPickForInput(this,'editDue','editEst','Due date','editProject','editSubCode')" title="Pick a day with free capacity in view" style="padding:4px 8px;flex-shrink:0;">◷</button></div>
+        <div style="display:flex;gap:4px;"><input class="edit-input" type="date" id="editDue" style="flex:1;min-width:0;" oninput="_syncEditSecButtons()"><button type="button" class="btn" onclick="capPickForInput(this,'editDue','editEst','Due date','editProject','editSubCode')" title="Pick a day with free capacity in view" aria-label="Pick a day" style="padding:4px 8px;flex-shrink:0;">◷</button></div>
       </div>
       <div class="edit-form-group full" id="editRecurMissedRow" style="display:none;">
         <div style="display:flex;align-items:center;gap:8px;padding:6px 10px;border:1px solid var(--warn);border-radius:6px;background:rgba(230,160,50,0.08);">
@@ -3878,7 +3880,7 @@ if (typeof XLSX === 'undefined') {
         <div class="tlp-text" id="editTlPreviewText"></div>
       </div>
       <div class="edit-form-group full" id="editStepsGroup">
-        <label class="edit-label" for="editStepNew">Steps <span style="font-weight:400;font-size:9px;color:var(--text3);">(the bites that get this done — a step with a date and hours lands on that day; everything else rides the due date; 👤 gives a step to someone — entirely theirs, and its hours leave your Capacity)</span></label>
+        <label class="edit-label" for="editStepNew" title="A step with a date and hours lands on that day; everything else rides the due date. 👤 gives a step to someone — entirely theirs, and its hours leave your Capacity.">Steps <span style="font-weight:400;font-size:9px;color:var(--text3);">(dated steps land on their day)</span></label>
         <div id="editBlocksList"></div>
         <div class="step-add-row">
           <input class="edit-input" type="text" id="editStepNew" placeholder="Add a step… (Enter)" maxlength="160" onkeydown="if(event.key==='Enter'){event.preventDefault();event.stopPropagation();stepAddFromInput();}">
@@ -3912,7 +3914,7 @@ if (typeof XLSX === 'undefined') {
         <div class="edit-form-grid" style="margin-bottom:0;">
           <div class="edit-form-group">
             <label class="edit-label" for="editWorkDate">Work on <span style="font-weight:400;font-size:9px;color:var(--text3);">(optional — when you'll do it)</span></label>
-            <div style="display:flex;gap:4px;"><input class="edit-input" type="date" id="editWorkDate" style="flex:1;min-width:0;" onchange="_syncEditSecButtons()"><button type="button" class="btn" onclick="capPickForInput(this,'editWorkDate','editEst','Work date','editProject','editSubCode')" title="Pick a day with free capacity in view" style="padding:4px 8px;flex-shrink:0;">◷</button></div>
+            <div style="display:flex;gap:4px;"><input class="edit-input" type="date" id="editWorkDate" style="flex:1;min-width:0;" onchange="_syncEditSecButtons()"><button type="button" class="btn" onclick="capPickForInput(this,'editWorkDate','editEst','Work date','editProject','editSubCode')" title="Pick a day with free capacity in view" aria-label="Pick a day" style="padding:4px 8px;flex-shrink:0;">◷</button></div>
           </div>
           <div class="edit-form-group">
             <label class="edit-label" for="editAllocMonth">Hold Month <span style="font-weight:400;font-size:9px;color:var(--text3);">(capacity)</span></label>
@@ -4202,7 +4204,7 @@ if (typeof XLSX === 'undefined') {
 <!-- SUBCODE MANAGER MODAL (allocations project-level) -->
 <div class="modal-overlay" id="scManagerModal">
   <div class="modal" style="max-width:480px;">
-    <div class="modal-title" id="scManagerTitle">Manage Sub-Codes</div>
+    <div class="modal-title" id="scManagerTitle">Sub-codes</div>
     <div class="modal-subtitle" id="scManagerSub"></div>
     <div id="scManagerBody" style="max-height:400px;overflow-y:auto;"></div>
     <div class="modal-actions">
@@ -4265,11 +4267,11 @@ if (typeof XLSX === 'undefined') {
       </div>
       <div class="edit-form-group">
         <label class="edit-label" for="editSessionDate">Date <span style="font-weight:400;font-size:9px;color:var(--text3);">(deadline)</span></label>
-        <div style="display:flex;gap:4px;"><input class="edit-input" type="date" id="editSessionDate" style="flex:1;min-width:0;"><button type="button" class="btn" onclick="capPickForSessionDate(this)" title="Pick a day with free capacity in view" style="padding:4px 8px;flex-shrink:0;">◷</button></div>
+        <div style="display:flex;gap:4px;"><input class="edit-input" type="date" id="editSessionDate" style="flex:1;min-width:0;"><button type="button" class="btn" onclick="capPickForSessionDate(this)" title="Pick a day with free capacity in view" aria-label="Pick a day" style="padding:4px 8px;flex-shrink:0;">◷</button></div>
       </div>
       <div class="edit-form-group">
         <label class="edit-label" for="editSessionWorkDate">Work on <span style="font-weight:400;font-size:9px;color:var(--text3);">(optional — when you'll do it)</span></label>
-        <div style="display:flex;gap:4px;"><input class="edit-input" type="date" id="editSessionWorkDate" style="flex:1;min-width:0;"><button type="button" class="btn" onclick="capPickForInput(this,'editSessionWorkDate','editSessionHours','Work date')" title="Pick a day with free capacity in view" style="padding:4px 8px;flex-shrink:0;">◷</button></div>
+        <div style="display:flex;gap:4px;"><input class="edit-input" type="date" id="editSessionWorkDate" style="flex:1;min-width:0;"><button type="button" class="btn" onclick="capPickForInput(this,'editSessionWorkDate','editSessionHours','Work date')" title="Pick a day with free capacity in view" aria-label="Pick a day" style="padding:4px 8px;flex-shrink:0;">◷</button></div>
       </div>
       <div class="edit-form-group full">
         <label style="display:flex;align-items:center;gap:6px;cursor:pointer;font-size:12px;color:var(--text2);">
@@ -4458,7 +4460,7 @@ if (typeof XLSX === 'undefined') {
       </div>
       <div class="edit-form-group">
         <label class="edit-label" for="editTeamDue">Due Date</label>
-        <div style="display:flex;gap:4px;"><input class="edit-input" type="date" id="editTeamDue" style="flex:1;min-width:0;"><button type="button" class="btn" onclick="capPickForInput(this,'editTeamDue',null,'Deliverable due date','editTeamProject','editTeamSubCode')" title="Pick a day with free capacity in view" style="padding:4px 8px;flex-shrink:0;">◷</button></div>
+        <div style="display:flex;gap:4px;"><input class="edit-input" type="date" id="editTeamDue" style="flex:1;min-width:0;"><button type="button" class="btn" onclick="capPickForInput(this,'editTeamDue',null,'Deliverable due date','editTeamProject','editTeamSubCode')" title="Pick a day with free capacity in view" aria-label="Pick a day" style="padding:4px 8px;flex-shrink:0;">◷</button></div>
       </div>
       <div class="edit-form-group">
         <label class="edit-label" for="editTeamAllocMonth">Hold Month <span style="font-weight:400;font-size:9px;color:var(--text3);">(capacity)</span></label>
@@ -4519,7 +4521,7 @@ if (typeof XLSX === 'undefined') {
 <!-- MANAGE PROJECTS MODAL -->
 <div class="modal-overlay" id="manageProjectsModal">
   <div class="modal modal-wide">
-    <div class="modal-title">Manage Project Codes</div>
+    <div class="modal-title">Project codes</div>
     <div class="modal-subtitle">Edit names and colors. Changes apply across all tabs immediately.</div>
     <div id="projectMetaList" style="max-height:380px;overflow-y:auto;margin-bottom:14px;"></div>
     <div style="display:flex;gap:8px;align-items:center;padding-top:10px;border-top:1px solid var(--border);">
@@ -4537,7 +4539,7 @@ if (typeof XLSX === 'undefined') {
 <!-- MANAGE PERSONS MODAL -->
 <div class="modal-overlay" id="managePersonsModal">
   <div class="modal modal-wide">
-    <div class="modal-title">Manage Persons</div>
+    <div class="modal-title">People</div>
     <div class="modal-subtitle">Add or remove people available for assignment, and pick each person's pill color (the ↺ button returns to the automatic color).</div>
     <div id="personMetaList" style="max-height:380px;overflow-y:auto;margin-bottom:14px;"></div>
     <div style="display:flex;gap:8px;align-items:center;padding-top:10px;border-top:1px solid var(--border);">
@@ -4743,7 +4745,7 @@ if (typeof XLSX === 'undefined') {
 
     <div class="welcome-step" data-step="6">
       <h3>Shortcuts & Getting Help</h3>
-      <div class="welcome-tip"><span class="welcome-tip-icon">⌨</span><span><strong>N</strong> = quick capture &nbsp; <strong>Shift+N</strong> = full task form &nbsp; <strong>1-6</strong> = switch tabs &nbsp; <strong>/</strong> = search &nbsp; <strong>Esc</strong> = close what is on top &nbsp; <strong>Enter</strong> = save a log form &nbsp; <strong>Ctrl+Z</strong> = undo (outside text boxes)</span></div>
+      <div class="welcome-tip"><span class="welcome-tip-icon">⌨</span><span><strong>L</strong> = log time &nbsp; <strong>N</strong> = quick capture &nbsp; <strong>Shift+N</strong> = full task form &nbsp; <strong>1-6</strong> = switch tabs &nbsp; <strong>/</strong> = search &nbsp; <strong>Esc</strong> = close what is on top &nbsp; <strong>Enter</strong> = save a log form &nbsp; <strong>Ctrl+Z</strong> = undo (outside text boxes)</span></div>
       <div class="welcome-tip"><span class="welcome-tip-icon">ⓘ</span><span>Look for the small <strong>ⓘ icons</strong> next to meters and boards — click one for a plain-English explanation of exactly what that component counts.</span></div>
       <div class="welcome-tip"><span class="welcome-tip-icon">☁</span><span>Your data syncs to the cloud automatically. Click the <strong>cloud icon</strong> in the header to force a sync.</span></div>
       <div class="welcome-tip"><span class="welcome-tip-icon">ℹ</span><span>Click the <strong>(i)</strong> button in the bottom-right corner anytime for tips on the current tab — or to replay this tour.</span></div>
@@ -4765,7 +4767,7 @@ if (typeof XLSX === 'undefined') {
 <div class="help-panel" id="helpPanel">
   <div class="help-panel-header">
     <span class="help-panel-title">Help & Tips</span>
-    <button class="help-panel-close" onclick="toggleHelpPanel()">✕</button>
+    <button class="help-panel-close" onclick="toggleHelpPanel()" title="Close help" aria-label="Close help">✕</button>
   </div>
 
   <div class="help-section" id="helpContext">
@@ -4778,6 +4780,7 @@ if (typeof XLSX === 'undefined') {
     <div class="help-item"><span class="help-kbd">Shift</span>+<span class="help-kbd">N</span> New task (full form)</div>
     <div class="help-item"><span class="help-kbd">1</span>–<span class="help-kbd">6</span> Switch tabs</div>
     <div class="help-item"><span class="help-kbd">/</span> Focus search</div>
+    <div class="help-item"><span class="help-kbd">L</span> Log time</div>
     <div class="help-item"><span class="help-kbd">Esc</span> Close what is on top</div>
     <div class="help-item"><span class="help-kbd">Enter</span> Save a log form</div>
     <div class="help-item"><span class="help-kbd">Ctrl</span>+<span class="help-kbd">Z</span> Undo delete</div>
@@ -8766,9 +8769,9 @@ function renderWeekPlanner(container) {
   const rangeLbl = `${MONTH_NAMES[m1.getMonth()]} ${m1.getDate()} – ${m1.getMonth() !== m2.getMonth() ? MONTH_NAMES[m2.getMonth()] + ' ' : ''}${m2.getDate()}`;
 
   let html = `<div class="wk-nav">
-    <button class="btn" onclick="wkShift(-1)" style="padding:3px 10px;">‹</button>
+    <button class="btn" onclick="wkShift(-1)" title="Previous week" aria-label="Previous week" style="padding:3px 10px;">‹</button>
     <span class="wk-range">${rangeLbl}</span>
-    <button class="btn" onclick="wkShift(1)" style="padding:3px 10px;">›</button>
+    <button class="btn" onclick="wkShift(1)" title="Next week" aria-label="Next week" style="padding:3px 10px;">›</button>
     ${monday <= todayStr && todayStr <= sunday ? '' : `<button class="btn" onclick="wkToday()" style="padding:3px 10px;font-size:10px;">Today</button>`}
     <span class="wk-cap-note">box height = planned hours · ${fmtQ(tsCapacity)}h day · drag to move work · click to edit · hover ✓ logs time</span>
   </div><div class="wk-board">`;
@@ -9248,7 +9251,7 @@ function renderTasks() {
         <div class="task-recur-actions"><button class="row-edit-btn row-more-btn" onclick="taskRowMenu(event,'${task.id}','${item._occurrenceDate || task.due || ''}','${item._date || ''}')" title="More: log time, pin, assign${task.recurrence && task.due ? ', skip or move this one' : ''}…" aria-label="More actions">⋯</button></div>
         <span class="task-category">${escHtml(projLabel(task.project))}</span>
         <div onclick="showPriorityDropdown(event,'${task.id}')" style="cursor:pointer;" title="Change priority">${priorityBadge(task.priority)}</div>
-        <div class="task-due ${dc}" onclick="${task.recurrence && task.due ? `openRescheduleModal('${task.id}','${item._occurrenceDate || task.due}')` : `openDueDatePicker(this, '${task.id}')`}" ${task.recurrence && task.due ? 'title="Move just this occurrence — the rest of the series stays on schedule"' : ''}>${fmtDate(item._date)}${deadlineChipHtml(item._deadline, task.workDate, `openTaskDeadlinePicker(this,'${task.id}')`)}</div>
+        <div class="task-due ${dc}" onclick="${task.recurrence && task.due ? `openRescheduleModal('${task.id}','${item._occurrenceDate || task.due}')` : `openDueDatePicker(this, '${task.id}')`}" ${task.recurrence && task.due ? 'title="Move just this occurrence — the rest of the series stays on schedule" aria-label="Move this occurrence"' : 'title="Set the date" aria-label="Set date"'}>${fmtDate(item._date)}${deadlineChipHtml(item._deadline, task.workDate, `openTaskDeadlinePicker(this,'${task.id}')`)}</div>
         <div class="task-est" onclick="event.stopPropagation();inlineEditEst(this,'task','${task.id}')" style="cursor:pointer;" title="Click to edit">${task.est ? task.est + 'h' : '—'}</div>
         <div style="display:flex;align-items:center;gap:6px;">
           <span class="timer-display${isRunning ? ' running' : ''}" data-id="${task.id}">${timerStr}</span>
@@ -10167,7 +10170,7 @@ function stepWhoMenu(e, i) { _stepWhoOpen(e, { draft: i }); }
 // ↗ on a saved, open step row (checklist / ☰ List / ▬ Timeline).
 function _stepAssignBtn(taskId, b) {
   if (b.done) return '';
-  return `<button class="row-edit-btn step-assign" data-assign-btn onclick="event.stopPropagation();showStepAssignDropdown(event,'${taskId}','${b.id}')" title="Who does this step? Hand it entirely to someone else and its hours leave your Capacity.">↗</button>`;
+  return `<button class="row-edit-btn step-assign" data-assign-btn onclick="event.stopPropagation();showStepAssignDropdown(event,'${taskId}','${b.id}')" title="Who does this step? Hand it entirely to someone else and its hours leave your Capacity." aria-label="Assign step">↗</button>`;
 }
 function showStepAssignDropdown(e, taskId, stepId) { _stepWhoOpen(e, { taskId, stepId }); }
 function stepWhoToggle(name) {
@@ -11514,8 +11517,8 @@ function renderProjCodeList() {
       ondrop="event.preventDefault();this.classList.remove('drag-over-code');dropCodeReorder('${key}');">
       <div class="proj-code-dot" style="background:${escHtml(p.color || '#666')};"></div>
       <span class="proj-code-label">${escHtml(p.label || key)}</span>
-      <button class="proj-eye-btn" onclick="event.stopPropagation();archiveProject('${key}')" title="Close out / archive this project">📦</button>
-      <button class="proj-eye-btn" onclick="event.stopPropagation();toggleProjHidden('${key}')" title="Hide this code">👁</button>
+      <button class="proj-eye-btn" onclick="event.stopPropagation();archiveProject('${key}')" title="Archive this project (close it out)" aria-label="Archive project">📦</button>
+      <button class="proj-eye-btn" onclick="event.stopPropagation();toggleProjHidden('${key}')" title="Hide this project from the list" aria-label="Hide project">👁</button>
     </div>`;
   });
 
@@ -11538,7 +11541,7 @@ function renderProjCodeList() {
           ondrop="event.preventDefault();this.classList.remove('drag-over-code');dropCodeReorder('${key}');">
           <div class="proj-code-dot" style="background:${escHtml(p.color || '#666')};"></div>
           <span class="proj-code-label">${escHtml(p.label || key)}</span>
-          <button class="proj-eye-btn" onclick="event.stopPropagation();toggleProjHidden('${key}')" title="Show this code">👁‍🗨</button>
+          <button class="proj-eye-btn" onclick="event.stopPropagation();toggleProjHidden('${key}')" title="Show this project in the list again" aria-label="Show project">👁‍🗨</button>
         </div>`;
       });
     }
@@ -11559,7 +11562,7 @@ function renderProjCodeList() {
         html += `<div class="proj-code-item hidden-item" data-code-key="${key}">
           <div class="proj-code-dot" style="background:${escHtml(p.color || '#666')};"></div>
           <span class="proj-code-label">${escHtml(p.label || key)}${dateLbl}</span>
-          <button class="proj-eye-btn" onclick="event.stopPropagation();unarchiveProject('${key}')" title="Revive — reopen this project">↩</button>
+          <button class="proj-eye-btn" onclick="event.stopPropagation();unarchiveProject('${key}')" title="Reopen this archived project" aria-label="Reopen project">↩</button>
         </div>`;
       });
     }
@@ -11869,13 +11872,13 @@ function showBatonMenu(e, itemId) {
   });
 }
 function _batonBtn(itemId) {
-  return `<button class="row-edit-btn" onclick="showBatonMenu(event,'${itemId}')" title="Baton — whose court is it, pass it on" style="opacity:0.8;font-size:12px;">◖</button>`;
+  return `<button class="row-edit-btn" onclick="showBatonMenu(event,'${itemId}')" title="Baton — whose court is it, pass it on" aria-label="Baton" style="opacity:0.8;font-size:12px;">◖</button>`;
 }
 function _assignBtnFor(ref) {
   if (!ref) return '';
-  if (ref.type === 'task') { const t = tasks.find(x => x.id === ref.id); if (!t || t._deliverableId) return ''; return `<button class="row-edit-btn" onclick="showTaskAssignDropdown(event,'${t.id}')" title="Assign" style="opacity:0.8;font-size:12px;">↗</button>`; }
-  if (ref.type === 'session') return `<button class="row-edit-btn" onclick="event.stopPropagation();showAssignDropdown(event,'${ref.projId}','${ref.id}')" title="Assign" style="opacity:0.8;font-size:12px;">↗</button>`;
-  if (ref.type === 'subtask') return `<button class="row-edit-btn" onclick="event.stopPropagation();showAssignDropdown(event,'${ref.projId}','${ref.sessionId}','${ref.id}')" title="Assign" style="opacity:0.8;font-size:12px;">↗</button>`;
+  if (ref.type === 'task') { const t = tasks.find(x => x.id === ref.id); if (!t || t._deliverableId) return ''; return `<button class="row-edit-btn" onclick="showTaskAssignDropdown(event,'${t.id}')" title="Assign to someone" aria-label="Assign" style="opacity:0.8;font-size:12px;">↗</button>`; }
+  if (ref.type === 'session') return `<button class="row-edit-btn" onclick="event.stopPropagation();showAssignDropdown(event,'${ref.projId}','${ref.id}')" title="Assign to someone" aria-label="Assign" style="opacity:0.8;font-size:12px;">↗</button>`;
+  if (ref.type === 'subtask') return `<button class="row-edit-btn" onclick="event.stopPropagation();showAssignDropdown(event,'${ref.projId}','${ref.sessionId}','${ref.id}')" title="Assign to someone" aria-label="Assign" style="opacity:0.8;font-size:12px;">↗</button>`;
   if (ref.type === 'team') return _batonBtn(ref.id);
   return '';
 }
@@ -12063,7 +12066,7 @@ function _boardCardHtml(c, flow, allCards) {
   const isHead = c.kind === 'heading';
   const style = flow ? '' : `left:${+c.x || 0}px;top:${+c.y || 0}px;width:${+c.w || 200}px;${isHead ? '' : `height:${+c.h || 140}px;`}z-index:${+c.z || 1};`;
   const quadTag = quad && !flow ? `<span class="bc-quad q-${quad}">${_boardQuadLabel(quad)}</span>` : '';
-  const menuBtn = `<button class="bc-menu" onclick="event.stopPropagation();boardCardMenu(event,'${c.id}')" title="Options">⋯</button>`;
+  const menuBtn = `<button class="bc-menu" onclick="event.stopPropagation();boardCardMenu(event,'${c.id}')" title="Options" aria-label="Card options">⋯</button>`;
   const resize = flow || isHead ? '' : '<div class="bc-resize" title="Resize"></div>';
 
   // Linked card: a live view of a task / deliverable / session / subtask.
@@ -12720,7 +12723,7 @@ function _boardOriginChip(item) {
 }
 function _boardPinBtn(type, ...ids) {
   const args = [type].concat(ids).map(v => `'${v}'`).join(',');
-  return `<button class="row-edit-btn" onclick="event.stopPropagation();boardPinItem(${args})" title="Pin to this item's board as a live card" style="opacity:0.7;font-size:12px;">📌</button>`;
+  return `<button class="row-edit-btn" onclick="event.stopPropagation();boardPinItem(${args})" title="Pin to this item's board as a live card" aria-label="Pin to board" style="opacity:0.7;font-size:12px;">📌</button>`;
 }
 
 // ── Signals: the three things a program tile must say (Phase 2) ──
@@ -13218,7 +13221,7 @@ function renderProjTimeline() {
     const collapsed = _tlCollapsed.has(k);
     const late = rows.filter(r => !r.done && r.end && r.end < t0).length;
     html += `<div class="tl-row tl-proj${selectedProjCode === k ? ' sel' : ''}" onclick="_tlToggleProj('${k}')" title="${collapsed ? 'Expand' : 'Collapse'}">
-      <div class="tl-label"><span class="proj-code-dot" style="background:${escHtml(p.color || '#666')};"></span><span class="tl-name">${escHtml(p.label || k)}</span><span class="board-tab-n">${rows.length}</span>${late ? `<span class="tl-late">${late} late</span>` : ''}<button class="row-edit-btn tl-add" onclick="event.stopPropagation();openAddTaskForProject('${k}','')" title="Add a task or milestone to this program">＋</button><span class="tl-chev">${collapsed ? '›' : '⌄'}</span></div>
+      <div class="tl-label"><span class="proj-code-dot" style="background:${escHtml(p.color || '#666')};"></span><span class="tl-name">${escHtml(p.label || k)}</span><span class="board-tab-n">${rows.length}</span>${late ? `<span class="tl-late">${late} late</span>` : ''}<button class="row-edit-btn tl-add" onclick="event.stopPropagation();openAddTaskForProject('${k}','')" title="+ Add Task to this program" aria-label="Add Task">＋</button><span class="tl-chev">${collapsed ? '›' : '⌄'}</span></div>
       <div class="tl-track" style="width:${W}px;">${collapsed ? _tlCollapsedSummary(rows.filter(r => !r.milestone), x, t0) : ''}${rows.filter(r => r.milestone && r.end && !r.done).map(r => `<div class="tl-ms mini${r.end < t0 ? ' overdue' : ''}" style="left:${x(r.end)}px;--pc:${escHtml(p.color || '#666')};" title="◆ ${escHtml(r.name)} · ${fmtDate(r.end)}"><span class="tl-ms-shape"></span></div>`).join('')}</div></div>`;
     if (collapsed) return;
     const scOrder = [''].concat((p.subCodes || []).map(sc => sc.id));
@@ -13228,7 +13231,7 @@ function renderProjTimeline() {
       if (!scRows.length) return;
       const sc = (p.subCodes || []).find(s => s.id === scId);
       const scLabel = scId === '' ? 'Unassigned' : sc ? [sc.code, sc.label].filter(Boolean).join(' ') : 'Removed sub-code';
-      html += `<div class="tl-row tl-sc"><div class="tl-label"><span class="tl-name" style="cursor:default;">${escHtml(scLabel)}</span><button class="row-edit-btn tl-add" onclick="openAddTaskForProject('${k}','${scId}')" title="Add a task or milestone here">＋</button></div><div class="tl-track" style="width:${W}px;"></div></div>`;
+      html += `<div class="tl-row tl-sc"><div class="tl-label"><span class="tl-name" style="cursor:default;">${escHtml(scLabel)}</span><button class="row-edit-btn tl-add" onclick="openAddTaskForProject('${k}','${scId}')" title="+ Add Task to this sub-code" aria-label="Add Task">＋</button></div><div class="tl-track" style="width:${W}px;"></div></div>`;
       scRows.forEach(it => { html += _tlRowHtml(it, x, W, t0); });
     });
   });
@@ -13659,8 +13662,8 @@ function renderProjCodeContent(projKey) {
       </div>
       <button class="btn${_projShowCompleted ? ' primary' : ''}" onclick="_toggleProjShowCompleted()" style="font-size:11px;padding:3px 10px;" title="${_projShowCompleted ? 'Completed items are shown — click to hide them' : 'Completed items are hidden — click to show them'}">✓ Completed</button>
       <button class="btn${_projCapOpen ? ' primary' : ''}" onclick="toggleProjCap()" style="font-size:11px;padding:3px 10px;" title="Show capacity alongside the project to pick dates with headroom in view">◷ Capacity</button>
-      <button class="btn" onclick="openManagePersonsModal()" style="font-size:11px;padding:3px 10px;">Manage Persons</button>
-      ${subCodes.length > 0 ? `<button class="btn" onclick="openScManager('${projKey}')" style="font-size:11px;padding:3px 10px;" title="Manage sub-codes">✎ Sub-Codes</button>` : ''}
+      <button class="btn" onclick="openManagePersonsModal()" style="font-size:11px;padding:3px 10px;" title="People: add, rename or remove teammates">👥 People</button>
+      ${subCodes.length > 0 ? `<button class="btn" onclick="openScManager('${projKey}')" style="font-size:11px;padding:3px 10px;" title="Sub-codes of this project">✎ Sub-codes</button>` : ''}
       <button class="btn primary" onclick="openAddTaskForProject('${projKey}','')" style="font-size:11px;padding:3px 10px;" title="Add a task to this program — break it into steps in the form">+ Add Task</button>
     </div>
   </div>`;
@@ -13736,7 +13739,7 @@ function renderProjCodeContent(projKey) {
       const loggedColor = allocHrs === 0 ? 'var(--border2)' : loggedPct >= 100 ? 'var(--danger)' : loggedPct >= 80 ? 'var(--warn)' : 'var(--success)';
       const plannedColor = 'var(--accent)';
       const mParts = _allocMeterMonth.split('-');
-      const mLabel = _months[+mParts[1] - 1] + ' ' + mParts[0].slice(2);
+      const mLabel = _months[+mParts[1] - 1] + ' ’' + mParts[0].slice(2);
       const isStale = _staleSubCodes.has(projKey + '|' + sec.scId);
 
       if (allocHrs > 0 || loggedHrs > 0 || plannedHrs > 0 || isStale) {
@@ -13746,7 +13749,7 @@ function renderProjCodeContent(projKey) {
         const _remainColor = _isOver ? 'var(--danger)' : 'var(--success)';
         const _remainText  = _isOver
           ? `${fmtQ(Math.abs(_remaining))}h over`
-          : `${fmtQ(_remaining)}h left`;
+          : `${fmtQ(_remaining)}h budget left`;
         const _barTip = allocHrs > 0
           ? `${fmtQ(loggedHrs)}h logged + ${fmtQ(plannedHrs)}h planned = ${fmtQ(totalWork)}h of ${allocHrs}h allocated (${_totalRatio}%)`
           : `${fmtQ(loggedHrs)}h logged + ${fmtQ(plannedHrs)}h planned = ${fmtQ(totalWork)}h (no allocation set)`;
@@ -13808,8 +13811,7 @@ function renderProjCodeContent(projKey) {
       // Inline add (not for inactive sub-codes)
       if (!sec._inactive) {
         html += `<div class="subcode-inline-add">
-          <button class="btn" onclick="openAddTaskForProject('${projKey}','${sec.scId}')" style="font-size:10px;padding:2px 8px;flex-shrink:0;" title="Add with full details">+ Detail</button>
-          <input type="text" placeholder="Quick add — type and hit enter" id="inlineAdd_${projKey}_${sec.scId}" onkeydown="if(event.key==='Enter')inlineAddTask('${projKey}','${sec.scId}')">
+          <button class="btn subcode-add-task" onclick="openAddTaskForProject('${projKey}','${sec.scId}')" style="font-size:10px;padding:2px 8px;flex-shrink:0;" title="Add a task to this sub-code (opens the task form)">+ Add Task</button>
         </div>`;
       }
       html += '</div>'; // .subcode-body
@@ -13882,8 +13884,8 @@ function renderProjItemRow(item, projKey, scId) {
       ondragover="event.preventDefault();if(_dragItemData&&_dragItemData.fromSc==='${scId}')this.classList.add('drag-over-row');"
       ondragleave="this.classList.remove('drag-over-row');"
       ondrop="event.preventDefault();event.stopPropagation();this.classList.remove('drag-over-row');reorderItemInSection('${projKey}','${scId}','task','${t.id}');">
-      <div class="bulk-select-check${_selectedProjItems.has('task:'+t.id) ? ' selected' : ''}" onclick="event.stopPropagation();_toggleProjItemSelect('task','${t.id}')" title="Select for bulk action">${_selectedProjItems.has('task:'+t.id) ? '<span style="color:#fff;font-size:10px;">✓</span>' : ''}</div>
-      <div class="session-check${isDone ? ' done' : ''}" onclick="openCompletionModal('${t.id}')" style="cursor:pointer;">
+      <div class="bulk-select-check${_selectedProjItems.has('task:'+t.id) ? ' selected' : ''}" onclick="event.stopPropagation();_toggleProjItemSelect('task','${t.id}')" title="Select for a bulk move (does not complete it)" aria-label="Select for bulk move" role="checkbox">${_selectedProjItems.has('task:'+t.id) ? '<span style="color:#fff;font-size:10px;">✓</span>' : ''}</div>
+      <div class="session-check${isDone ? ' done' : ''}" onclick="openCompletionModal('${t.id}')" style="cursor:pointer;" title="Mark done (log hours and complete)" aria-label="Mark done" role="button">
         ${isDone ? '<span style="color:var(--check-fg);font-size:11px;">✓</span>' : ''}
       </div>
       <div class="session-desc" style="${isDone ? 'text-decoration:line-through;color:var(--text3);' : ''}" onclick="openEditModal('${t.id}')">
@@ -13897,7 +13899,7 @@ function renderProjItemRow(item, projKey, scId) {
       <div class="session-date" onclick="event.stopPropagation();inlineEditDate(this,'task','${t.id}')" style="cursor:pointer;display:flex;align-items:center;gap:4px;" title="Click to edit">${fmtDate(t.workDate || t.due)}${deadlineChipHtml((t.workDate && t.due && t.workDate !== t.due) ? t.due : null, t.workDate, `openTaskDeadlinePicker(this,'${t.id}')`)} ${holdMonthPill(t.allocMonth)}</div>
       <div class="session-hours" onclick="event.stopPropagation();inlineEditEst(this,'task','${t.id}')" style="cursor:pointer;" title="Click to edit">${t.est ? t.est + 'h' : '—'}</div>
       <div style="display:flex;align-items:center;gap:4px;font-size:11px;" onclick="event.stopPropagation()" onmousedown="event.stopPropagation()">
-        <button class="row-edit-btn" onclick="showTaskAssignDropdown(event,'${t.id}')" title="Assign" style="opacity:0.7;font-size:13px;">↗</button>
+        <button class="row-edit-btn" onclick="showTaskAssignDropdown(event,'${t.id}')" title="Assign to someone" aria-label="Assign" style="opacity:0.7;font-size:13px;">↗</button>
         <span class="timer-display${t.timerStart ? ' running' : ''}" data-id="${t.id}">${(t.timer||0)+(t.timerStart?Math.floor((Date.now()-t.timerStart)/1000):0) > 0 ? fmtSecs((t.timer||0)+(t.timerStart?Math.floor((Date.now()-t.timerStart)/1000):0)) : '—'}</span>
         <div class="timer-btn${t.timerStart ? ' running' : ''}" onclick="${t.timerStart ? `stopTimer('${t.id}')` : `startTimer('${t.id}')`}" title="${t.timerStart ? 'Stop' : 'Start'} timer">${t.timerStart ? '⏹' : '▶'}</div>
       </div>
@@ -13918,7 +13920,7 @@ function renderProjItemRow(item, projKey, scId) {
       ondragleave="this.classList.remove('drag-over-row');"
       ondrop="event.preventDefault();event.stopPropagation();this.classList.remove('drag-over-row');_projDropOnStep('${projKey}','${scId}','${bt.id}','${b.id}');">
       <div></div>
-      <div class="session-check" onclick="openBlockCompletionModal('${bt.id}','${b.id}')" title="${b.hours >= 0.25 ? 'Log this step as done' : 'Tick this step'}" style="cursor:pointer;"></div>
+      <div class="session-check" onclick="openBlockCompletionModal('${bt.id}','${b.id}')" title="${b.hours >= 0.25 ? 'Mark step done (log its hours)' : 'Mark step done'}" aria-label="Mark step done" role="button" style="cursor:pointer;"></div>
       <div class="session-desc" onclick="openEditModal('${bt.id}')" title="A step of ${escHtml(bt.name)}">╰ ${b.desc ? escHtml(b.desc) : '<span style="color:var(--text3);">step</span>'}${delegateTagsHtml(_stepWho(b))}${_stepWaitChip(_stepWaitingOn(bt, b.id))}</div>
       <div></div>
       <div class="session-date" style="cursor:pointer;" onclick="event.stopPropagation();openBlockDatePicker(this,'${bt.id}','${b.id}')" title="Click to move this block">${fmtDate(b.date)}</div>
@@ -13940,7 +13942,7 @@ function renderProjItemRow(item, projKey, scId) {
       ondragover="event.preventDefault();if(_dragItemData&&_dragItemData.fromSc==='${scId}')this.classList.add('drag-over-row');"
       ondragleave="this.classList.remove('drag-over-row');"
       ondrop="event.preventDefault();event.stopPropagation();this.classList.remove('drag-over-row');reorderItemInSection('${projKey}','${scId}','session','${s.id}');">
-      <div class="bulk-select-check${_selectedProjItems.has('session:'+s.id) ? ' selected' : ''}" onclick="event.stopPropagation();_toggleProjItemSelect('session','${s.id}','${bp.id}')" title="Select for bulk action">${_selectedProjItems.has('session:'+s.id) ? '<span style="color:#fff;font-size:10px;">✓</span>' : ''}</div>
+      <div class="bulk-select-check${_selectedProjItems.has('session:'+s.id) ? ' selected' : ''}" onclick="event.stopPropagation();_toggleProjItemSelect('session','${s.id}','${bp.id}')" title="Select for a bulk move (does not complete it)" aria-label="Select for bulk move" role="checkbox">${_selectedProjItems.has('session:'+s.id) ? '<span style="color:#fff;font-size:10px;">✓</span>' : ''}</div>
       <div class="session-check${s.done ? ' done' : ''}" onclick="openSessionCompletionModal('${bp.id}','${s.id}')" title="${s.done ? 'Mark incomplete' : 'Mark complete'}">
         ${s.done ? '<span style="color:var(--check-fg);font-size:11px;">✓</span>' : ''}
       </div>
@@ -13956,7 +13958,7 @@ function renderProjItemRow(item, projKey, scId) {
       <div class="session-date" style="cursor:pointer;display:flex;align-items:center;gap:4px;" onclick="event.stopPropagation();openSessionDatePicker(this,'${bp.id}','${s.id}')">${fmtDate(s.workDate || s.date)}${deadlineChipHtml((s.workDate && s.date && s.workDate !== s.date) ? s.date : null, s.workDate, `openSessionDeadlinePicker(this,'${bp.id}','${s.id}')`)} ${holdMonthPill(s.allocMonth)}</div>
       <div class="session-hours" onclick="event.stopPropagation();inlineEditEst(this,'session','${bp.id}','${s.id}')" style="cursor:pointer;" title="Click to edit">${s.hours}h</div>
       <div style="display:flex;align-items:center;gap:4px;font-size:11px;" onclick="event.stopPropagation()" onmousedown="event.stopPropagation()">
-        <button class="row-edit-btn" onclick="showAssignDropdown(event,'${bp.id}','${s.id}')" title="Assign" style="opacity:0.7;font-size:13px;">↗</button>
+        <button class="row-edit-btn" onclick="showAssignDropdown(event,'${bp.id}','${s.id}')" title="Assign to someone" aria-label="Assign" style="opacity:0.7;font-size:13px;">↗</button>
         <span class="timer-display${s.timerStart ? ' running' : ''}" data-id="${s.id}">${(s.timer||0)+(s.timerStart?Math.floor((Date.now()-s.timerStart)/1000):0) > 0 ? fmtSecs((s.timer||0)+(s.timerStart?Math.floor((Date.now()-s.timerStart)/1000):0)) : '—'}</span>
         <div class="timer-btn${s.timerStart ? ' running' : ''}" onclick="${s.timerStart ? `stopSessionTimer('${bp.id}','${s.id}')` : `startSessionTimer('${bp.id}','${s.id}')`}" title="${s.timerStart ? 'Stop' : 'Start'} timer">${s.timerStart ? '⏹' : '▶'}</div>
       </div>
@@ -13977,7 +13979,7 @@ function renderProjItemRow(item, projKey, scId) {
       ondragover="event.preventDefault();if(_dragItemData&&_dragItemData.fromSc==='${scId}')this.classList.add('drag-over-row');"
       ondragleave="this.classList.remove('drag-over-row');"
       ondrop="event.preventDefault();event.stopPropagation();this.classList.remove('drag-over-row');reorderItemInSection('${projKey}','${scId}','subtask','${st.id}');">
-      <div class="bulk-select-check${_selectedProjItems.has('subtask:'+st.id) ? ' selected' : ''}" onclick="event.stopPropagation();_toggleProjItemSelect('subtask','${st.id}','${bp.id}','${s.id}')" title="Select for bulk action">${_selectedProjItems.has('subtask:'+st.id) ? '<span style="color:#fff;font-size:10px;">✓</span>' : ''}</div>
+      <div class="bulk-select-check${_selectedProjItems.has('subtask:'+st.id) ? ' selected' : ''}" onclick="event.stopPropagation();_toggleProjItemSelect('subtask','${st.id}','${bp.id}','${s.id}')" title="Select for a bulk move (does not complete it)" aria-label="Select for bulk move" role="checkbox">${_selectedProjItems.has('subtask:'+st.id) ? '<span style="color:#fff;font-size:10px;">✓</span>' : ''}</div>
       <div class="session-check${st.done ? ' done' : ''}" onclick="openSubtaskCompletionModal('${bp.id}','${s.id}','${st.id}')" title="${st.done ? 'Mark incomplete' : 'Mark complete'}" style="cursor:pointer;">
         ${st.done ? '<span style="color:var(--check-fg);font-size:10px;">✓</span>' : ''}
       </div>
@@ -13993,7 +13995,7 @@ function renderProjItemRow(item, projKey, scId) {
       <div class="session-date" style="cursor:pointer;display:flex;align-items:center;gap:4px;" onclick="event.stopPropagation();openSubtaskDatePicker(this,'${bp.id}','${s.id}','${st.id}')">${fmtDate(st.workDate || st.date)}${deadlineChipHtml((st.workDate && st.date && st.workDate !== st.date) ? st.date : null, st.workDate, `openSubtaskDeadlinePicker(this,'${bp.id}','${s.id}','${st.id}')`)} ${holdMonthPill(st.allocMonth)}</div>
       <div class="session-hours" onclick="event.stopPropagation();inlineEditEst(this,'subtask','${bp.id}','${s.id}','${st.id}')" style="cursor:pointer;" title="Click to edit">${st.hours}h</div>
       <div style="display:flex;align-items:center;gap:4px;font-size:11px;" onclick="event.stopPropagation()" onmousedown="event.stopPropagation()">
-        <button class="row-edit-btn" onclick="showAssignDropdown(event,'${bp.id}','${s.id}','${st.id}')" title="Assign" style="opacity:0.7;font-size:13px;">↗</button>
+        <button class="row-edit-btn" onclick="showAssignDropdown(event,'${bp.id}','${s.id}','${st.id}')" title="Assign to someone" aria-label="Assign" style="opacity:0.7;font-size:13px;">↗</button>
         <span class="timer-display${st.timerStart ? ' running' : ''}" data-id="${st.id}">${(st.timer||0)+(st.timerStart?Math.floor((Date.now()-st.timerStart)/1000):0) > 0 ? fmtSecs((st.timer||0)+(st.timerStart?Math.floor((Date.now()-st.timerStart)/1000):0)) : '—'}</span>
         <div class="timer-btn${st.timerStart ? ' running' : ''}" onclick="${st.timerStart ? `stopSubtaskTimer('${bp.id}','${s.id}','${st.id}')` : `startSubtaskTimer('${bp.id}','${s.id}','${st.id}')`}" title="${st.timerStart ? 'Stop' : 'Start'} timer">${st.timerStart ? '⏹' : '▶'}</div>
       </div>
@@ -14009,7 +14011,7 @@ function renderProjItemRow(item, projKey, scId) {
     const isDone = ti.status === 'complete';
     const owners = (ti.owners && ti.owners.length ? ti.owners : [ti.owner]).filter(Boolean);
     return `<div class="proj-item-row">
-      <div class="bulk-select-check${_selectedProjItems.has('team:'+ti.id) ? ' selected' : ''}" onclick="event.stopPropagation();_toggleProjItemSelect('team','${ti.id}')" title="Select for bulk action">${_selectedProjItems.has('team:'+ti.id) ? '<span style="color:#fff;font-size:10px;">✓</span>' : ''}</div>
+      <div class="bulk-select-check${_selectedProjItems.has('team:'+ti.id) ? ' selected' : ''}" onclick="event.stopPropagation();_toggleProjItemSelect('team','${ti.id}')" title="Select for a bulk move (does not complete it)" aria-label="Select for bulk move" role="checkbox">${_selectedProjItems.has('team:'+ti.id) ? '<span style="color:#fff;font-size:10px;">✓</span>' : ''}</div>
       <div style="width:20px;height:20px;display:flex;align-items:center;justify-content:center;flex-shrink:0;font-size:13px;opacity:0.6;" title="Team deliverable">👤</div>
       <div class="session-desc" style="${isDone ? 'text-decoration:line-through;color:var(--text3);' : ''}" onclick="openEditTeamModal('${ti.id}')">
         ${escHtml(ti.name)}
@@ -14408,23 +14410,6 @@ function reorderItemInSection(projKey, scId, targetType, targetId) {
 }
 
 // ── Inline quick-add task to a specific sub-code ──
-function inlineAddTask(projKey, scId) {
-  const input = document.getElementById('inlineAdd_' + projKey + '_' + scId);
-  if (!input) return;
-  const name = input.value.trim();
-  if (!name) return;
-  tasks.push({
-    id: uid(), name, project: projKey, subCode: scId || '',
-    priority: 'med', due: '', est: 0, category: '',
-    waiting: '', notes: '', timer: 0, timerStart: null,
-    completed: false, createdAt: today()
-  });
-  save('wt_tasks', tasks);
-  input.value = '';
-  renderProjCodeContent(projKey);
-  renderTasks();
-}
-
 function openAddTaskForProject(projKey, scId) {
   // Open edit modal in "add new" mode with project/subcode pre-set
   editingTaskId = '__new__';
@@ -14864,8 +14849,10 @@ function renderTeam() {
   const htBtn = document.getElementById('teamHideTasksBtn');
   if (htBtn) {
     htBtn.classList.toggle('team-view-btn-active', !_teamHideDelegatedTasks);
-    htBtn.textContent = _teamHideDelegatedTasks ? '◻ task' : '◼ task';
-    htBtn.title = _teamHideDelegatedTasks ? "Delegated 'task' cards hidden — click to show" : "Delegated 'task' cards shown — click to hide";
+    htBtn.textContent = _teamHideDelegatedTasks ? '◻ Delegated tasks' : '◼ Delegated tasks';
+    htBtn.title = _teamHideDelegatedTasks ? 'Tasks you assigned to others are hidden — click to show them' : 'Tasks you assigned to others are shown — click to hide them';
+    htBtn.setAttribute('aria-label', 'Show delegated tasks');
+    htBtn.setAttribute('aria-pressed', String(!_teamHideDelegatedTasks));
   }
 
   // Board personnel selector — populated from all people, only visible in board mode
@@ -15199,7 +15186,7 @@ function renderTeamBoard(visible, boardPerson, container) {
       const over = done + planned > total + 0.01;
       const color = escHtml(projColor(projKey));
       const scLbl = scId ? (getSubCodeLabel(projKey, scId) || scId) : '';
-      const status = over ? `⚠ ${fmtQ(done + planned - total)}h over` : `${fmtQ(Math.max(0, total - done - planned))}h open`;
+      const status = over ? `⚠ ${fmtQ(done + planned - total)}h over` : `${fmtQ(Math.max(0, total - done - planned))}h allocation left`;
       return `<div class="pa-bar-row" onclick="openPersonAllocModal(${personArg},'${projKey}','${scId}')" title="Click to edit this allocation">
         <span class="project-dot" style="background:${color};"></span>
         <span class="pa-bar-label">${escHtml(projLabel(projKey))}${scLbl ? ` · ${escHtml(scLbl)}` : ' <span style="color:var(--text3);font-weight:400;">· catch-all</span>'}</span>
@@ -15422,7 +15409,7 @@ function teamBoardCard(item, forPerson, showProj) {
       ${(item.priority === 'meeting' && pStatus !== 'complete') ? '' : statusBadge}
       ${relay
         ? relayActions
-        : `<span style="display:inline-flex;gap:5px;">${handoffBtn}<button class="team-board-reassign" onclick="event.stopPropagation();showReassignDropdown(event,'${rowKey}',${jsArg(fromPerson)})" title="Reassign / delegate to another team member">⇄</button></span>`}
+        : `<span style="display:inline-flex;gap:5px;">${handoffBtn}<button class="team-board-reassign" onclick="event.stopPropagation();showReassignDropdown(event,'${rowKey}',${jsArg(fromPerson)})" title="Reassign to someone else" aria-label="Reassign">⇄</button></span>`}
     </div>
   </div>`;
 }
@@ -15431,7 +15418,7 @@ function teamBoardCard(item, forPerson, showProj) {
 function showReassignDropdown(e, key, fromPerson) {
   e.stopPropagation();
   const opts = (typeof PERSONS !== 'undefined' ? PERSONS : []).filter(p => p && p !== fromPerson).map(p => ({ value: p, label: '→ ' + p }));
-  if (!opts.length) { if (typeof showSyncToast === 'function') showSyncToast('Add team members first', 'error'); return; }
+  if (!opts.length) { if (typeof showSyncToast === 'function') showSyncToast('Add people first (👥 People on the Team tab)', 'error'); return; }
   showDropdown(e.currentTarget, opts, '', val => reassignTeamItem(key, fromPerson, val));
 }
 
@@ -15496,7 +15483,7 @@ function showHandoffDropdown(e, itemId) {
   const seen = new Set();
   const opts = pool.filter(p => p && p !== cur && !seen.has(p) && seen.add(p))
     .map(p => ({ value: p, label: (owners.includes(p) ? '↩ ' : '→ ') + (p === 'Me' ? 'Me (your turn)' : p) }));
-  if (!opts.length) { if (typeof showSyncToast === 'function') showSyncToast('Add team members first', 'error'); return; }
+  if (!opts.length) { if (typeof showSyncToast === 'function') showSyncToast('Add people first (👥 People on the Team tab)', 'error'); return; }
   showDropdown(e.currentTarget, opts, '', val => handoffBaton(itemId, val));
 }
 
@@ -16610,7 +16597,7 @@ function renderTsCapacityBar(usedH, plannedH, capacityH, label) {
   const barColor = usedH > capacityH ? '#3b82f6' : usedH >= capacityH - 0.01 ? 'var(--success)' : 'var(--text3)';
   const labelColor = usedH > capacityH ? '#3b82f6' : usedH >= capacityH - 0.01 ? 'var(--success)' : 'var(--text)';
   const remaining = capacityH - usedH;
-  const statusText = usedH > capacityH ? `+${fmtQ(usedH - capacityH)}H OVER` : usedH >= capacityH - 0.01 ? 'ON TARGET' : `${fmtQ(remaining)}H LEFT`;
+  const statusText = usedH > capacityH ? `+${fmtQ(usedH - capacityH)}H OVER` : usedH >= capacityH - 0.01 ? 'ON TARGET' : `${fmtQ(remaining)}H NOT YET LOGGED`;
   bar.style.display = '';
   bar.innerHTML = `
     <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:5px;">
@@ -17011,7 +16998,7 @@ function renderTimesheet() {
       const pLabelColor = pUsed > pCap ? '#3b82f6' : pUsed >= pCap - 0.01 ? 'var(--success)' : 'var(--text)';
       const pStatusText = pUsed > pCap
         ? `+${fmtQ(pUsed - pCap)}H OVER — FLEX AVAILABLE`
-        : pUsed >= pCap - 0.01 ? 'ON TARGET' : `${fmtQ(pCap - pUsed)}H LEFT`;
+        : pUsed >= pCap - 0.01 ? 'ON TARGET' : `${fmtQ(pCap - pUsed)}H NOT YET LOGGED`;
       const isCurrent = todayStr >= p.start && todayStr <= p.end;
       const isOpen = tsExpandedWeeks.has(p.start);
 
@@ -17073,7 +17060,7 @@ function renderTimesheet() {
       const mCap = workingDays(ms, me) * tsCapacity;
       const mPct = Math.min(Math.round((mTotal / mCap) * 100), 100);
       const mCls = mTotal > mCap ? 'over' : mTotal > mCap * 0.8 ? 'warn' : 'ok';
-      const mStatusText = mTotal > mCap ? `+${fmtQ(mTotal - mCap)}h over` : `${fmtQ(mCap - mTotal)}h left`;
+      const mStatusText = mTotal > mCap ? `+${fmtQ(mTotal - mCap)}h over` : `${fmtQ(mCap - mTotal)}h free`;
       const isMonthOpen = tsExpandedMonths.has(mKey);
 
       const mRow = document.createElement('div');
@@ -17145,7 +17132,7 @@ function renderTimesheet() {
           const wCap = workingDays(wStart, wEnd) * tsCapacity;
           const wPct = Math.min(Math.round((wTotal / wCap) * 100), 100);
           const wCls = wTotal > wCap ? 'over' : wTotal > wCap * 0.8 ? 'warn' : 'ok';
-          const wStatusText = wTotal > wCap ? `+${fmtQ(wTotal - wCap)}h over` : `${fmtQ(wCap - wTotal)}h left`;
+          const wStatusText = wTotal > wCap ? `+${fmtQ(wTotal - wCap)}h over` : `${fmtQ(wCap - wTotal)}h free`;
           const wsParts = wStart.split('-'), weParts = wEnd.split('-');
           const wLabel = `${MONTH_NAMES[+wsParts[1]-1]} ${+wsParts[2]} – ${MONTH_NAMES[+weParts[1]-1]} ${+weParts[2]}`;
           const isWeekOpen = tsMonthExpandedWeeks.has(wStart);
@@ -18625,7 +18612,7 @@ function renderCapacity() {
     <span><strong>${fmtQ(totalLogged)}h</strong> logged so far</span>
     <span><strong>${fmtQ(totalPlanned)}h</strong> planned</span>${totalCarry > 0 ? `
     <span class="carry-in"><strong>${fmtQ(totalCarry)}h</strong> overdue carried in</span>` : ''}
-    <span><strong>${fmtQ(yearTotal)}h</strong> committed · ${yearPct}% of <strong>${totalCap.toFixed(0)}h</strong> capacity</span>
+    <span><strong>${fmtQ(yearTotal)}h</strong> booked · ${yearPct}% of <strong>${totalCap.toFixed(0)}h</strong> capacity</span>
     <span style="color:${yearFree > 0 ? 'var(--success)' : 'var(--danger)'};font-weight:600;">${fmtQ(yearFree)}h free</span>
   `;
   container.insertBefore(summaryEl, container.firstChild);
@@ -18721,7 +18708,7 @@ function _renderSchedCalendar(ym, opts = {}) {
       + (hasProj ? ' has-proj' : '') + (opts.currentDate === dateStr ? ' cap-pick-current' : '') + (isPast ? ' past' : '');
     row.title = isPast
       ? 'Already passed — scheduling looks forward'
-      : `${fmtQ(committed)}h committed${dayCap > 0 ? ' / ' + dayCap + 'h capacity' : ' (weekend)'}`;
+      : `${fmtQ(committed)}h booked${dayCap > 0 ? ' / ' + dayCap + 'h capacity' : ' (weekend)'}`;
     if (opts.selectionActive && opts.onDayClick && !isPast) row.onclick = () => opts.onDayClick(dateStr);
     if (opts.onDayDrop && !isPast) {
       row.ondragover = e => { e.preventDefault(); row.classList.add('drag-over-day'); };
@@ -18924,9 +18911,9 @@ function _capPickRender() {
         ? ` · <span style="color:${afterColor};">${budget.after >= 0 ? fmtQ(budget.after) + 'h after this' : fmtQ(-budget.after) + 'h over after this'}</span>`
         : '';
       bd.innerHTML = `<span style="color:var(--text3);">${escHtml(codeLbl)} — ${MONTH_NAMES[+mm - 1]} budget:</span>
-        <span style="color:${remColor};font-weight:700;">${budget.remaining >= 0 ? fmtQ(budget.remaining) + 'h left' : fmtQ(-budget.remaining) + 'h over'}</span>${afterTxt}`;
+        <span style="color:${remColor};font-weight:700;">${budget.remaining >= 0 ? fmtQ(budget.remaining) + 'h budget left' : fmtQ(-budget.remaining) + 'h over'}</span>${afterTxt}`;
     } else {
-      bd.innerHTML = `<span style="color:var(--text3);">${escHtml(codeLbl)} — no ${MONTH_NAMES[+mm - 1]} allocation${budget.logged + budget.plannedH > 0 ? ' (' + fmtQ(budget.logged + budget.plannedH) + 'h committed)' : ''}</span>`;
+      bd.innerHTML = `<span style="color:var(--text3);">${escHtml(codeLbl)} — no ${MONTH_NAMES[+mm - 1]} allocation${budget.logged + budget.plannedH > 0 ? ' (' + fmtQ(budget.logged + budget.plannedH) + 'h booked)' : ''}</span>`;
     }
     pop.appendChild(bd);
   }
@@ -19358,11 +19345,11 @@ function _renderCapItemList(container, projKey, ym, data) {
     if (allocated > 0) {
       const free = allocated - used;
       if (free > 0) {
-        statusHtml = `<span class="cap-sc-status" style="color:var(--success);">${fmtQ(free)}h free</span>`;
+        statusHtml = `<span class="cap-sc-status" style="color:var(--success);">${fmtQ(free)}h budget left</span>`;
       } else if (free < 0) {
         statusHtml = `<span class="cap-sc-status" style="color:var(--danger);">+${fmtQ(Math.abs(free))}h over</span>`;
       } else {
-        statusHtml = `<span class="cap-sc-status" style="color:var(--warn);">fully committed</span>`;
+        statusHtml = `<span class="cap-sc-status" style="color:var(--warn);">budget fully booked</span>`;
       }
     }
 
@@ -20356,8 +20343,8 @@ function _scPopupDelete() {
 function openScManager(projKey) {
   const proj = PROJECTS[projKey];
   if (!proj) return;
-  document.getElementById('scManagerTitle').textContent = proj.label + (proj.billingCode ? ' (' + proj.billingCode + ')' : '');
-  document.getElementById('scManagerSub').textContent = 'Manage sub-codes — toggle active/inactive, reorder, or rename';
+  document.getElementById('scManagerTitle').textContent = 'Sub-codes — ' + proj.label + (proj.billingCode ? ' (' + proj.billingCode + ')' : '');
+  document.getElementById('scManagerSub').textContent = 'Turn sub-codes on or off, reorder, or rename them';
   _renderScManager(projKey);
   document.getElementById('scManagerModal').classList.add('open');
 }
@@ -21070,7 +21057,7 @@ function _aipRenderRow(row, idx) {
 
   // Cells
   const cellsHtml = row.cells.map(c => {
-    const ml = c.ym.slice(5) + '/' + c.ym.slice(2, 4);
+    const ml = MONTH_NAMES[+c.ym.slice(5) - 1] + ' ’' + c.ym.slice(2, 4);
     const existing = (proj.isNew || resolved.isNew)
       ? 0
       : (allocations[allocKey(proj.projKey, resolved.scId || '', c.ym)] || 0);
@@ -21127,7 +21114,7 @@ function _aipRenderRow(row, idx) {
 
 function _aipRenderPreserved(p, action, projWillArchive) {
   const monthsText = p.cells.map(c => {
-    const ml = c.ym.slice(5) + '/' + c.ym.slice(2, 4);
+    const ml = MONTH_NAMES[+c.ym.slice(5) - 1] + ' ’' + c.ym.slice(2, 4);
     return `${ml}: ${c.val}h`;
   }).join(' · ');
 
@@ -21152,7 +21139,7 @@ function _aipRenderPreserved(p, action, projWillArchive) {
     <div style="display:inline-flex;border-radius:4px;overflow:hidden;">
       ${seg('keep',       'Keep',   'var(--success)', 'Leave the existing hours alone for the imported months. Past months and time logs are never affected by any of these options.')}
       ${seg('clear',      'Zero',   'var(--danger)',  'Set the imported months to 0 hours. The sub-code stays, past hours stay, time logs stay. Reversible by Undo Import.')}
-      ${seg('deactivate', 'Retire', 'var(--warn)',    'Zero the imported months AND mark the sub-code inactive so it stops appearing in new allocation grids. Time logs and history remain visible. Reversible from Manage Sub-Codes.')}
+      ${seg('deactivate', 'Retire', 'var(--warn)',    'Zero the imported months AND mark the sub-code inactive so it stops appearing in new allocation grids. Time logs and history remain visible. Reversible from Project codes (the sub-code list under each project).')}
     </div>
   `;
 
@@ -21411,7 +21398,7 @@ function _commitAllocImportPlan() {
       detailHtml += newProjectNames.map(n => `<div style="padding:1px 0;color:var(--text2);">+ ${escHtml(n)}</div>`).join('');
     }
     if (newSubCodeNames.length) {
-      detailHtml += `<div style="font-weight:700;margin:8px 0 4px;">New Sub-codes:</div>`;
+      detailHtml += `<div style="font-weight:700;margin:8px 0 4px;">New sub-codes:</div>`;
       detailHtml += newSubCodeNames.map(n => `<div style="padding:1px 0;color:var(--text2);">+ ${escHtml(n)}</div>`).join('');
     }
     if (renamedProjects.length) {
@@ -21419,12 +21406,12 @@ function _commitAllocImportPlan() {
       detailHtml += renamedProjects.map(r => `<div style="padding:1px 0;color:var(--text2);">✎ "${escHtml(r.from)}" → "${escHtml(r.to)}"</div>`).join('');
     }
     if (renamedSubCodes.length) {
-      detailHtml += `<div style="font-weight:700;margin:8px 0 4px;color:var(--warn);">Renamed Sub-codes:</div>`;
+      detailHtml += `<div style="font-weight:700;margin:8px 0 4px;color:var(--warn);">Renamed sub-codes:</div>`;
       detailHtml += renamedSubCodes.map(r => `<div style="padding:1px 0;color:var(--text2);">✎ ${escHtml(PROJECTS[r.projKey]?.label || r.projKey)} → "${escHtml(r.from)}" → "${escHtml(r.to)}"</div>`).join('');
     }
     if (deactivatedSubCodes.length) {
-      detailHtml += `<div style="font-weight:700;margin:8px 0 4px;color:var(--warn);">Deactivated Sub-codes:</div>`;
-      detailHtml += `<div style="padding:2px 0;color:var(--text3);font-style:italic;margin-bottom:4px;">Allocations cleared and sub-code marked inactive — toggle back via Manage Sub-Codes.</div>`;
+      detailHtml += `<div style="font-weight:700;margin:8px 0 4px;color:var(--warn);">Deactivated sub-codes:</div>`;
+      detailHtml += `<div style="padding:2px 0;color:var(--text3);font-style:italic;margin-bottom:4px;">Allocations cleared and sub-code marked inactive — toggle back under Project codes.</div>`;
       detailHtml += deactivatedSubCodes.map(d => `<div style="padding:1px 0;color:var(--text2);">⊘ ${escHtml(PROJECTS[d.projKey]?.label || d.projKey)} → ${escHtml(d.label)}</div>`).join('');
     }
     if (archivedProjects.length) {
@@ -22306,7 +22293,7 @@ function _commitTsAuditPlan() {
       `<div style="padding:1px 0;color:var(--text2);">${d.kind === 'add' ? '<span style="color:var(--success);">+</span>' : '<span style="color:var(--danger);">−</span>'} ${escHtml(d.date)} · ${escHtml(d.label)} · ${fmtQ(d.hours)}h</div>`).join('');
     if (detail.length > 200) detailHtml += `<div style="color:var(--text3);">+${detail.length - 200} more</div>`;
     if (createdProjects.length) detailHtml += `<div style="font-weight:700;margin:8px 0 4px;color:var(--warn);">New Projects:</div>` + createdProjects.map(p => `<div style="color:var(--text2);">＋ ${escHtml(p)}</div>`).join('');
-    if (createdSubCodes.length) detailHtml += `<div style="font-weight:700;margin:8px 0 4px;color:var(--accent);">New Sub-codes:</div>` + createdSubCodes.map(s => `<div style="color:var(--text2);">＋ ${escHtml(s)}</div>`).join('');
+    if (createdSubCodes.length) detailHtml += `<div style="font-weight:700;margin:8px 0 4px;color:var(--accent);">New sub-codes:</div>` + createdSubCodes.map(s => `<div style="color:var(--text2);">＋ ${escHtml(s)}</div>`).join('');
     detailHtml += `</div>`;
   }
 
@@ -22473,7 +22460,7 @@ function _renderAllocReconcile(grid, projEntries) {
     } else if (committed === 0) {
       group = 2; mag = t.alloc; chipCls = 'warnchip'; chip = '◌ nothing scheduled';
     } else if (gap > 0.5) {
-      group = 3; mag = gap; chipCls = ''; chip = `${fmtQ(gap)}h free`; quiet = true;
+      group = 3; mag = gap; chipCls = ''; chip = `${fmtQ(gap)}h budget left`; quiet = true;
     } else {
       group = 4; mag = 0; chipCls = 'okchip'; chip = '✓ matched'; quiet = true;
     }
@@ -22503,7 +22490,7 @@ function _renderAllocReconcile(grid, projEntries) {
   }
 
   html += `<div class="alloc-recon-summary">
-    <strong>${fmtQ(totCommitted)}h</strong> committed (logged + planned${rows.some(r => r.t.carry) ? ' + overdue carried in' : ''}) of <strong>${totAlloc}h</strong> budgeted
+    <strong>${fmtQ(totCommitted)}h</strong> booked (logged + planned${rows.some(r => r.t.carry) ? ' + overdue carried in' : ''}) of <strong>${totAlloc}h</strong> budgeted
     · ${attention > 0
       ? `<span style="color:var(--warn);font-weight:600;">${attention} project${attention === 1 ? '' : 's'} need${attention === 1 ? 's' : ''} attention</span>`
       : `<span style="color:var(--success);font-weight:600;">everything lines up ✓</span>`}
@@ -22540,7 +22527,7 @@ function _renderAllocReconcile(grid, projEntries) {
   });
 
   html += `<div class="alloc-recon-groupfoot">
-    Bar = this month's committed hours; the tick is the budget line. Sorted worst-first — anything past its tick or missing a budget floats to the top.
+    Bar = this month's booked hours; the tick is the budget line. Sorted worst-first — anything past its tick or missing a budget floats to the top.
     ${hiddenCount > 0 ? ` · ${hiddenCount} project${hiddenCount === 1 ? '' : 's'} with no activity hidden.` : ''}
   </div>`;
 
@@ -22653,8 +22640,8 @@ function openAllocDrill(projKey, scId, yearMonth) {
     html += `<div style="display:flex;justify-content:space-between;margin-top:4px;"><span style="color:var(--text3);">Logged</span><span>${fmtQ(_actual)}h</span></div>`;
     html += `<div style="display:flex;justify-content:space-between;margin-top:2px;"><span style="color:var(--text3);">Planned</span><span style="color:var(--accent);">${fmtQ(_planned)}h</span></div>`;
     const _balColor = _balance > 0 ? 'var(--success)' : _balance < 0 ? 'var(--danger)' : 'var(--text3)';
-    const _balLabel = _balance >= 0 ? `${fmtQ(_balance)}h remaining` : `${fmtQ(Math.abs(_balance))}h over`;
-    html += `<div style="display:flex;justify-content:space-between;margin-top:4px;padding-top:4px;border-top:1px solid var(--border);font-weight:600;"><span>${_balance >= 0 ? 'Remaining' : 'Over budget'} <span style="color:var(--text3);font-weight:400;font-size:10px;">(logged + planned)</span></span><span style="color:${_balColor};">${_balLabel}</span></div>`;
+    const _balLabel = _balance >= 0 ? `${fmtQ(_balance)}h budget left` : `${fmtQ(Math.abs(_balance))}h over`;
+    html += `<div style="display:flex;justify-content:space-between;margin-top:4px;padding-top:4px;border-top:1px solid var(--border);font-weight:600;"><span>${_balance >= 0 ? 'Budget left' : 'Over budget'} <span style="color:var(--text3);font-weight:400;font-size:10px;">(after booked = logged + planned)</span></span><span style="color:${_balColor};">${_balLabel}</span></div>`;
     if (_canRoll) {
       const _rollLabel = _loggedBalance > 0
         ? `Roll ${fmtQ(_loggedBalance)}h unspent budget → next month`
@@ -22825,7 +22812,7 @@ function renderAllocations() {
   }
 
   if (projEntries.length === 0) {
-    grid.innerHTML = '<div style="padding:40px;text-align:center;color:var(--text3);font-size:13px;">No sub-codes configured yet. Go to <strong>Manage Sub-Codes</strong> to add sub-codes under your project billing codes, then set monthly hour allocations here.</div>';
+    grid.innerHTML = '<div style="padding:40px;text-align:center;color:var(--text3);font-size:13px;">No sub-codes configured yet. Use the <strong>⬡ Project codes</strong> button at the top to add sub-codes under your project billing codes, then set monthly hour allocations here.</div>';
     return;
   }
 
@@ -22871,7 +22858,7 @@ function renderAllocations() {
     const codeStr = proj.billingCode ? ` (${escHtml(proj.billingCode)})` : '';
     const allocCollapsed = collapsedAllocProjs.has(projKey);
     const chevron = subs.length > 0 ? `<span class="alloc-collapse-btn ${allocCollapsed ? '' : 'open'}" onclick="toggleAllocProjCollapse('${projKey}')" title="${allocCollapsed ? 'Expand' : 'Collapse'} sub-codes">›</span>` : '';
-    const editBtn = subs.length > 0 ? `<span onclick="event.stopPropagation();openScManager('${projKey}')" style="cursor:pointer;font-size:11px;opacity:0.5;margin-left:4px;" title="Manage sub-codes">✎</span>` : '';
+    const editBtn = subs.length > 0 ? `<span onclick="event.stopPropagation();openScManager('${projKey}')" style="cursor:pointer;font-size:11px;opacity:0.5;margin-left:4px;" title="Sub-codes of this project" aria-label="Sub-codes of this project">✎</span>` : '';
     const projArchived = !!proj.archivedAt;
     const archBtn = projArchived
       ? `<span onclick="event.stopPropagation();unarchiveProject('${projKey}')" style="cursor:pointer;font-size:11px;opacity:0.6;margin-left:4px;color:var(--accent);" title="Revive — reopen this project">↩</span>`
@@ -23308,19 +23295,19 @@ const INFO_COPY = {
   },
   payPeriodBar: {
     title: 'Pay-period bar — logged hours only',
-    body: 'Target = weekdays in the period × your hours/day (80h or 88h depending on the calendar). This bar counts <strong>logged hours only</strong> — it is your billing record for the 1–15 / 16–EOM period. Weekend hours log into the period but add no capacity, so running over reads as <strong>banked flex time</strong>. Planned (future) work is measured in the Timesheet month view and the Capacity tab instead.'
+    body: 'Target = weekdays in the period × your hours/day (80h or 88h depending on the calendar). This bar counts <strong>logged hours only</strong> — it is your billing record for the 1–15 / 16–EOM period. Weekend hours log into the period but add no capacity, so running over reads as <strong>banked flex time</strong>. On the Timesheet the same gap reads <strong>not yet logged</strong> (target minus logged) — that is not free time: what is already planned still has to fit in it. Planned (future) work is measured in the Timesheet month view and the Capacity tab instead.'
   },
   tsAudit: {
     title: 'Import & Audit — reconciling against your spreadsheet',
-    body: 'Treats your timesheet spreadsheet as the <strong>source of truth</strong> and compares it against logged time (<code>wt_completed</code>) <strong>code by code, day by day</strong> — only inside the sheet\'s own date range, so nothing outside it is judged. Comparison is by <strong>daily total per billing code</strong>, not line by line: three tracker entries against one code on one day are compared as their sum, which is the only honest reading. Days the tracker <strong>under-logged</strong> are pre-selected to top up; days it logged more, or logged work absent from the sheet, are <strong>flagged but never pre-selected</strong> — removing billed time is always your explicit call. A day whose hours belong to a logged <strong>step</strong> (or a work session from before those were retired) shows 🔒 and can\'t be touched here: un-tick the step at source instead, so its own record stays true. Applying is one undoable step, and re-importing the same sheet reads as in sync rather than doubling anything. <strong>Granularity follows your sheet</strong>: an export with no sub-code / category column only asserts totals per billing code, so the comparison drops to <strong>project level</strong> rather than flagging everything. If the sheet names several staff it picks one (never importing a colleague\'s hours by accident), and <strong>non-chargeable</strong> lines are included by default with a toggle to leave them out. <strong>↩ Undo Audit</strong> reverses only what that import changed, and refuses if those entries were edited since.'
+    body: 'Treats your timesheet spreadsheet as the <strong>source of truth</strong> and compares it against your logged time <strong>code by code, day by day</strong> — only inside the sheet\'s own date range, so nothing outside it is judged. Comparison is by <strong>daily total per billing code</strong>, not line by line: three tracker entries against one code on one day are compared as their sum, which is the only honest reading. Days the tracker <strong>under-logged</strong> are pre-selected to top up; days it logged more, or logged work absent from the sheet, are <strong>flagged but never pre-selected</strong> — removing billed time is always your explicit call. A day whose hours belong to a logged <strong>step</strong> shows 🔒 and can\'t be touched here: un-tick the step at source instead, so its own record stays true. Applying is one undoable step, and re-importing the same sheet reads as in sync rather than doubling anything. <strong>Granularity follows your sheet</strong>: an export with no sub-code / category column only asserts totals per billing code, so the comparison drops to <strong>project level</strong> rather than flagging everything. If the sheet names several staff it picks one (never importing a colleague\'s hours by accident), and <strong>non-chargeable</strong> lines are included by default with a toggle to leave them out. <strong>↩ Undo Audit</strong> reverses only what that import changed, and refuses if those entries were edited since.'
   },
   tsViews: {
     title: 'Pay Period vs Month — two different meters',
-    body: '<strong>Pay Period</strong> bars count logged hours only against the period target — a backward-looking billing record. <strong>Month</strong> bars count logged + planned against capacity — forward-looking headroom. This difference is deliberate. Month-view week rows measure the true Sun–Sat week, so a week straddling two months pulls days from both and appears under both — week bars don\'t sum to the month bar. A <strong>🔒</strong> row was logged by ticking a step — change it by un-ticking the step on its task.'
+    body: '<strong>Pay Period</strong> bars count logged hours only against the period target — a backward-looking billing record. <strong>Month</strong> bars count logged + planned (<strong>booked</strong>) against capacity, and what is left is <strong>free</strong> — forward-looking headroom. That is why a period says <strong>not yet logged</strong> while a month says <strong>free</strong>: they answer different questions, on purpose. Month-view week rows measure the true Sun–Sat week, so a week straddling two months pulls days from both and appears under both — week bars don\'t sum to the month bar. A <strong>🔒</strong> row was logged by ticking a step — change it by un-ticking the step on its task.'
   },
   capacityMeters: {
     title: 'What a Capacity month counts',
-    body: 'Your <strong>next 12 months</strong>, starting with this month and running into next year (‹ › move 12 months at a time, never back before this month). Each bar = <strong>logged + planned hours vs weekdays × hours/day</strong>. Recurring items are expanded into every future occurrence so the load is real, <strong>upcoming relay legs</strong> (review/send stages that haven\'t reached you yet) hold their stage due dates (◖ in the drill-down), and an item sits on its <strong>work date</strong> when one is set (its deadline otherwise). <strong>Month holds</strong> — items parked in a month with no date — count in the month total but never pin to a day. Different job than Allocations: Capacity is your personal headroom, Allocations is project budget tracking. The current month also shows <strong>overdue carried in</strong> — open work whose day passed before this month began — as its own orange figure, never mixed into planned.'
+    body: 'Your <strong>next 12 months</strong>, starting with this month and running into next year (‹ › move 12 months at a time, never back before this month). Each bar = <strong>booked hours</strong> (logged + planned) <strong>vs weekdays × hours/day</strong>; <strong>free</strong> = capacity minus booked, the same words the header and the Timesheet month view use. Recurring items are expanded into every future occurrence so the load is real, <strong>upcoming relay legs</strong> (review/send stages that haven\'t reached you yet) hold their stage due dates (◖ in the drill-down), and an item sits on its <strong>work date</strong> when one is set (its deadline otherwise). <strong>Month holds</strong> — items parked in a month with no date — count in the month total but never pin to a day. Different job than Allocations: Capacity is your personal headroom, Allocations is project budget tracking. The current month also shows <strong>overdue carried in</strong> — open work whose day passed before this month began — as its own orange figure, never mixed into planned.'
   },
   schedBacklog: {
     title: 'The backlog — everything needing a home',
@@ -23340,14 +23327,42 @@ const INFO_COPY = {
   },
   reconcile: {
     title: 'Reconcile — plan vs budget, one month',
-    body: 'One row per project: the bar is this month\'s <strong>committed hours</strong> (solid = logged, lighter = planned) and the <strong>tick is the budget line</strong>. Sorted worst-first — over budget, then budgeted-but-nothing-scheduled, then missing budgets; healthy rows dim. Click a row for the full breakdown. Open work left over from before this month shows separately as <strong>overdue carried in</strong>.'
+    body: 'One row per project: the bar is this month\'s <strong>booked hours</strong> (solid = logged, lighter = planned) and the <strong>tick is the budget line</strong>. Sorted worst-first — over budget, then budgeted-but-nothing-scheduled, then missing budgets; healthy rows dim. Click a row for the full breakdown. Open work left over from before this month shows separately as <strong>overdue carried in</strong>.'
   }
 };
 
 function infoIcon(key, style) {
   const c = INFO_COPY[key];
   if (!c) return '';
-  return `<span class="info-i" style="${style || ''}" onclick="event.stopPropagation();showInfoPopover(event,'${key}')" title="${escHtml(c.body.replace(/<[^>]+>/g, ''))}">i</span>`;
+  return `<span class="info-i" style="${style || ''}" onclick="event.stopPropagation();showInfoPopover(event,'${key}')" title="${escHtml(c.body.replace(/<[^>]+>/g, ''))}" aria-label="${escHtml('Explain: ' + c.title.split(' — ')[0])}" role="button">i</span>`;
+}
+
+// Icon-only controls (a symbol and no word: ✓ ▶ × ⋯ ‹ › ↗ ◖ …) need a name a
+// screen reader can say. Where the source gives no aria-label, the first
+// clause of the control's title becomes one ("Close out / archive — …" →
+// "Close out / archive"); the title stays the hover text. One observer,
+// batched per frame, keeps re-rendered rows labelled and follows title
+// changes (a timer's Start ↔ Stop). Scenario 54 sweeps every tab for it.
+function _iconLabelShort(t) { return String(t).split(/ — | – | \(|: |\. |; | · |\? /)[0].trim().slice(0, 60); }
+function _labelIconControls(root) {
+  (root || document).querySelectorAll('button:not([aria-label]), [onclick]:not([aria-label]), [role=button]:not([aria-label]), [data-aria-auto]').forEach(el => {
+    const t = el.getAttribute('title');
+    if (!t) return;
+    if (/[A-Za-z0-9]{2,}/.test((el.textContent || '').trim())) return;
+    if (el.querySelector('button, input, select, textarea')) return;
+    el.setAttribute('aria-label', _iconLabelShort(t));
+    el.setAttribute('data-aria-auto', '');
+  });
+}
+let _iconLabelQueued = false;
+function _queueIconLabels() {
+  if (_iconLabelQueued) return;
+  _iconLabelQueued = true;
+  requestAnimationFrame(() => { _iconLabelQueued = false; _labelIconControls(); });
+}
+if (typeof MutationObserver === 'function' && document.body) {
+  new MutationObserver(_queueIconLabels).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['title'] });
+  _queueIconLabels();
 }
 
 let _infoOpenKey = null;
@@ -23389,9 +23404,10 @@ const _TAB_TIPS = {
   tasks: {
     title: 'My Tasks — Tips',
     tips: [
-      'Click <strong>+ Add Task</strong> (or press <strong>Shift+N</strong>) to open the full task form; plain <strong>N</strong> quick-captures straight to your Inbox. The green <strong>Log</strong> button skips the task list and logs hours straight to the timesheet.',
-      'The task form opens <strong>compact</strong> — scheduling (work date, blocks, hold month), repeats, and team options live behind the <strong>📅 🔁 👥</strong> buttons. Each button names anything set inside it, so a collapsed section never hides state.',
-      '<strong>Notes show inline</strong> on the task row in yellow (📝) — jot "waiting on X" there; the separate Waiting On field is retired and old values were folded into notes automatically.',
+      'Click <strong>+ Add Task</strong> (or press <strong>Shift+N</strong>) to open the full task form; plain <strong>N</strong> quick-captures straight to your Inbox. <strong>⏱ Log time</strong> in the header (or the <strong>L</strong> key) logs hours from any screen.',
+      '<strong>Log time keeps the task open.</strong> Pick the task, type the hours, press Enter: the time goes on your timesheet and comes off what is left on the task. It shows on the task as a done step called "Logged time" — un-tick that step to take it back. <strong>Log &amp; finish task</strong> completes it instead. A running timer offers <strong>Stop &amp; log</strong>, and each row\'s ⋯ menu has <strong>Log time…</strong>.',
+      'The task form opens <strong>compact</strong> — scheduling (work date, spread, hold month), repeats, and team options live behind the <strong>📅 🔁 👥</strong> buttons. Each button names anything set inside it, so a collapsed section never hides state.',
+      '<strong>Notes show inline</strong> on the task row in yellow (📝) — jot "waiting on X" there.',
       'The list keeps the near term open and <strong>parks weeks after next week as one-line summaries</strong> — item count, planned hours, and a red warning if a day in that week doesn\'t fit. Click one to peek in, click again to tuck it away; searching or filtering opens every week. Days with nothing planned share one <strong>Free:</strong> line instead of a row each.',
       'Each row\'s <strong>⋯</strong> menu holds the extras with labels: pin to a board, assign, and for repeating tasks skip / move / catch up.',
       'Click the <strong>play ▶ button</strong> to start a timer. It persists across refreshes.',
@@ -23426,13 +23442,13 @@ const _TAB_TIPS = {
       '<strong>+ Meeting</strong> adds a dated notes card (paste from Loop, keep the link). Highlight words, click <strong>✂ Task from selection</strong> — the task is created and the note keeps its text. A <strong>heading</strong> rolls up the linked cards stacked under it: open count, next deadline, baton holders.',
       '<strong>☰ List</strong> is the full ledger: every task with its steps, and every deliverable, grouped by sub-code. A task <strong>holds its steps</strong>: they sit directly under it in the order written. <strong>Drag a step</strong> onto another step of the same task to reorder it; <strong>drag a task</strong> and its steps move with it. With the ◷ Capacity split open, drop a step on a day to give it that date.',
       'Use <strong>+ Add Task</strong> to add work to a program, and break it into <strong>steps</strong> in the task form — each step can carry its own date and hours.',
-      '<strong>Work sessions and subtasks were retired</strong> (Dec 2026). Any that existed were converted to tasks with steps the first time the app loaded afterwards; a finished session that still has open subtasks is left in the list as it was until you tick or delete them.',
+      'An old finished <strong>session</strong> that still has open subtasks stays in the list until you tick or delete them.',
       'Un-ticking a completed item <strong>retracts its logged time entry</strong> (undo toast) so hours never count twice — and a logged step must be un-ticked before it can be deleted.',
       'Person pills mark who\'s involved: <strong>↗ Name</strong> = tagged via Assign-to (item stays yours to track), <strong>👤 rows</strong> = Team deliverables billed to this code — including items you handed off.',
       '<strong>⇄ Hand off as deliverable</strong> (👥 in the task form) moves a task to Team Deliverables with a ready-made relay — their work leg, then your review. It leaves this project\'s planning, and steps already logged are left out of the hand-off estimate so nothing counts twice.',
       'The <strong>✓ Completed</strong> toggle in the header hides or shows completed rows — the "open / total" counts on each sub-code header always count everything either way. The setting is per-device.',
       '<strong>Hide</strong> inactive projects to keep the view clean.',
-      'Manage project codes, billing codes, and colors in <strong>Settings → Manage Projects</strong>. A project with open work cannot be deleted (archive it); deleting a sub-code asks first, can be undone, and its items stay in ☰ List under <strong>Removed sub-code</strong> until you move them.'
+      'Manage project codes, billing codes, and colors with the <strong>⬡ Project codes</strong> button at the top of the page. A project with open work cannot be deleted (archive it); deleting a sub-code asks first, can be undone, and its items stay in ☰ List under <strong>Removed sub-code</strong> until you move them.'
     ]
   },
   team: {
@@ -23449,23 +23465,23 @@ const _TAB_TIPS = {
       'Hover a relay stage row in the editor to add a <strong>📝 note</strong> — it shows on the card in yellow while that leg is active, so "Work" can say what the work actually is.',
       'Click a deliverable to <strong>edit</strong> its stages, owner, status, and notes.',
       'Use <strong>filters</strong> to view by person, project, or status.',
-      '<strong>Manage Persons</strong>: renaming someone updates every task, step, deliverable and allocation; the <strong>h/wk</strong> box sets their weekly capacity for the "who has room" line. A person who still holds a relay stage cannot be deleted until it is reassigned.'
+      '<strong>👥 People</strong>: renaming someone updates every task, step, deliverable and allocation; the <strong>h/wk</strong> box sets their weekly capacity for the "who has room" line. A person who still holds a relay stage cannot be deleted until it is reassigned.'
     ]
   },
   timesheet: {
     title: 'Timesheet — Tips',
     tips: [
       'Completed tasks auto-log here with actual hours from timers.',
-      'Click <strong>+ Log time</strong> to add manual entries. Type hours any way you like — <strong>1.5</strong>, <strong>1,5</strong>, <strong>1:30</strong> or <strong>90m</strong>.',
+      '<strong>⏱ Log time</strong> in the header (or <strong>L</strong>) adds time from any screen — against a task, which stays open, or against a code with no task. <strong>+ Log</strong> on a day row pre-fills that day. Type hours any way you like — <strong>1.5</strong>, <strong>1,5</strong>, <strong>1:30</strong> or <strong>90m</strong>.',
       'A <strong>🔒</strong> row was logged by ticking a step: un-tick the step on its task to change it. A relay-leg row can have its hours, date and note corrected, but not its code.',
       'The completion form\'s <strong>date worked</strong> starts on today; <strong>Today / Yesterday / planned day</strong> are one click.',
-      '<strong>Pay Period</strong> view shows the 1st–15th and 16th–EOM billing windows; <strong>Month</strong> shows the year.',
+      '<strong>Pay Period</strong> view shows the 1st–15th and 16th–EOM billing windows and says how many hours are <strong>not yet logged</strong> against the target (that is not free time); <strong>Month</strong> shows the year as <strong>booked</strong> (logged + planned) and <strong>free</strong>.',
       'Each period\'s target is <strong>weekdays × your h/day</strong> (80h or 88h). Weekend overtime counts as logged — running over flags flex time.',
       'All hours snap to <strong>quarter-hour increments</strong> automatically.',
       '<strong>Unscheduled holds</strong> (items parked in a month with no date) count in the month total but not in any period or week bar — click the holds line to schedule them in Capacity.',
       '<strong>⬆ Import &amp; Audit</strong> reconciles a timesheet spreadsheet against your logged time — a <strong>code-by-code, day-by-day</strong> comparison inside the sheet\'s date range. Under-logged days are pre-ticked to top up; over-logged days and time missing from the sheet are flagged but never removed unless you say so. 🔒 days belong to a logged step — un-tick it at source. Nothing is written until you apply, and applying is undoable.',
       'The audit reads a <strong>BigTime Timesheet Detail export</strong> as-is (Project · Staff Member · Category · Date · Input · N/C · Notes) — totals rows are ignored, and if the sheet has no <strong>Category</strong> data it compares at <strong>project level</strong>, since that\'s all the sheet actually claims. Filters at the top pick <strong>whose</strong> hours to read and whether to include <strong>non-chargeable</strong> time (leave, overhead).',
-      'Outstanding <strong>▣ block rows</strong> log just that block when ticked — the parent task stays open and only closes from its own row.',
+      'Outstanding <strong>▣ step rows</strong> log just that step when ticked — the task stays open and only closes from its own row.',
       'Set your <strong>hours/day capacity</strong> in the toolbar.'
     ]
   },
@@ -23477,8 +23493,8 @@ const _TAB_TIPS = {
       '<strong>✎ time off &amp; overhead</strong>: days off count as 0h room and weekly overhead (meetings, email) comes off each day — for the fill only; the month bars and Timesheet targets stay as they are because leave is billed to its own code.',
       '<strong>📅 Plan</strong> next to a placed item commits it: work date = first placed day, hours spread to the deadline, through the normal placement path. Recurring items, holds and relay legs are never re-placed here.',
       'The planner always shows a <strong>rolling 12 months</strong> from the current month, so December still shows next year; <strong>›</strong> moves to the 12 months after that. The summary line adds up exactly the months on screen.',
-      'Each month bar = <strong>logged + planned vs weekdays × h/day</strong> — your personal headroom, with all recurrences expanded.',
-      'Expand a month → <strong>projects → sub-codes → items</strong>, each with Done / Edit / Move / Delegate actions. On a <strong>▣ block row</strong>, ✓ Done and Move act on that block alone — the parent task (and its other blocks) stay put; Delegate lives on the parent\'s row. On a <strong>↻ recurring row</strong>, Move and ⏭ Skip act on that occurrence only — the series never re-anchors; ◇ month holds still move whole months.',
+      'Each month bar = <strong>booked</strong> (logged + planned) <strong>vs weekdays × h/day</strong>, and <strong>free</strong> is what is left — your personal headroom, with all recurrences expanded.',
+      'Expand a month → <strong>projects → sub-codes → items</strong>, each with Done / Edit / Move / Delegate actions. On a <strong>▣ step row</strong>, ✓ Done and Move act on that step alone — the task (and its other steps) stay put; Delegate lives on the parent\'s row. On a <strong>↻ recurring row</strong>, Move and ⏭ Skip act on that occurrence only — the series never re-anchors; ◇ month holds still move whole months.',
       '<strong>◷ Schedule work</strong> opens the board: select overdue, held, or undated items and click a day to place them — or <strong>Park</strong> them in a month to decide later.',
       '<strong>⚖ Rebalance</strong> on an over-booked day moves the lowest-priority movable item to the next day with room, never past its deadline.',
       'Items sit on their <strong>work date</strong> when one is set (deadline otherwise) — moving work keeps the deadline flag ⚑ honest.',
@@ -23492,7 +23508,7 @@ const _TAB_TIPS = {
       '<strong>Past months are hidden by default</strong> so the grid shows what is left of the year — click <strong>Show past</strong> to bring them back. The YTD column always counts every month, hidden or not.',
       'Type in any cell to set its <strong>allocated hours</strong>; bars show logged and planned against it.',
       'Click a cell for the <strong>item breakdown</strong> and to <strong>roll unspent budget</strong> (or overspend) into next month.',
-      'The <strong>Reconcile ⚖</strong> view shows one month, one row per project — committed bar vs budget tick, worst problems first.',
+      'The <strong>Reconcile ⚖</strong> view shows one month, one row per project — booked bar vs budget tick, worst problems first.',
       'Import from your <strong>BigTime spreadsheet</strong> — re-importing updates current and future months, preserves manual rollovers, and never touches past data.',
       'In the import preview, every row has a <strong>⇄ merge dropdown</strong> listing all existing projects — and an unmatched row <strong>suggests a similar existing project</strong> (e.g. one you added manually) with a one-click Merge, so imports never have to create a duplicate.'
     ]
@@ -24143,7 +24159,7 @@ function _renderAssignOptions(menu, current, personsList, onClickFn) {
     </div>`;
   }).join('');
   if (!personsList.length) {
-    menu.innerHTML += `<div class="assign-dd-empty" style="border-top:1px solid var(--border);margin-top:4px;padding-top:4px;">No other persons. <a href="#" onclick="event.preventDefault();closeAssignDropdown();openManagePersonsModal();">Add people →</a></div>`;
+    menu.innerHTML += `<div class="assign-dd-empty" style="border-top:1px solid var(--border);margin-top:4px;padding-top:4px;">No one else yet. <a href="#" onclick="event.preventDefault();closeAssignDropdown();openManagePersonsModal();">Add people →</a></div>`;
   }
 }
 
@@ -24245,7 +24261,7 @@ function _handoffOpenPicker(e, persons, onPickFn) {
       <span>${escHtml(name)}</span>
     </div>`).join('');
   if (!persons.length) {
-    menu.innerHTML += `<div class="assign-dd-empty">No team members yet. <a href="#" onclick="event.preventDefault();document.getElementById('assignDropdown').classList.remove('open');openManagePersonsModal();">Add people →</a></div>`;
+    menu.innerHTML += `<div class="assign-dd-empty">No one added yet. <a href="#" onclick="event.preventDefault();document.getElementById('assignDropdown').classList.remove('open');openManagePersonsModal();">Add people →</a></div>`;
   }
   menu.classList.add('open');
   _clampPopupToViewport(menu);

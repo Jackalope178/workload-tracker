@@ -121,7 +121,7 @@ const near = (a, b) => Math.abs(a - b) < 1e-6;
   step('P3 plannedItems keeps its window: December = 10h (4h of the spread\'s Dec days + 6h), week of Dec 6 = 0h', near(r.dec, 10) && near(r.wk, 0), { dec: r.dec, wk: r.wk });
   step('P3 Capacity Dec row: 1h logged + 10h planned + 40h overdue carried in (20 + 16 + 4 Nov spread days) → 51h / 184h, 28%', /1\.0h logged \+ 10\.0h planned \+ 40\.0h overdue carried in \/ 184h · 133\.0h free/.test(r.rows[0]) && /28%/.test(r.rows[0]), r.rows[0]);
   step('P3 Capacity Jan row carries nothing', /Jan 2027 0% No items/.test(r.rows[1]), r.rows[1]);
-  step('P3 summary names the carry-in separately and includes it in committed', /40\.0h overdue carried in/.test(r.summary) && /51\.0h committed/.test(r.summary), r.summary);
+  step('P3 summary names the carry-in separately and includes it in booked', /40\.0h overdue carried in/.test(r.summary) && /51\.0h booked/.test(r.summary), r.summary);
   const det = r.detail.replace(/\s+/g, ' ');
   step('P3 Dec drill-down lists the carried work as "⏰ Overdue since …" and labels it apart from planned per sub-code', /⏰ Overdue since Nov 20: Overdue from Nov/.test(det) && /⏰ Overdue since Nov 30: Past workdate/.test(det)
     && /One 20\.0h overdue carried in/.test(det) && /Unassigned 1\.0h logged 6\.0h planned 16\.0h overdue carried in/.test(det), det.slice(0, 400));
