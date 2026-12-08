@@ -2948,6 +2948,11 @@
   .ff-headline { font-size:14px; color:var(--text); }
   .ff-sub { font-size:11px; color:var(--text3); }
   .ff-risk { color:var(--danger); font-weight:700; } .ff-ok { color:var(--success); font-weight:700; }
+  /* Overdue work carried into the current month (Dec 2026 audit P3) — always labelled, never folded into "planned" */
+  .carry-in { color:var(--warn); font-weight:600; }
+  /* My Tasks: a spread task's share on its other days (Dec 2026 audit P5) */
+  .spread-cont-row { padding:3px 10px 3px 40px; font-size:11px; color:var(--text3); font-style:italic; cursor:pointer; border-bottom:1px dashed var(--border); }
+  .spread-cont-row:hover { color:var(--text2); }
   .ff-toggle { margin-left:auto; font-size:11px; padding:3px 10px; }
   .ff-whatif { display:flex; align-items:center; gap:6px; flex-wrap:wrap; margin:0; padding:8px 10px; background:var(--bg3); border-radius:8px; font-size:12px; color:var(--text2); }
   .ff-whatif-lbl { font-weight:700; color:var(--text); }
@@ -5780,7 +5785,7 @@ function saveAllocations() { save('wt_allocations', allocations); }
   console.log('[Migration] Excel workload allocations imported successfully.');
 })();
 
-let allocYear = new Date().getFullYear();
+let allocYear = +today().slice(0, 4);   // the app's today() (America/New_York), like every other screen
 let _allocReconM = null; // 1-based month shown in the Allocations Reconcile view
 
 // Sub-code helpers
@@ -6661,6 +6666,25 @@ function nextActiveRecurrenceAfter(task, fromDateStr) {
   return d;
 }
 
+// The first NATURAL occurrence of task's pattern on or after `d` (d itself
+// when it is one). A recurring anchor must be a natural date (Math invariants
+// #1 and #9): an off-pattern anchor plays as a stray extra occurrence, and for
+// the monthly types it swallows that month's real one ("monthly on the 20th"
+// anchored Dec 5 ran Dec 5 → Jan 20; Dec 20 never happened). Seeds far enough
+// back that every type's own stepping lands on d's month / week.
+function _recurFirstOnOrAfter(task, d) {
+  const r = task && task.recurrence;
+  if (!r || !r.type || !d) return d;
+  const weekly = r.type === 'weekly' || r.type === 'biweekly';
+  // weekly/biweekly: the anchor's own week sets biweekly parity, so any date
+  // on one of the pattern's weekdays is natural.
+  if (weekly && normDows(r).includes(new Date(d + 'T00:00:00').getDay())) return d;
+  const seed = weekly ? addDays(d, -1) : addDays(d, -40);
+  let x = nextRecurrenceAfter(task, seed), g = 0;
+  while (x && x < d && g++ < 60) x = nextRecurrenceAfter(task, x);
+  return x || d;
+}
+
 function recurLabel(task) {
   if (!task.recurrence) return '';
   const { type, dayOfMonth, weekOfMonth } = task.recurrence;
@@ -7100,7 +7124,7 @@ function _wkDrop(day) {
   if (r.src === 'task') {
     if (r.b) {
       r.b.date = day;
-      if (r.t.due && day > r.t.due) showSyncToast('Block scheduled after the deadline — ⚑ flagged red.', 'warn');
+      _stepAfterDueToast(r.t, day);
     } else if (r.t.recurrence) {
       showSyncToast('Recurring occurrence — click its date (or ⏭ / 📅 on its row) to move or skip just this one.', 'warn');
       return;
@@ -7360,8 +7384,48 @@ function renderTasks() {
       const eff = obj.workDate || baseDate || null;
       allItems.push({ _type: type, ...refs, _date: eff, _occurrenceDate: baseDate || null,
         _deadline: (obj.workDate && baseDate && obj.workDate !== baseDate) ? baseDate : null,
-        _estShare: _spreadShare(obj, baseDate) ?? ((obj.subtasks || obj.blocks)?.length ? _ownPlannedHours(obj) : null) });
+        _estShare: _spreadRowShare(obj, baseDate, refs) ?? ((obj.subtasks || obj.blocks)?.length ? _ownPlannedHours(obj) : null) });
     }
+  }
+  // A spread item keeps ONE row (on its work date) but its hours land on every
+  // weekday of the spread, exactly as plannedItems/_expandPlanned places them:
+  // the row carries its own day's share, and every other weekday from today on
+  // gets the same share in _spreadExtra (date → [{ id, name, hours, open }]),
+  // which the day / week totals, the "Free" line and parked-week stubs add in
+  // (P5). The row's share is 0 when the work date is a weekend (no share
+  // there). Display only — no hours are moved or written.
+  const _spreadExtra = {};
+  function _spreadRowShare(obj, deadline, refs) {
+    const share = _spreadShare(obj, deadline);
+    if (share == null) return null;
+    const t0 = today();
+    const open = obj.desc ? (refs && refs.proj && refs.s && refs.st ? `openEditSubtaskModal('${refs.proj.id}','${refs.s.id}','${obj.id}')` : refs && refs.proj ? `openEditSessionModal('${refs.proj.id}','${obj.id}')` : '') : `openEditModal('${obj.id}')`;
+    for (let d = obj.workDate; d <= deadline; d = addDays(d, 1)) {
+      const dow = new Date(d + 'T00:00:00').getDay();
+      if (dow === 0 || dow === 6 || d === obj.workDate || d < t0) continue;
+      (_spreadExtra[d] = _spreadExtra[d] || []).push({ id: obj.id, name: obj.name || obj.desc || '', hours: share, open });
+    }
+    const wdow = new Date(obj.workDate + 'T00:00:00').getDay();
+    return (wdow === 0 || wdow === 6) ? 0 : share;
+  }
+  function _extraFor(dates) {
+    return (dates || []).reduce((a, d) => a + (_spreadExtra[d] || []).reduce((x, e) => x + e.hours, 0), 0);
+  }
+  // Slim, muted continuation lines for a section's spread shares (one per item).
+  function _spreadContEls(dates) {
+    const by = new Map();
+    (dates || []).forEach(d => (_spreadExtra[d] || []).forEach(e => {
+      const g = by.get(e.id) || { e, days: 0, hours: 0 };
+      g.days++; g.hours += e.hours; by.set(e.id, g);
+    }));
+    return [...by.values()].map(g => {
+      const el = document.createElement('div');
+      el.className = 'spread-cont-row';
+      el.title = 'Part of a spread plan — the task\'s row sits on its work date; this is its share of the hours here';
+      el.textContent = `⇶ ${g.e.name} — ${g.days > 1 ? g.days + ' days · ' : ''}${fmtQ(g.hours)}h spread share`;
+      if (g.e.open) el.setAttribute('onclick', g.e.open);
+      return el;
+    });
   }
   // Per-day share for spread items (null = not spreading)
   function _spreadShare(obj, deadline) {
@@ -7390,7 +7454,7 @@ function renderTasks() {
         const eff = t.workDate || t.due || null;
         allItems.push({ _type: 'task', task: t, _date: eff, _occurrenceDate: t.due,
           _deadline: (t.workDate && t.due && t.workDate !== t.due) ? t.due : null,
-          _estShare: _spreadShare(t, t.due) ?? ((t.blocks || []).length ? _ownPlannedHours(t) : null) });
+          _estShare: _spreadRowShare(t, t.due) ?? ((t.blocks || []).length ? _ownPlannedHours(t) : null) });
         (t.blocks || []).forEach(b => {
           // Only DATED open steps get their own row (in their day's bucket);
           // undated ones live in the parent's ☑ checklist, never as stray rows.
@@ -7518,6 +7582,12 @@ function renderTasks() {
   const weekendBucket = [];  // this week's Saturday (Sunday is wkStart, always ≤ today)
   const unscheduled = [];
 
+  Object.keys(_spreadExtra).forEach(d => {
+    if (d <= wkEnd) return;
+    const dt = new Date(d + 'T00:00:00'); dt.setDate(dt.getDate() - dt.getDay());
+    const wk = localDateStr(dt);
+    if (!futureBuckets[wk]) futureBuckets[wk] = [];
+  });
   allItems.forEach(item => {
     if (item._type === 'task' && item.task.inbox) { inboxBucket.push(item); return; }
     const d = item._date;
@@ -7728,7 +7798,7 @@ function renderTasks() {
     section.className = 'task-group';
     const sectionId = 'tg_' + label.replace(/[^a-zA-Z0-9]/g, '_');
     section.id = sectionId;
-    const est = items.reduce((a, i) => a + _itemEstFor(i), 0);
+    const est = items.reduce((a, i) => a + _itemEstFor(i), 0) + _extraFor(sectionDates);
     let capHtml = '';
     if (dayCap && sectionDates) {
       const logged = loggedHoursForDates(sectionDates);
@@ -7773,6 +7843,7 @@ function renderTasks() {
       const row = buildRow(item);
       section.appendChild(row);
     });
+    _spreadContEls(sectionDates).forEach(el => section.appendChild(el));
     container.appendChild(section);
   }
 
@@ -7828,8 +7899,8 @@ function renderTasks() {
     const tight = [];
     Object.keys(dayMap).sort().forEach(d => {
       const dow = new Date(d + 'T00:00:00').getDay();
-      if (dow === 0 || dow === 6 || !dayMap[d].length) return;
-      const est = dayMap[d].reduce((a, i) => a + _itemEstFor(i), 0);
+      if (dow === 0 || dow === 6 || (!dayMap[d].length && !_extraFor([d]))) return;
+      const est = dayMap[d].reduce((a, i) => a + _itemEstFor(i), 0) + _extraFor([d]);
       if (tsCapacity - loggedHoursForDates([d]) - est < -0.01) tight.push(days[dow]);
     });
     if (tight.length) out.push(`⚠ ${tight.join(' · ')} DOESN'T FIT`);
@@ -7841,7 +7912,7 @@ function renderTasks() {
   function renderParkedStub(s) {
     hasAny = true;
     const isOpen = _focusPeek.has(s.key);
-    const est = s.items.reduce((a, i) => a + _itemEstFor(i), 0);
+    const est = s.items.reduce((a, i) => a + _itemEstFor(i), 0) + _extraFor(s.dates);
     const alerts = s.alerts || [];
     const stub = document.createElement('div');
     stub.className = 'focus-stub' + (isOpen ? ' open' : '') + (s.cls ? ' ' + s.cls : '') + (alerts.length ? ' has-alert' : '');
@@ -7875,7 +7946,7 @@ function renderTasks() {
     const isPast  = d < todayStr;
     const label = isToday ? `Today — ${dayName} ${mo} ${dt.getDate()}` : `${dayName} ${mo} ${dt.getDate()}`;
     if (_focusMode && !isToday) {
-      if (items.length) _focusStubs.push({ key: d, label: `${dayName} ${mo} ${dt.getDate()}`, items,
+      if (items.length || _extraFor([d])) _focusStubs.push({ key: d, label: `${dayName} ${mo} ${dt.getDate()}`, items, dates: [d],
         alerts: _stubAlerts({ [d]: items }),
         renderFull: () => renderSection(label, items, '', tsCapacity, [d]) });
       return;
@@ -7883,7 +7954,8 @@ function renderTasks() {
     // hide past days with no items; always show today
     if (isPast && !isToday && !items.length) return;
     // a later day this week with nothing on it folds into one "Free" line
-    if (!isToday && !items.length && loggedHoursForDates([d]) <= 0.01) { _thisWeekFree.push(dayName); return; }
+    // (a spread share on the day is something on it)
+    if (!isToday && !items.length && !_extraFor([d]) && loggedHoursForDates([d]) <= 0.01) { _thisWeekFree.push(dayName); return; }
     renderSection(label, _focusMode ? sortItems(items, 'priority', 'asc') : items, isToday ? 'today-header' : '', tsCapacity, [d], isToday ? _startNextBtn : undefined);
   });
   if (_thisWeekFree.length) { container.appendChild(freeDaysEl(_thisWeekFree, 'Free later this week')); hasAny = true; }
@@ -7910,13 +7982,13 @@ function renderTasks() {
     for (let i = 0; i < 7; i++) { wkDates.push(addDays(wk, i)); }
     const wkStubLabel = `Week of ${MONTH_NAMES[dt.getMonth()]} ${dt.getDate()}`;
     if (_focusMode) {
-      _focusStubs.push({ key: wk, label: wkStubLabel, items, alerts: _stubAlerts(_weekDayMap(wk, items)),
+      _focusStubs.push({ key: wk, label: wkStubLabel, items, dates: wkDates, alerts: _stubAlerts(_weekDayMap(wk, items)),
         renderFull: () => renderSection(wkStubLabel, items, '', wkCapF, wkDates) });
       return;
     }
     const isFar = wk > _nextWkStart;
     if (isFar && !hasActiveFilters && !items.some(_itemRunning)) {
-      renderParkedStub({ key: 'far:' + wk, label: wkStubLabel, items, cls: 'week-stub',
+      renderParkedStub({ key: 'far:' + wk, label: wkStubLabel, items, dates: wkDates, cls: 'week-stub',
         alerts: _stubAlerts(_weekDayMap(wk, items)),
         renderFull: () => renderFutureWeek(wk, items, wkCapF, wkDates) });
       return;
@@ -7939,7 +8011,7 @@ function renderTasks() {
       const weekWrapper = document.createElement('div');
       weekWrapper.className = 'task-group';
       weekWrapper.dataset.week = wk;
-      const wkEst = items.reduce((a, i) => a + _itemEstFor(i), 0);
+      const wkEst = items.reduce((a, i) => a + _itemEstFor(i), 0) + _extraFor(wkDates);
 
       // Week header with capacity bar
       let wkCapHtml = '';
@@ -7979,14 +8051,14 @@ function renderTasks() {
         // Skip empty weekends; an empty weekday folds into the one "Free" line
         if (!dayItems.length && !dayCap) return;
         const dayLogged = loggedHoursForDates([d]);
-        if (!dayItems.length && dayLogged <= 0.01) { freeDays.push(days[dayDow]); return; }
+        if (!dayItems.length && !_extraFor([d]) && dayLogged <= 0.01) { freeDays.push(days[dayDow]); return; }
         const dayLabel = `${days[dayDt.getDay()]} ${MONTH_NAMES[dayDt.getMonth()]} ${dayDt.getDate()}`;
 
         // Day sub-header with capacity bar
         const dayHeader = document.createElement('div');
         dayHeader.className = 'week-day-sub-header';
         dayHeader.dataset.date = d;
-        const dayEst = dayItems.reduce((a, i) => a + _itemEstFor(i), 0);
+        const dayEst = dayItems.reduce((a, i) => a + _itemEstFor(i), 0) + _extraFor([d]);
 
         let dayCapBar = '';
         if (dayCap > 0) {
@@ -8013,6 +8085,7 @@ function renderTasks() {
 
         dayHeader.innerHTML = `${dayLabel} <span class="group-count">${dayItems.length}</span>${dayCapBar}`;
         dayFrag.appendChild(dayHeader);
+        _spreadContEls([d]).forEach(el => dayFrag.appendChild(el));
 
         if (!dayItems.length) return;
         const displayItems = curSort.key ? sortItems(dayItems, curSort.key, curSort.dir) : dayItems;
@@ -8081,6 +8154,15 @@ function _afterDateChange() {
   renderTasks(); renderProjects(); renderTeam(); renderTimesheet(); updateHeaderMeta();
 }
 
+// One notice for "work lands after the deadline" (P7): it names the deadline
+// and says it did not move. Returns true when it showed.
+function _afterDueToast(what, d, deadline) {
+  if (!deadline || !d || d <= deadline) return false;
+  showSyncToast(`${what} set for ${fmtDate(d)} — after its deadline ${fmtDate(deadline)} (⚑ flagged red). The deadline was not changed.`, 'warn');
+  return true;
+}
+function _stepAfterDueToast(task, d) { return _afterDueToast('Step', d, task && task.due); }
+
 // Shared work-date semantics for row date picks:
 // - no deadline yet → the pick becomes the deadline (single-date item, as before)
 // - pick equals the deadline → work happens on the deadline day (workDate cleared)
@@ -8095,7 +8177,7 @@ function _applyWorkPick(obj, deadlineField, d) {
     obj.workDate = null;
   } else {
     obj.workDate = d;
-    if (d > deadline) showSyncToast('Heads up — work is now scheduled AFTER the deadline (⚑ flagged red).', 'warn');
+    _afterDueToast('Work', d, deadline);
   }
   const eff = obj.workDate || obj[deadlineField];
   if (obj.allocMonth && eff && obj.allocMonth !== eff.slice(0, 7)) obj.allocMonth = eff.slice(0, 7);
@@ -8591,7 +8673,16 @@ function blkAutoFill() {
   if (rem < 0.25) { showSyncToast('Nothing left to plan — the steps already cover the estimate.', 'warn'); return; }
   const due = document.getElementById('editDue')?.value || null;
   const excludeId = editingTaskId && editingTaskId !== '__new__' ? editingTaskId : null;
-  const packed = packIntoFreeDays(rem, { before: due, excludeId });
+  // The task's saved rows (remainder AND steps) are left out by excludeId; its
+  // steps as they stand in the form are added back as load on their days, so
+  // auto-plan never books a day this task's own step already fills.
+  const extraLoad = {};
+  _blockDraft.forEach(b => {
+    if (b.done || !b.date || _stepTheirs(b)) return;
+    const h = parseFloat(b.hours) || 0;
+    if (h > 0) extraLoad[b.date] = (extraLoad[b.date] || 0) + h;
+  });
+  const packed = packIntoFreeDays(rem, { before: due, excludeId, extraLoad });
   if (!packed.length) { showSyncToast('No free capacity found' + (due ? ' before the due date' : ' in the next 10 weeks') + '.', 'warn'); return; }
   packed.forEach(pb => _blockDraft.push({ id: uid(), date: pb.date, hours: pb.hours, desc: '', done: false }));
   _renderBlockEditor();
@@ -8738,6 +8829,11 @@ function saveEditTask() {
   if (task.workDate && task.due && task.workDate > task.due) {
     showSyncToast('Work date is after the due date — ⚑ flagged red.', 'warn');
   }
+  // A step dated after the task's deadline is allowed, never silent (P7).
+  {
+    const _lateSteps = (task.blocks || []).filter(b => !b.done && b.date && task.due && b.date > task.due);
+    if (_lateSteps.length) showSyncToast(`${_lateSteps.length === 1 ? 'A step is' : _lateSteps.length + ' steps are'} dated after this task's deadline ${fmtDate(task.due)} (⚑ flagged red). The deadline was not changed.`, 'warn');
+  }
   task.allocMonth = document.getElementById('editAllocMonth').value || null;
   // Timeline-only fields (Phase 4): never touch hours or placement math.
   task.start = document.getElementById('editStart').value || null;
@@ -8760,6 +8856,7 @@ function saveEditTask() {
   delete task.inbox;   // opening + saving the full form IS the triage
 
   // Recurrence pattern
+  const _recurBefore = task.recurrence ? { ...task.recurrence } : null;
   const rType = document.getElementById('editRecurType').value;
   if (rType) {
     const prevRecur = task.recurrence || {};
@@ -8785,6 +8882,20 @@ function saveEditTask() {
     }
   } else {
     task.recurrence = null;
+  }
+  // A new or re-anchored series starts on its first NATURAL date on or after
+  // the date typed (_recurFirstOnOrAfter — Math invariants #1/#9). Only when
+  // the date or the pattern was actually changed here; an untouched series
+  // keeps its anchor.
+  if (task.recurrence && task.due) {
+    const _sig = r => r ? JSON.stringify([r.type, r.daysOfWeek || null, r.dayOfMonth || null, r.weekOfMonth || null, r.dayOfWeek ?? null, !!r.weekdayAdjust]) : '';
+    if (isNew || _dueVal !== _editDuePrefill || _sig(_recurBefore) !== _sig(task.recurrence)) {
+      const _nat = _recurFirstOnOrAfter(task, task.due);
+      if (_nat && _nat !== task.due) {
+        showSyncToast(`${fmtDate(task.due)} isn't one of this pattern's dates — the series starts on its first one, ${fmtDate(_nat)}.`, 'warn');
+        task.due = _nat;
+      }
+    }
   }
 
   save('wt_tasks', tasks);
@@ -8869,16 +8980,22 @@ function _recurMissedDates(task) {
   const overrides = task.recurrence.overrides || {};
   const endDate = task.recurrence.endDate || null;
   const missed = [];
+  // Walk every natural date before today. An occurrence moved to today or
+  // later is live, but it does not hide the missed ones after it (since a
+  // reschedule keeps the anchor — Math invariant #9 — a moved anchor
+  // occurrence can sit in front of a later missed one).
   let cursor = task.due, guard = 0;
-  while (cursor && guard++ < 2000) {
+  while (cursor && cursor < todayStr && guard++ < 2000) {
     if (endDate && cursor > endDate) break;
     const eff = overrides[cursor] || cursor;
-    if (skips.includes(cursor)) { /* already resolved */ }
-    else if (eff < todayStr) missed.push(cursor);
-    else break;
+    if (!skips.includes(cursor) && eff < todayStr) missed.push(cursor);
     cursor = nextRecurrenceAfter(task, cursor);
   }
-  return missed;
+  // A natural date from today on that was moved INTO the past is missed too.
+  Object.entries(overrides).forEach(([orig, moved]) => {
+    if (orig >= todayStr && moved < todayStr && orig >= task.due && !skips.includes(orig) && !(endDate && orig > endDate)) missed.push(orig);
+  });
+  return missed.sort();
 }
 
 // ⏩ Catch up: resolve every missed occurrence of an overdue recurring task by
@@ -8897,10 +9014,15 @@ function catchUpRecurrence(taskId) {
     showSyncToast('Already caught up — next occurrence ' + fmtDate(overrides[task.due] || task.due) + '.', 'success');
     return;
   }
-  // New anchor = first natural date past the missed backlog (skip-aware).
-  // If the walk stopped at a live occurrence it's exactly that date; deriving
-  // it from the last missed date also covers the walk-exhausted case cleanly.
-  const anchor = nextActiveRecurrenceAfter(task, missed[missed.length - 1]);
+  // New anchor = the earliest occurrence still unresolved once the missed
+  // ones are skipped (skip-aware, natural dates only). Usually the first date
+  // past the backlog; but an earlier occurrence moved to today-or-later is
+  // still live and keeps the anchor — jumping past it would drop it from
+  // every expansion (they ignore overrides keyed before the anchor).
+  const _allSkips = [...(task.recurrence.skips || []), ...missed];
+  const anchor = _allSkips.includes(task.due)
+    ? nextActiveRecurrenceAfter({ ...task, recurrence: { ...task.recurrence, skips: _allSkips } }, task.due)
+    : task.due;
   if (!anchor || (task.recurrence.endDate && anchor > task.recurrence.endDate)) {
     showSyncToast('The series has ended — no upcoming occurrence. Complete or delete the task.', 'warn');
     return;
@@ -8944,9 +9066,12 @@ function confirmReschedule() {
   if (newDate === orig) { closeRescheduleModal(); return; }
   pushRecurUndo(`Rescheduled occurrence from ${orig} → ${newDate}`, _rescheduleTaskId, task.due, task.recurrence);
   task.recurrence.overrides = { ...(task.recurrence.overrides || {}), [orig]: newDate };
-  // If we rescheduled the anchor occurrence, advance the chain anchor to the next scheduled date
-  // so future occurrences continue from the original schedule (not the rescheduled date)
-  if (orig === task.due) task.due = nextActiveRecurrenceAfter(task, orig) || orig;
+  // The anchor does NOT move (Math invariant #9): a rescheduled occurrence is
+  // still unresolved, so it stays the earliest unresolved one and every
+  // expansion (plannedItems, My Tasks, the forward fill) shows it on its new
+  // day via the override. Completing or skipping it advances the anchor as
+  // usual. Advancing here (the old behaviour) put the override before the
+  // anchor, where every expansion ignores it — the occurrence vanished.
   save('wt_tasks', tasks);
   closeRescheduleModal();
   renderTasks(); renderTimesheet(); renderCapacity();
@@ -9197,7 +9322,7 @@ function openBlockDatePicker(el, taskId, blockId) {
     fitBy: task.due || null,
     onPick: d => {
       b.date = d;
-      if (task.due && d > task.due) showSyncToast('Block scheduled after the deadline — ⚑ flagged red.', 'warn');
+      _stepAfterDueToast(task, d);
       save('wt_tasks', tasks); _afterDateChange();
     },
     onClear: () => { b.date = ''; save('wt_tasks', tasks); _afterDateChange(); }
@@ -10942,25 +11067,31 @@ function _projSignals(projKey, scId, ym) {
   else alloc = allocations[allocKey(projKey, scId, ym)] || 0;
   const logged = all ? allocGetAllProjectActuals(projKey, ym) : allocGetActuals(projKey, scId, ym);
   const planned = all ? allocGetAllProjectPlanned(projKey, ym) : allocGetPlanned(projKey, scId, ym);
-  const s = { projKey, scId, ym, alloc, logged, planned, open: 0, overdue: 0, inbox: 0, waiting: 0, blocked: 0, needDelegate: 0, batons: [], nextDue: null, attention: null };
+  // Overdue work carried into the current month (P3) — its own figure, shown
+  // as "overdue" on the burn line; the same helper the Reconcile view reads.
+  const carry = all ? allocGetAllProjectCarryIn(projKey, ym) : allocGetCarryIn(projKey, scId, ym);
+  const s = { projKey, scId, ym, alloc, logged, planned, carry, open: 0, overdue: 0, inbox: 0, waiting: 0, blocked: 0, needDelegate: 0, batons: [], nextDue: null, attention: null };
+  // "My next deadline" reads the deadline (due, else work date); lateness is
+  // the shared _lateWork rule, never a second definition.
   const consider = (d, name, kind) => {
     if (!d) return;
-    if (d < t0) s.overdue++;
     if (!s.nextDue || d < s.nextDue.date) s.nextDue = { date: d, name, kind };
   };
+  _lateWork(t0).forEach(l => { if (l.project === projKey && scOk(l.subCode)) s.overdue++; });
   tasks.forEach(t => {
     if (t.completed || t.project !== projKey || !scOk(t.subCode) || !mine(t.delegatedTo)) return;
     s.open++; if (t.inbox) s.inbox++;
-    consider(t.workDate || t.due, (t.milestone ? '◆ ' : '') + t.name, 'task');
+    const dl = t.recurrence && t.due ? ((t.recurrence.overrides || {})[t.due] || t.due) : (t.due || t.workDate);
+    consider(dl, (t.milestone ? '◆ ' : '') + t.name, 'task');
   });
   bigProjs.forEach(bp => {
     if (bp.project !== projKey) return;
     (bp.sessions || []).forEach(sess => {
       const ssc = sess.subCode || bp.defaultSubCode || '';
-      if (!sess.done && scOk(ssc) && mine(sess.delegatedTo)) { s.open++; if (sess.waiting) s.waiting++; consider(sess.workDate || sess.date, sess.desc, 'session'); }
+      if (!sess.done && scOk(ssc) && mine(sess.delegatedTo)) { s.open++; if (sess.waiting) s.waiting++; consider(sess.date || sess.workDate, sess.desc, 'session'); }
       (sess.subtasks || []).forEach(st => {
         if (st.done || !scOk(st.subCode || ssc) || !mine(st.delegatedTo)) return;
-        s.open++; if (st.waiting) s.waiting++; consider(st.workDate || st.date, st.desc, 'subtask');
+        s.open++; if (st.waiting) s.waiting++; consider(st.date || st.workDate, st.desc, 'subtask');
       });
     });
   });
@@ -10973,9 +11104,9 @@ function _projSignals(projKey, scId, ym) {
     const b = _boardBatonOf(d); if (b) bat.add(b);
   });
   s.batons = [...bat];
-  const over = alloc > 0 && logged + planned > alloc + 0.001;
+  const over = alloc > 0 && logged + planned + carry > alloc + 0.001;
   if (s.overdue) s.attention = { cls: 'red', label: `⚠ ${s.overdue} overdue` };
-  else if (over) s.attention = { cls: 'red', label: `⚠ ${fmtQ(logged + planned - alloc)}h over budget` };
+  else if (over) s.attention = { cls: 'red', label: `⚠ ${fmtQ(logged + planned + carry - alloc)}h over budget` };
   else if (s.blocked) s.attention = { cls: 'red', label: `🚫 ${s.blocked} blocked` };
   else if (s.needDelegate) s.attention = { cls: 'amber', label: `👥 ${s.needDelegate} to delegate` };
   else if (s.waiting) s.attention = { cls: 'amber', label: `⏳ ${s.waiting} waiting` };
@@ -10986,16 +11117,18 @@ function _projSignals(projKey, scId, ym) {
 }
 function _sigMonthLabel(ym) { const [y, m] = ym.split('-').map(Number); return MONTH_NAMES[m - 1] + ' ' + y; }
 function _sigBurnHtml(s) {
-  const committed = s.logged + s.planned;
+  const carry = s.carry || 0;
+  const committed = s.logged + s.planned + carry;
   if (!s.alloc && !committed) return `<div class="sig-burn none"><div class="sig-burn-txt">no hours in ${_sigMonthLabel(s.ym)}</div></div>`;
   const denom = s.alloc || committed;
   const lp = Math.min(100, s.logged / denom * 100);
-  const pp = Math.min(100 - lp, s.planned / denom * 100);
+  const pp = Math.min(100 - lp, (s.planned + carry) / denom * 100);
   const cls = !s.alloc ? 'nobudget' : committed > s.alloc + 0.001 ? 'over' : committed >= s.alloc * 0.8 ? 'warn' : 'ok';
+  const carryTxt = carry ? ` · <span class="carry-in">${fmtQ(carry)}h overdue</span>` : '';
   const txt = s.alloc
-    ? `${fmtQ(s.logged)}h of ${fmtQ(s.alloc)}h${s.planned ? ` · ${fmtQ(s.planned)}h planned` : ''}`
-    : `${fmtQ(s.logged)}h logged${s.planned ? ` · ${fmtQ(s.planned)}h planned` : ''} · no budget set`;
-  return `<div class="sig-burn ${cls}" title="${_sigMonthLabel(s.ym)}: logged (solid) + planned (light) vs the month's allocation — the Reconcile view's numbers">
+    ? `${fmtQ(s.logged)}h of ${fmtQ(s.alloc)}h${s.planned ? ` · ${fmtQ(s.planned)}h planned` : ''}${carryTxt}`
+    : `${fmtQ(s.logged)}h logged${s.planned ? ` · ${fmtQ(s.planned)}h planned` : ''}${carryTxt} · no budget set`;
+  return `<div class="sig-burn ${cls}" title="${_sigMonthLabel(s.ym)}: logged (solid) + planned (light) vs the month's allocation — the Reconcile view's numbers${carry ? `. Includes ${fmtQ(carry)}h of overdue work from before this month, still to do` : ''}">
     <div class="sig-bar"><div class="sig-fill-l" style="width:${lp.toFixed(1)}%"></div><div class="sig-fill-p" style="width:${pp.toFixed(1)}%"></div></div>
     <div class="sig-burn-txt">${txt}</div></div>`;
 }
@@ -11043,9 +11176,13 @@ function _weekStrip(keys) {
   keys = keys || projOrder.filter(k => PROJECTS[k] && !PROJECTS[k].archivedAt && !hiddenProjs.has(k));
   const keySet = new Set(keys);
   const inScope = k => !PROJECTS[k] || keySet.has(k);
-  // 1. Late — the tiles' own figure, summed.
+  // 1. Late — the tiles' own figure, summed, plus late items with no program
+  // (no tile to carry them, e.g. a dated task never filed under a project).
+  // Both read the one _lateWork rule.
   let late = 0;
   keys.forEach(k => { late += _projSignals(k, null, ym).overdue; });
+  const lateNoProgram = _lateWork(t0).filter(l => !PROJECTS[l.project]).length;
+  late += lateNoProgram;
   // 2. Due this week — today through Saturday.
   const weekEnd = addDays(t0, 6 - new Date(t0 + 'T00:00:00').getDay());
   const ids = new Set();
@@ -11083,7 +11220,7 @@ function _weekStrip(keys) {
     .sort((a, b) => b.n - a.n || a.name.localeCompare(b.name));
   // 6. Inbox.
   const inbox = tasks.filter(t => t.inbox && !t.completed).length;
-  return { t0, weekEnd, late, dueCount: ids.size, dueHours, cap, waitingOnMe: mine, waitingOnOthers: othersCount, othersNames: names, inbox };
+  return { t0, weekEnd, late, lateNoProgram, dueCount: ids.size, dueHours, cap, waitingOnMe: mine, waitingOnOthers: othersCount, othersNames: names, inbox };
 }
 function _weekStripGo(tab) {
   const el = document.querySelector(`.tab[data-tab="${tab}"]`);
@@ -11093,7 +11230,7 @@ function _weekStripHtml(w) {
   const chip = (cls, tab, title, body) => `<button class="wk-chip ${cls}" onclick="_weekStripGo('${tab}')" title="${escHtml(title)}">${body}</button>`;
   let h = '<div class="wk-strip" role="group" aria-label="This week"><span class="wk-lbl">This week</span>';
   h += w.late
-    ? chip('red', 'tasks', 'Open items of mine whose date has passed — the sum of the tiles\' "overdue" counts below. Opens My Tasks.', `⚠ <strong>${w.late}</strong> late`)
+    ? chip('red', 'tasks', 'Open items of mine whose deadline has passed — the sum of the tiles\' "overdue" counts below, plus any with no program. Opens My Tasks.', `⚠ <strong>${w.late}</strong> late`)
     : chip('ok', 'tasks', 'Nothing of mine is past its date. Opens My Tasks.', '✓ nothing late');
   h += w.dueCount
     ? chip('', 'tasks', `My open work dated from today through Saturday ${fmtDate(w.weekEnd)} — the same planned hours the Capacity tab counts (month holds left out). Opens My Tasks.`, `<strong>${w.dueCount}</strong> due · ${fmtQ(w.dueHours)}h`)
@@ -11654,7 +11791,19 @@ function _projCapDropAssign(dateStr) {
   const d = _dragItemData;
   if (!d) return;
   _dragItemData = null;
-  let name = '';
+  let name = '', warned = false;
+  // A drop AFTER the item's deadline sets the work day only — the deadline is
+  // never rewritten by a drag (P7) — and says so, naming the deadline.
+  const _assign = (obj, field) => {
+    const dl = obj[field];
+    if (dl && dateStr > dl) {
+      obj.workDate = dateStr;
+      if (obj.allocMonth) obj.allocMonth = dateStr.slice(0, 7);
+      warned = _afterDueToast('Work', dateStr, dl);
+    } else {
+      _capAssignOne(obj, field, dateStr);
+    }
+  };
   // _capAssignOne owns the work-date/deadline semantics (live deadline kept,
   // pick becomes the work date; dead deadline replaced; workDate + allocMonth
   // kept consistent) — writing due/date directly here left stale workDates.
@@ -11672,7 +11821,7 @@ function _projCapDropAssign(dateStr) {
     const t = tasks.find(t => t.id === d.id);
     if (!t) return;
     if (_recurBlocked(t, 'due')) return;
-    _capAssignOne(t, 'due', dateStr);
+    _assign(t, 'due');
     save('wt_tasks', tasks);
     name = t.name;
   } else if (d.type === 'session') {
@@ -11680,7 +11829,7 @@ function _projCapDropAssign(dateStr) {
     const s = bp && bp.sessions.find(s => s.id === d.id);
     if (!s) return;
     if (_recurBlocked(s, 'date')) return;
-    _capAssignOne(s, 'date', dateStr);
+    _assign(s, 'date');
     save('wt_bigprojs', bigProjs);
     name = s.desc;
   } else if (d.type === 'subtask') {
@@ -11689,7 +11838,7 @@ function _projCapDropAssign(dateStr) {
     const st = s && (s.subtasks || []).find(st => st.id === d.id);
     if (!st) return;
     if (_recurBlocked(st, 'date')) return;
-    _capAssignOne(st, 'date', dateStr);
+    _assign(st, 'date');
     save('wt_bigprojs', bigProjs);
     name = st.desc;
   } else if (d.type === 'block') {
@@ -11700,12 +11849,13 @@ function _projCapDropAssign(dateStr) {
     b.date = dateStr;
     save('wt_tasks', tasks);
     name = b.desc || t.name;
+    warned = _stepAfterDueToast(t, dateStr);
   } else {
     return;
   }
   renderProjects();
   renderTasks();
-  showSyncToast(`Scheduled “${name}” for ${fmtDate(dateStr)}`, 'success');
+  if (!warned) showSyncToast(`Scheduled “${name}” for ${fmtDate(dateStr)}`, 'success');
 }
 
 function _dismissStale(projKey, scId) {
@@ -14393,9 +14543,14 @@ function packIntoFreeDays(totalHours, opts = {}) {
       byDay[c.dateCompleted] = (byDay[c.dateCompleted] || 0) + (c.actualHours || 0);
     }
   });
+  // opts.extraLoad = { date: hours } the caller knows about but plannedItems
+  // can't see yet — the task modal's own dated steps, as currently drafted
+  // (P6: auto-plan double-booked a day the task's own step already filled).
+  Object.entries(opts.extraLoad || {}).forEach(([d, h]) => { byDay[d] = (byDay[d] || 0) + (h || 0); });
   for (let d = from; d <= to && remaining >= 0.25; d = addDays(d, 1)) {
     const dow = new Date(d + 'T00:00:00').getDay();
     if (dow === 0 || dow === 6) continue;
+    if (_ffIsOff(d)) continue;   // time off has no room (same rule as the forward fill)
     const free = Math.floor((tsCapacity - (byDay[d] || 0)) * 4) / 4;
     if (free < 0.25) continue;
     const chunk = Math.min(free, remaining);
@@ -15129,7 +15284,11 @@ function renderTimesheet() {
       const mPlanned = plannedItems(ms, me).filter(p => fProj === 'all' || p.project === fProj);
       const mUsed = mEntries.reduce((a, e) => a + e.actualHours, 0);
       const mPlannedH = mPlanned.reduce((a, p) => a + p.hours, 0);
-      const mTotal = mUsed + mPlannedH;
+      // Forward-looking side only: overdue work placed before the CURRENT
+      // month and still to do rides this month, labelled (P3). Week rows,
+      // day rows and the pay-period view are untouched.
+      const mCarryH = _carryInItems(mKey).filter(p => fProj === 'all' || p.project === fProj).reduce((a, p) => a + p.hours, 0);
+      const mTotal = mUsed + mPlannedH + mCarryH;
       const mCap = workingDays(ms, me) * tsCapacity;
       const mPct = Math.min(Math.round((mTotal / mCap) * 100), 100);
       const mCls = mTotal > mCap ? 'over' : mTotal > mCap * 0.8 ? 'warn' : 'ok';
@@ -15151,7 +15310,7 @@ function renderTimesheet() {
           </div>
           <span style="font-size:10px;color:var(--text3);white-space:nowrap;">${mPct}%</span>
         </div>
-        <span style="font-size:10px;color:var(--text3);">${fmtQ(mUsed)}h logged${mPlannedH > 0 ? ' + ' + fmtQ(mPlannedH) + 'h planned' : ''} / ${mCap.toFixed(0)}h · <span style="color:${mCls === 'over' ? 'var(--danger)' : mCls === 'warn' ? 'var(--warn)' : 'var(--success)'};font-weight:700;">${mStatusText}</span></span>
+        <span style="font-size:10px;color:var(--text3);">${fmtQ(mUsed)}h logged${mPlannedH > 0 ? ' + ' + fmtQ(mPlannedH) + 'h planned' : ''}${mCarryH > 0 ? ` + <span class="carry-in" title="Open work of yours placed before this month and still not done — overdue, carried into this month">${fmtQ(mCarryH)}h overdue carried in</span>` : ''} / ${mCap.toFixed(0)}h · <span style="color:${mCls === 'over' ? 'var(--danger)' : mCls === 'warn' ? 'var(--warn)' : 'var(--success)'};font-weight:700;">${mStatusText}</span></span>
         <span class="ts-month-chevron${isMonthOpen ? ' open' : ''}">›</span>
       `;
       container.appendChild(mRow);
@@ -15600,42 +15759,190 @@ function _ffIsOff(d) { return timeOff.some(r => r.from && r.to && d >= r.from &&
 function _ffDayCap(d) {
   const dow = new Date(d + 'T00:00:00').getDay();
   if (dow === 0 || dow === 6 || _ffIsOff(d)) return 0;
-  return Math.max(0, _ffR4(tsCapacity - (overheadWeekly || 0) / 5));
+  // Rounded DOWN to a quarter hour: rounding to nearest gave 7.5h − 0.6h/day
+  // overhead 7.0h of room instead of 6.75h — a "fits" that does not (P9).
+  return Math.max(0, Math.floor((tsCapacity - (overheadWeekly || 0) / 5) * 4 + 1e-9) / 4);
 }
 function _ffMonthEnd(ym) { const [y, m] = ym.split('-').map(Number); return localDateStr(new Date(y, m, 0)); }
 
-function _ffOverdueFlex(t0) {
+// ── Open work placed before a date (Dec 2026 audit — P2/P3/P8) ──
+// Everything of MINE that is still open and was placed on a day before
+// `cutoff`: exactly the rows plannedItems(cutoff, …) can never return because
+// their day has passed. Built with the SAME expansion as plannedItems
+// (_expandPlanned for plain / work-dated / spread placement, the same step and
+// relay-leg rules), only on the other side of the cutoff, so the two never
+// overlap and nothing is counted twice. One row per placed piece:
+//   { root, key, id, name, project, subCode, date, hours, deadline, _src, … }
+// root = the item a person thinks of (task / session / subtask / leg) — used to
+// count "late" once per item; key = the forward-fill row (a step is its own
+// row so it keeps its own deadline). Left out on purpose: missed occurrences
+// of recurring items (⏩ catch-up resolves those), past month holds (the holds
+// board), anything delegated entirely to others, archived programs, and
+// anything done. Read-only.
+function _openWorkBefore(cutoff) {
   const out = [];
+  const lo = '0000-01-01', hi = addDays(cutoff, -1);
   const mine = del => { const d = normDelegated(del); return !d.length || d.includes('Me'); };
+  const expand = (meta, hours, deadline, workDate, spread) => {
+    const rows = [];
+    _expandPlanned(rows, {}, hours, deadline || null, workDate || null, !!spread, lo, hi);
+    rows.forEach(r => { if (r.hours > 0) out.push(Object.assign({}, meta, { date: r.date, hours: r.hours, deadline: deadline || workDate || r.date, _spread: !!r._spread })); });
+  };
   tasks.forEach(t => {
-    if (t.completed || t.recurrence || !mine(t.delegatedTo) || isProjArchived(t.project)) return;
-    const eff = t.workDate || t.due;
-    if (!eff || eff >= t0 || (t.workSpread && t.workDate)) return;
-    const rem = _ownPlannedHours(t);
-    if (rem < 0.25) return;
-    out.push({ id: t.id, name: t.name, project: t.project, subCode: t.subCode || '', hours: rem, _src: 'task', deadline: t.due || t0 });
+    if (t.completed || t.recurrence || isProjArchived(t.project)) return;
+    const base = { root: t.id, id: t.id, key: t.id, name: t.name, project: t.project, subCode: t.subCode || '', _src: 'task' };
+    if (mine(t.delegatedTo)) {
+      const rem = _ownPlannedHours(t);
+      if (!((t.blocks || []).length && rem <= 0)) expand(base, rem, t.due, t.workDate, t.workSpread);
+      (t.blocks || []).forEach(b => {
+        if (b.done || _stepTheirs(b) || !b.date || !(b.hours >= 0.25) || b.date >= cutoff) return;
+        out.push(Object.assign({}, base, { key: t.id + '_' + b.id, name: t.name + (b.desc ? ' — ' + b.desc : ''), date: b.date, hours: b.hours, deadline: b.date, _src: 'step', _block: true }));
+      });
+    } else {
+      // My step inside a task handed to others (Math invariant #13) — planned
+      // on its own date, else on the task's, exactly as plannedItems does.
+      (t.blocks || []).forEach(b => {
+        if (b.done || !_stepWho(b).includes('Me') || !(b.hours >= 0.25)) return;
+        const d = b.date || t.workDate || t.due;
+        if (!d || d >= cutoff) return;
+        out.push(Object.assign({}, base, { key: t.id + '_' + b.id, name: t.name + (b.desc ? ' — ' + b.desc : ''), date: d, hours: b.hours, deadline: b.date || t.due || d, _src: 'step', _block: true }));
+      });
+    }
   });
   bigProjs.forEach(bp => {
     if (isProjArchived(bp.project)) return;
     (bp.sessions || []).forEach(sess => {
+      if (sess.done || !mine(sess.delegatedTo)) return;
       const ssc = sess.subCode || bp.defaultSubCode || '';
-      if (!sess.done && !sess.recurrence && mine(sess.delegatedTo)) {
-        const eff = sess.workDate || sess.date;
-        if (eff && eff < t0 && !(sess.workSpread && sess.workDate)) {
-          const rem = _ownPlannedHours(sess);
-          if (rem >= 0.25) out.push({ id: sess.id, name: sess.desc, project: bp.project, subCode: ssc, hours: rem, _src: 'session', _projId: bp.id, deadline: sess.date || t0 });
-        }
+      if (!sess.recurrence) {
+        const rem = _ownPlannedHours(sess);
+        if (!((sess.subtasks || []).length && rem <= 0)) expand({ root: sess.id, id: sess.id, key: sess.id, name: sess.desc, project: bp.project, subCode: ssc, _src: 'session', _projId: bp.id }, rem, sess.date, sess.workDate, sess.workSpread);
       }
       (sess.subtasks || []).forEach(st => {
         if (st.done || st.recurrence || !mine(st.delegatedTo)) return;
-        const eff = st.workDate || st.date;
-        if (!eff || eff >= t0 || (st.workSpread && st.workDate)) return;
-        const h = st.hours || 0; if (h < 0.25) return;
-        out.push({ id: st.id, name: st.desc, project: bp.project, subCode: st.subCode || ssc, hours: h, _src: 'subtask', _projId: bp.id, _sessionId: sess.id, deadline: st.date || t0 });
+        expand({ root: st.id, id: st.id, key: st.id, name: st.desc, project: bp.project, subCode: st.subCode || ssc, _src: 'subtask', _projId: bp.id, _sessionId: sess.id }, st.hours || 0, st.date, st.workDate, st.workSpread);
       });
     });
   });
+  // Future Me legs of in-flight relays whose stage date has passed (the same
+  // legs plannedItems emits as _relayFuture rows, on the other side of today).
+  teamItems.forEach(ti => {
+    if (!_isRelay(ti) || _relayDone(ti) || isProjArchived(ti.project)) return;
+    const cur = relayIdx(ti);
+    ti.relay.forEach((st, i) => {
+      if (i <= cur || st.who !== 'Me') return;
+      const h = Number(st.est) || 0, date = st.due || ti.due || '';
+      if (h <= 0 || !date || date >= cutoff) return;
+      const id = ti.id + '_leg_' + (st.id || i);
+      out.push({ root: id, id, key: id, name: `${RELAY_KINDS[st.kind]?.label || 'Leg'} — ${ti.name}`, project: ti.project || 'overhead', subCode: ti.subCode || '',
+        date, hours: h, deadline: date, _src: 'relayleg', _relayFuture: true, _teamId: ti.id });
+    });
+  });
   return out;
+}
+
+// ── "Late": ONE definition (Dec 2026 audit — P8) ──
+// An open item of mine is late when its DEADLINE has passed — the due date
+// (a work date only when there is no due date). A passed work date in front
+// of a live deadline is not late: the forward fill re-places that work up to
+// its deadline. Also late: one of my open steps whose date has passed, my
+// step inside a task handed to others once its date passed, a future relay
+// leg of mine whose stage date passed, and a recurring task with a missed,
+// unresolved occurrence (⏩ catch-up). Each item counts once however many of
+// its steps are late. The ⌂ Dash tiles (_projSignals.overdue), the "This
+// week" strip and the forward fill's "overdue" rows all read this rule, so
+// they cannot disagree. Read-only. Returns [{ root, project, subCode, name, date }].
+function _lateWork(t0) {
+  t0 = t0 || today();
+  const out = new Map();
+  const add = (root, project, subCode, name, date) => {
+    const e = out.get(root);
+    if (!e || date < e.date) out.set(root, { root, project: project || '', subCode: subCode || '', name, date });
+  };
+  const mine = del => { const d = normDelegated(del); return !d.length || d.includes('Me'); };
+  tasks.forEach(t => {
+    if (t.completed) return;
+    if (!mine(t.delegatedTo)) {
+      // my step inside a task handed to others
+      if (!t.recurrence) (t.blocks || []).forEach(b => {
+        if (b.done || !_stepWho(b).includes('Me')) return;
+        const d = b.date || t.due || t.workDate;
+        if (d && d < t0) add(t.id, t.project, t.subCode, t.name, d);
+      });
+      return;
+    }
+    if (t.recurrence) {
+      if (t.due) { const m = _recurMissedDates(t); if (m.length) add(t.id, t.project, t.subCode, t.name, (t.recurrence.overrides || {})[m[0]] || m[0]); }
+      return;
+    }
+    const dl = t.due || t.workDate;
+    if (dl && dl < t0) add(t.id, t.project, t.subCode, t.name, dl);
+    (t.blocks || []).forEach(b => {
+      if (!b.done && !_stepTheirs(b) && b.date && b.date < t0) add(t.id, t.project, t.subCode, t.name, b.date);
+    });
+  });
+  bigProjs.forEach(bp => {
+    (bp.sessions || []).forEach(sess => {
+      const ssc = sess.subCode || bp.defaultSubCode || '';
+      if (!sess.done && mine(sess.delegatedTo)) {
+        const dl = sess.recurrence ? ((sess.recurrence.overrides || {})[sess.date] || sess.date) : (sess.date || sess.workDate);
+        if (dl && dl < t0) add(sess.id, bp.project, ssc, sess.desc, dl);
+      }
+      (sess.subtasks || []).forEach(st => {
+        if (st.done || !mine(st.delegatedTo)) return;
+        const dl = st.recurrence ? ((st.recurrence.overrides || {})[st.date] || st.date) : (st.date || st.workDate);
+        if (dl && dl < t0) add(st.id, bp.project, st.subCode || ssc, st.desc, dl);
+      });
+    });
+  });
+  // Future relay legs of mine whose stage date has passed.
+  _openWorkBefore(t0).forEach(p => { if (p._src === 'relayleg' && p.deadline < t0) add(p.root, p.project, p.subCode, p.name, p.deadline); });
+  return [...out.values()];
+}
+
+// The forward fill's view of _openWorkBefore(today): one flexible row per item
+// (a spread task's passed day-shares add up into one row), deadline = its own
+// deadline. forwardFill turns a passed deadline into "due today, overdue".
+function _ffOverdueFlex(t0) {
+  const by = new Map();
+  _openWorkBefore(t0).forEach(p => {
+    let e = by.get(p.key);
+    if (!e) by.set(p.key, e = { id: p.id, key: p.key, root: p.root, name: p.name, project: p.project, subCode: p.subCode || '', hours: 0, _src: p._src,
+      _projId: p._projId, _sessionId: p._sessionId, _teamId: p._teamId, relay: !!p._relayFuture, deadline: p.deadline });
+    e.hours += p.hours;
+  });
+  return [...by.values()].filter(e => _ffR4(e.hours) >= 0.25);
+}
+// Current-month "overdue, still to do" (P3): open work of mine placed before
+// the first of the CURRENT month — counted in no month by plannedItems, so the
+// current month carries it, always labelled as overdue carried in, never
+// folded silently into "planned". Every other month gets none. Work placed on
+// a passed day of THIS month is already in the month's planned figure.
+function _carryInItems(ym) {
+  const t0 = today();
+  if (!ym || ym !== t0.slice(0, 7)) return [];
+  const ck = 'carry|' + ym + '|' + t0;
+  if (!_plannedItemsCache[ck]) _plannedItemsCache[ck] = _openWorkBefore(ym + '-01');
+  return _plannedItemsCache[ck];
+}
+// The carry-in as display rows (one per item; a spread task's passed shares
+// add up), named "⏰ Overdue …" so a drill-down never shows it as planned.
+// Steps keep the ▣ block identity so ✓ / Move act on the step.
+function _carryInRows(ym) {
+  const by = new Map();
+  _carryInItems(ym).forEach(p => {
+    let e = by.get(p.key);
+    if (!e) {
+      const step = p._src === 'step';
+      by.set(p.key, e = Object.assign({}, p, { id: p.key, _src: step ? 'task' : p._src, _block: step, _spread: false, hours: 0, _carryIn: true, _planned: true,
+        name: `⏰ Overdue since ${fmtDate(p.date)}: ${p.name}` }));
+    }
+    e.hours += p.hours;
+  });
+  return [...by.values()];
+}
+function _carryInHours(ym, projKey, scId) {
+  return _carryInItems(ym).reduce((a, p) => a + ((projKey == null || p.project === projKey) && (scId == null || (p.subCode || '') === (scId || '')) ? p.hours : 0), 0);
 }
 // opts.extra = one synthetic flexible item (the what-if). opts.horizonDays default 182.
 function forwardFill(opts = {}) {
@@ -15670,8 +15977,8 @@ function forwardFill(opts = {}) {
   // tools' job, never re-placed here.
   _ffOverdueFlex(t0).forEach(p => {
     const late = p.deadline < t0;
-    flex.push({ key: p.id, id: p.id, name: p.name, hours: _ffR4(p.hours), src: p._src, project: p.project, subCode: p.subCode || '',
-      projId: p._projId, sessionId: p._sessionId, earliest: t0, deadline: late ? t0 : p.deadline, overdue: late, hold: false, relay: false });
+    flex.push({ key: p.key, id: p.id, root: p.root, name: p.name, hours: _ffR4(p.hours), src: p._src, project: p.project, subCode: p.subCode || '',
+      projId: p._projId, sessionId: p._sessionId, teamId: p._teamId, earliest: t0, deadline: late ? t0 : p.deadline, overdue: late, hold: false, relay: !!p.relay });
   });
   allTsEntries().forEach(e => { if (e.date === t0) fixed[t0] = (fixed[t0] || 0) + (e.actualHours || 0); });
   if (opts.extra) flex.push(Object.assign({ earliest: t0, overdue: false, hold: false, relay: false, src: 'whatif' }, opts.extra));
@@ -15751,7 +16058,7 @@ function _ffWhatIfAnswerHtml(w) {
 function _ffBasisText() {
   const off = timeOff.filter(r => r.to >= today()).sort((a, b) => a.from.localeCompare(b.from));
   const offTxt = off.length ? off.slice(0, 3).map(r => `${fmtDate(r.from)}${r.to !== r.from ? '–' + fmtDate(r.to) : ''}${r.label ? ' ' + escHtml(r.label) : ''}`).join(', ') + (off.length > 3 ? ` +${off.length - 3}` : '') : 'none set';
-  return `Room per day: <strong>${fmtQ(tsCapacity)}h</strong>${overheadWeekly ? ` − ${fmtQ(overheadWeekly)}h/wk overhead = <strong>${fmtQ(_ffDayCap(addDays(today(), 7)) || _ffR4(tsCapacity - overheadWeekly / 5))}h</strong>` : ''} · time off: ${offTxt}`;
+  return `Room per day: <strong>${fmtQ(tsCapacity)}h</strong>${overheadWeekly ? ` − ${fmtQ(overheadWeekly)}h/wk overhead = <strong>${fmtQ(Math.max(0, _ffDayCap(addDays(today(), 7)) || Math.floor((tsCapacity - overheadWeekly / 5) * 4 + 1e-9) / 4))}h</strong>${overheadWeekly / 5 >= tsCapacity ? ' (overhead fills every day — no room left for dated work)' : ''}` : ''} · time off: ${offTxt}`;
 }
 function _renderForwardFill() {
   const card = document.createElement('div');
@@ -15778,7 +16085,8 @@ function _renderForwardFill() {
     <input type="number" id="ffHours" step="0.25" min="0.25" placeholder="hours" value="${_ffLastWhatIf ? _ffLastWhatIf.hours : ''}"> h
     <span>by</span> <input type="date" id="ffBy" value="${_ffLastWhatIf ? escHtml(_ffLastWhatIf.by || '') : ''}">
     <button type="submit" class="btn primary" style="font-size:11px;padding:4px 10px;">Check</button>
-    ${w ? `<span class="ff-answer">${_ffWhatIfAnswerHtml(w)}</span>` : '<span class="ff-answer quiet">"Do you have time for 6h by the 2nd?" — answer it here before you say yes.</span>'}
+    ${w ? `<span class="ff-answer">${_ffWhatIfAnswerHtml(w)}${_ffLastWhatIf && Math.abs(_ffLastWhatIf.hours - w.hours) > 1e-9 ? ` <span class="quiet">(${+(+_ffLastWhatIf.hours).toFixed(2)}h counted as ${fmtQ(w.hours)}h — plans run in quarter hours)</span>` : ''}</span>`
+      : _ffLastWhatIf ? `<span class="ff-answer">Under a quarter hour — too small to plan; it fits on any working day with room.</span>` : '<span class="ff-answer quiet">"Do you have time for 6h by the 2nd?" — answer it here before you say yes.</span>'}
   </form>
   <div class="ff-basis">${_ffBasisText()} <button class="btn" onclick="openTimeOffModal()" style="font-size:10px;padding:2px 8px;">✎ time off &amp; overhead</button></div>`;
   if (_ffOpen) html += _ffDetailsHtml(ff);
@@ -15943,7 +16251,7 @@ function renderCapacity() {
   // Rolling 12 months from the current month (or a later window via ›).
   // Each month's figures are computed exactly as before; only which months
   // are listed changed, and the summary sums over exactly these rows.
-  let totalLogged = 0, totalPlanned = 0, totalCap = 0;
+  let totalLogged = 0, totalPlanned = 0, totalCarry = 0, totalCap = 0;
 
   for (const ym of winMonths) {
     const [yy, mm] = ym.split('-').map(Number);
@@ -15954,7 +16262,11 @@ function renderCapacity() {
     const planned = plannedItems(ms, me);
     const logged = entries.reduce((a, e) => a + e.actualHours, 0);
     const plannedH = planned.reduce((a, p) => a + p.hours, 0);
-    const total = logged + plannedH;
+    // Current month only: open work of mine placed before this month, still
+    // to do (P3). Its own labelled figure — plannedItems stays windowed.
+    const carryItems = _carryInItems(ym);
+    const carryH = carryItems.reduce((a, p) => a + p.hours, 0);
+    const total = logged + plannedH + carryH;
     const cap = workingDays(ms, me) * tsCapacity;
     const pct = cap > 0 ? Math.min(Math.round((total / cap) * 100), 100) : 0;
     const cls = total > cap ? 'over' : total > cap * 0.8 ? 'warn' : 'ok';
@@ -15965,6 +16277,7 @@ function renderCapacity() {
 
     totalLogged += logged;
     totalPlanned += plannedH;
+    totalCarry += carryH;
     totalCap += cap;
 
     const row = document.createElement('div');
@@ -15984,7 +16297,7 @@ function renderCapacity() {
         <span style="font-size:10px;color:var(--text3);white-space:nowrap;">${pct}%</span>
       </div>
       <span style="font-size:10px;color:var(--text3);">
-        ${logged > 0 ? fmtQ(logged) + 'h logged' : ''}${logged > 0 && plannedH > 0 ? ' + ' : ''}${plannedH > 0 ? fmtQ(plannedH) + 'h planned' : ''}${total === 0 ? 'No items' : ''}
+        ${logged > 0 ? fmtQ(logged) + 'h logged' : ''}${logged > 0 && plannedH > 0 ? ' + ' : ''}${plannedH > 0 ? fmtQ(plannedH) + 'h planned' : ''}${carryH > 0 ? `${logged > 0 || plannedH > 0 ? ' + ' : ''}<span class="carry-in" title="Open work of yours placed before this month and still not done — overdue, carried into this month">${fmtQ(carryH)}h overdue carried in</span>` : ''}${total === 0 ? 'No items' : ''}
         / ${cap.toFixed(0)}h
         · <span style="color:${statusColor};font-weight:700;">${statusText}</span>
       </span>
@@ -15993,20 +16306,21 @@ function renderCapacity() {
     container.appendChild(row);
 
     if (isExpanded) {
-      _renderCapMonthDetail(container, ym, ms, me, entries, planned, cap);
+      _renderCapMonthDetail(container, ym, ms, me, entries, planned.concat(_carryInRows(ym)), cap);
     }
   }
 
   // Window summary — totals over exactly the 12 months listed above
   const summaryEl = document.createElement('div');
   summaryEl.className = 'cap-summary';
-  const yearTotal = totalLogged + totalPlanned;
+  const yearTotal = totalLogged + totalPlanned + totalCarry;
   const yearPct = totalCap > 0 ? Math.round((yearTotal / totalCap) * 100) : 0;
   const yearFree = Math.max(totalCap - yearTotal, 0);
   summaryEl.innerHTML = `
     <span class="cap-summary-window">${winLabel}</span>
     <span><strong>${fmtQ(totalLogged)}h</strong> logged so far</span>
-    <span><strong>${fmtQ(totalPlanned)}h</strong> planned</span>
+    <span><strong>${fmtQ(totalPlanned)}h</strong> planned</span>${totalCarry > 0 ? `
+    <span class="carry-in"><strong>${fmtQ(totalCarry)}h</strong> overdue carried in</span>` : ''}
     <span><strong>${fmtQ(yearTotal)}h</strong> committed · ${yearPct}% of <strong>${totalCap.toFixed(0)}h</strong> capacity</span>
     <span style="color:${yearFree > 0 ? 'var(--success)' : 'var(--danger)'};font-weight:600;">${fmtQ(yearFree)}h free</span>
   `;
@@ -16226,6 +16540,7 @@ function findNextFitDay(needHours, opts = {}) {
     const dow = new Date(d + 'T00:00:00').getDay();
     const isWknd = dow === 0 || dow === 6;
     if (isWknd && !opts.allowWeekends) continue;
+    if (_ffIsOff(d)) continue;   // time off has no room (same rule as the forward fill)
     if (tsCapacity - (byDay[d] || 0) >= need) return d;
   }
   return null;
@@ -16750,7 +17065,9 @@ function _renderCapItemList(container, projKey, ym, data) {
     // Legend
     let legendParts = [];
     if (logged > 0) legendParts.push(`<span><span class="dot" style="background:var(--success);"></span>${fmtQ(logged)}h logged</span>`);
-    if (plannedH > 0) legendParts.push(`<span><span class="dot" style="background:var(--accent);"></span>${fmtQ(plannedH)}h planned</span>`);
+    const carryH = items.reduce((s, i) => s + (i._carryIn ? (i.hours || 0) : 0), 0);   // overdue carried in (P3)
+    if (plannedH - carryH > 0.001) legendParts.push(`<span><span class="dot" style="background:var(--accent);"></span>${fmtQ(plannedH - carryH)}h planned</span>`);
+    if (carryH > 0) legendParts.push(`<span class="carry-in"><span class="dot" style="background:var(--warn);"></span>${fmtQ(carryH)}h overdue carried in</span>`);
     if (allocated > 0) legendParts.push(`<span style="color:var(--text2);">${allocated}h allocated</span>`);
     legendParts.push(statusHtml);
 
@@ -16891,6 +17208,16 @@ function capMoveItem(type, ...ids) {
   }
   const newMonth = prompt('Move to which month? (YYYY-MM)', '');
   if (!newMonth || !/^\d{4}-\d{2}$/.test(newMonth)) return;
+  // Scheduling looks forward (P7): a month that has already ended would make
+  // the item overdue the moment it lands.
+  const _curYM = today().slice(0, 7);
+  if (newMonth < _curYM) {
+    showSyncToast(`${newMonth} has already passed — pick this month or a later one.`, 'warn');
+    return;
+  }
+  // The 15th of the current month may already be behind us: land on today
+  // instead of a passed day.
+  const _mvDate = () => { const d = adjustToWeekday(newMonth + '-15'); return d < today() ? today() : d; };
 
   if (type === 'task') {
     const t = tasks.find(t => t.id === ids[0]);
@@ -16899,7 +17226,7 @@ function capMoveItem(type, ...ids) {
     // (weekday-adjusted — a Sat/Sun 15th would show weekend load the
     // packer would never create)
     if (t.due) {
-      t.due = adjustToWeekday(newMonth + '-15');
+      t.due = _mvDate();
     }
     // Placement everywhere is workDate || due — a stale work date would keep
     // the hours planned in the old month despite the move.
@@ -16911,7 +17238,7 @@ function capMoveItem(type, ...ids) {
     if (!proj) return;
     const s = proj.sessions.find(s => s.id === ids[1]);
     if (!s) return;
-    if (s.date) s.date = adjustToWeekday(newMonth + '-15');
+    if (s.date) s.date = _mvDate();
     s.workDate = null;
     s.allocMonth = newMonth;
     save('wt_bigprojs', bigProjs);
@@ -16922,7 +17249,7 @@ function capMoveItem(type, ...ids) {
     if (!s) return;
     const st = (s.subtasks || []).find(st => st.id === ids[2]);
     if (!st) return;
-    if (st.date) st.date = adjustToWeekday(newMonth + '-15');
+    if (st.date) st.date = _mvDate();
     st.workDate = null;
     st.allocMonth = newMonth;
     save('wt_bigprojs', bigProjs);
@@ -16931,11 +17258,10 @@ function capMoveItem(type, ...ids) {
     const t = tasks.find(t => t.id === ids[0]);
     const b = t && (t.blocks || []).find(b => b.id === ids[1]);
     if (!b || b.done) return;
-    b.date = adjustToWeekday(newMonth + '-15');
+    b.date = _mvDate();
     save('wt_tasks', tasks);
     renderCapacity();
-    const late = t.due && b.date > t.due;
-    showSyncToast(late ? `Block moved to ${newMonth} — after the deadline, ⚑ flagged red.` : `Block moved to ${newMonth}`, late ? 'warn' : 'success');
+    if (!_stepAfterDueToast(t, b.date)) showSyncToast(`Step moved to ${fmtDate(b.date)}`, 'success');
     return;
   }
   renderCapacity();
@@ -17088,6 +17414,11 @@ function allocGetAllProjectPlanned(projKey, yearMonth) {
     return sum + (i.hours || 0);
   }, 0);
 }
+
+// Overdue work carried into the CURRENT month (0 for every other month) —
+// kept apart from "planned" so every screen can label it (see _carryInItems).
+function allocGetCarryIn(projKey, scId, yearMonth) { return _carryInHours(yearMonth, projKey, scId || ''); }
+function allocGetAllProjectCarryIn(projKey, yearMonth) { return _carryInHours(yearMonth, projKey, null); }
 
 function allocKey(projKey, scId, ym) {
   return projKey + '|' + (scId || '') + '|' + ym;
@@ -19669,8 +20000,11 @@ function allocSummaryCell(allocated, planned, actual, onclick, extraCls) {
   return html;
 }
 
-function allocDualBars(allocated, planned, actual) {
+function allocDualBars(allocated, planned, actual, carry) {
   let html = '';
+  // Current month only: overdue work placed before this month, still to do —
+  // its own labelled line, never folded into "planned" (P3).
+  if (carry > 0) html += `<div class="alloc-planned-label carry-in" title="Open work placed before this month and not done yet — overdue, carried into this month">+${fmtQ(carry)}h overdue</div>`;
   if (planned > 0) {
     const pPct = allocated > 0 ? Math.min(Math.round((planned / allocated) * 100), 100) : 100;
     const overPlan = allocated > 0 && planned > allocated;
@@ -19707,12 +20041,14 @@ function _allocProjMonthTotals(projKey, proj, ym) {
   return {
     alloc,
     actual: allocGetAllProjectActuals(projKey, ym),
-    planned: allocGetAllProjectPlanned(projKey, ym)
+    planned: allocGetAllProjectPlanned(projKey, ym),
+    // overdue work carried into the current month — shown on its own (P3)
+    carry: allocGetAllProjectCarryIn(projKey, ym)
   };
 }
 
 function _allocReconShift(d) {
-  if (_allocReconM == null) _allocReconM = new Date().getMonth() + 1;
+  if (_allocReconM == null) _allocReconM = +today().slice(5, 7);
   _allocReconM += d;
   if (_allocReconM < 1) { _allocReconM = 12; allocYear--; }
   if (_allocReconM > 12) { _allocReconM = 1; allocYear++; }
@@ -19720,14 +20056,14 @@ function _allocReconShift(d) {
 }
 
 function _allocReconToday() {
-  allocYear = new Date().getFullYear();
-  _allocReconM = new Date().getMonth() + 1;
+  allocYear = +today().slice(0, 4);
+  _allocReconM = +today().slice(5, 7);
   renderAllocations();
 }
 
 function _renderAllocReconcile(grid, projEntries) {
-  const curY = new Date().getFullYear();
-  const curM = new Date().getMonth() + 1;
+  const curY = +today().slice(0, 4);
+  const curM = +today().slice(5, 7);
   if (_allocReconM == null) _allocReconM = allocYear === curY ? curM : 1;
   const ym = `${allocYear}-${String(_allocReconM).padStart(2, '0')}`;
 
@@ -19738,7 +20074,7 @@ function _renderAllocReconcile(grid, projEntries) {
   let hiddenCount = 0, totAlloc = 0, totCommitted = 0, attention = 0;
   projEntries.forEach(([projKey, proj]) => {
     const t = _allocProjMonthTotals(projKey, proj, ym);
-    const committed = t.actual + t.planned;
+    const committed = t.actual + t.planned + t.carry;
     if (t.alloc === 0 && committed === 0) { hiddenCount++; return; }
     totAlloc += t.alloc;
     totCommitted += committed;
@@ -19781,7 +20117,7 @@ function _renderAllocReconcile(grid, projEntries) {
   }
 
   html += `<div class="alloc-recon-summary">
-    <strong>${fmtQ(totCommitted)}h</strong> committed (logged + planned) of <strong>${totAlloc}h</strong> budgeted
+    <strong>${fmtQ(totCommitted)}h</strong> committed (logged + planned${rows.some(r => r.t.carry) ? ' + overdue carried in' : ''}) of <strong>${totAlloc}h</strong> budgeted
     · ${attention > 0
       ? `<span style="color:var(--warn);font-weight:600;">${attention} project${attention === 1 ? '' : 's'} need${attention === 1 ? 's' : ''} attention</span>`
       : `<span style="color:var(--success);font-weight:600;">everything lines up ✓</span>`}
@@ -19793,16 +20129,16 @@ function _renderAllocReconcile(grid, projEntries) {
     const tickPct = t.alloc > 0 ? Math.min((t.alloc / scale) * 100, 100) : null;
     const codeStr = r.proj.billingCode ? ` <span class="code">${escHtml(r.proj.billingCode)}</span>` : '';
     const tip = `${escHtml(r.proj.label)} — ${MONTH_NAMES[_allocReconM - 1]}: ` +
-      `${fmtQ(t.actual)}h logged, ${fmtQ(t.planned)}h planned, ${t.alloc}h budgeted. Click for task breakdown.`;
+      `${fmtQ(t.actual)}h logged, ${fmtQ(t.planned)}h planned${t.carry ? `, ${fmtQ(t.carry)}h overdue from before this month still to do` : ''}, ${t.alloc}h budgeted. Click for task breakdown.`;
     // Exact calc widths keep the committed edge honest against the budget
     // tick; the 2px surface gap between segments comes out of planned's width.
     const pctL = (t.actual / scale) * 100;
-    const pctP = (t.planned / scale) * 100;
+    const pctP = ((t.planned + t.carry) / scale) * 100;
     let segs = '';
     if (t.actual > 0) {
-      segs += `<div class="alloc-recon-seg-logged${t.planned > 0 ? '' : ' last'}" style="width:${pctL}%;"></div>`;
+      segs += `<div class="alloc-recon-seg-logged${t.planned + t.carry > 0 ? '' : ' last'}" style="width:${pctL}%;"></div>`;
     }
-    if (t.planned > 0) {
+    if (t.planned + t.carry > 0) {
       const w = t.actual > 0 ? `calc(${pctP}% - 2px);margin-left:2px` : `${pctP}%`;
       segs += `<div class="alloc-recon-seg-planned last" style="width:${w};"></div>`;
     }
@@ -19812,7 +20148,7 @@ function _renderAllocReconcile(grid, projEntries) {
         <div class="alloc-recon-track">${segs}</div>
         ${tickPct !== null ? `<div class="alloc-recon-tick" style="left:calc(${tickPct}% - 1px);"></div>` : ''}
       </div>
-      <div class="alloc-recon-nums">${fmtQ(t.actual)}h logged <span class="muted">+</span> ${fmtQ(t.planned)}h planned <span class="muted">/ ${t.alloc > 0 ? t.alloc + 'h budget' : 'no budget'}</span></div>
+      <div class="alloc-recon-nums">${fmtQ(t.actual)}h logged <span class="muted">+</span> ${fmtQ(t.planned)}h planned${t.carry ? ` <span class="muted">+</span> <span class="carry-in">${fmtQ(t.carry)}h overdue</span>` : ''} <span class="muted">/ ${t.alloc > 0 ? t.alloc + 'h budget' : 'no budget'}</span></div>
       <span class="alloc-recon-chip ${r.chipCls}">${r.chip}</span>
     </div>`;
   });
@@ -20200,7 +20536,7 @@ function renderAllocations() {
         } else {
           html += `<div style="font-weight:600;font-size:11px;">${projAlloc > 0 ? projAlloc + 'h' : '—'}</div>`;
         }
-        html += allocDualBars(projAlloc, projPlanned, projActual);
+        html += allocDualBars(projAlloc, projPlanned, projActual, allocGetAllProjectCarryIn(projKey, m.ym));
         html += `</td>`;
       }
     });
@@ -20245,7 +20581,7 @@ function renderAllocations() {
                         onchange="allocSet('${projKey}','${sc.id}','${m.ym}',this.value)" onclick="event.stopPropagation()" onmousedown="event.stopPropagation()"
                         title="Allocated hours for ${escHtml(fullCode)} in ${m.label}">`;
             }
-            html += allocDualBars(allocated, planned, actual);
+            html += allocDualBars(allocated, planned, actual, allocGetCarryIn(projKey, sc.id, m.ym));
           } else {
             html += `<td class="alloc-cell ${mCls(m.ym)}">`;
             if (actual > 0) {
@@ -20331,8 +20667,10 @@ function _monthBookedPct(ym) {
   const logged = completed.reduce((a, c) =>
     a + (((c.dateCompleted || '').slice(0, 7) === ym) ? (c.actualHours || 0) : 0), 0);
   const plannedH = _getPlannedForMonth(ym).reduce((a, p) => a + (p.hours || 0), 0);
+  // + overdue work carried into the current month (0 for any other month)
+  const carryH = _carryInHours(ym, null, null);
   const cap = workingDays(ms, me) * tsCapacity;
-  return cap > 0 ? Math.round(((logged + plannedH) / cap) * 100) : 0;
+  return cap > 0 ? Math.round(((logged + plannedH + carryH) / cap) * 100) : 0;
 }
 
 function updateHeaderMeta() {
@@ -20345,8 +20683,9 @@ function updateHeaderMeta() {
   const curPct = _monthBookedPct(curYM);
   const nextPct = _monthBookedPct(nextYM);
   const mName = ym => MONTH_NAMES[+ym.slice(5) - 1];
-  el.textContent = `${active} tasks · ${urgent} urgent · booked: ${mName(curYM)} ${curPct}% / ${mName(nextYM)} ${nextPct}%`;
-  el.title = 'Booked = logged + planned hours vs capacity (weekdays × h/day). See the Capacity tab for the full picture.';
+  const carryH = _carryInHours(curYM, null, null);
+  el.textContent = `${active} tasks · ${urgent} urgent · booked: ${mName(curYM)} ${curPct}%${carryH > 0 ? ` (incl. ${fmtQ(carryH)}h overdue)` : ''} / ${mName(nextYM)} ${nextPct}%`;
+  el.title = 'Booked = logged + planned hours vs capacity (weekdays × h/day)' + (carryH > 0 ? `; this month also carries ${fmtQ(carryH)}h of overdue work placed before it and still to do` : '') + '. See the Capacity tab for the full picture.';
 }
 
 // =============================================
