@@ -3445,6 +3445,12 @@ if (typeof XLSX === 'undefined') {
       </div>
     </div>
 
+    <!-- Non-default server warning (X4): filled by _renderSbWarning() -->
+    <div id="authSbWarning" role="alert" style="display:none;background:#fef2f2;border:1px solid #fca5a5;color:#7f1d1d;border-radius:8px;padding:10px 12px;margin-bottom:14px;font-size:12px;line-height:1.45;">
+      <div id="authSbWarningText"></div>
+      <button type="button" class="btn" onclick="sbResetToDefault()" style="margin-top:8px;font-size:11px;padding:4px 10px;">Use the built-in server</button>
+    </div>
+
     <div id="authError" class="auth-error" style="display:none;"></div>
     <div id="authSuccess" class="auth-success" style="display:none;"></div>
 
@@ -4852,6 +4858,98 @@ if (typeof XLSX === 'undefined') {
 </div><!-- /appWrapper -->
 
 <script>
+// ── Recovery screen (Dec 2026 audit F1) ──
+// Self-contained on purpose (its own small script, no app helpers): it must
+// work even when the main script failed part-way. Shown when initApp throws,
+// or when an uncaught error during start-up leaves neither the app nor the
+// sign-in screen on screen — never a blank page with no way back.
+window._wtBootDone = false;
+function _wtRawStoreDump() {
+  const out = {};
+  for (let i = 0; i < localStorage.length; i++) {
+    const k = localStorage.key(i);
+    // Everything the app stores, except the device-local API secret.
+    if (!k || k === 'wt_api_key' || !(k.startsWith('wt_') || k.startsWith('_ts_'))) continue;
+    out[k] = localStorage.getItem(k);
+  }
+  return out;
+}
+function _wtShowRecovery(err) {
+  let el = document.getElementById('wtRecovery');
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'wtRecovery';
+    el.setAttribute('role', 'alertdialog');
+    el.style.cssText = 'position:fixed;inset:0;z-index:100000;background:#f8fafc;color:#0f172a;display:flex;'
+      + 'align-items:center;justify-content:center;padding:16px;font:14px/1.5 Inter,system-ui,sans-serif;overflow:auto;';
+    const card = document.createElement('div');
+    card.style.cssText = 'max-width:520px;background:#fff;border:1px solid #e2e8f0;border-radius:10px;padding:22px;box-shadow:0 8px 30px rgba(0,0,0,.08);';
+    const h = document.createElement('div');
+    h.style.cssText = 'font-size:18px;font-weight:700;margin-bottom:8px;';
+    h.textContent = 'The app couldn’t start';
+    const p = document.createElement('div');
+    p.textContent = 'Something in the data saved on this device stopped the app from opening. Your data has not been deleted. '
+      + 'You can download everything stored on this device (to keep it safe, or to send it to someone who can help), '
+      + 'or restore a backup file you exported earlier.';
+    const row = document.createElement('div');
+    row.style.cssText = 'display:flex;gap:8px;flex-wrap:wrap;margin-top:16px;';
+    const btnCss = 'font:inherit;padding:8px 14px;border-radius:6px;border:1px solid #cbd5e1;background:#fff;cursor:pointer;';
+    const dl = document.createElement('button');
+    dl.textContent = 'Download stored data';
+    dl.style.cssText = btnCss + 'background:#1d4ed8;color:#fff;border-color:#1d4ed8;';
+    dl.onclick = () => {
+      const blob = new Blob([JSON.stringify(_wtRawStoreDump(), null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url; a.download = 'workload-tracker-stored-data-' + new Date().toISOString().slice(0, 10) + '.json';
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    };
+    const rs = document.createElement('label');
+    rs.textContent = 'Restore a backup…';
+    rs.style.cssText = btnCss;
+    const inp = document.createElement('input');
+    inp.type = 'file'; inp.accept = '.json'; inp.style.display = 'none';
+    inp.onchange = ev => {
+      if (typeof importBackup === 'function') { try { importBackup(ev); return; } catch (e) { /* fall through */ } }
+      msg.textContent = 'Restoring isn’t available because the app itself failed to load. Download your stored data and ask for help.';
+    };
+    rs.appendChild(inp);
+    const again = document.createElement('button');
+    again.textContent = 'Try again';
+    again.style.cssText = btnCss;
+    again.onclick = () => location.reload();
+    row.append(dl, rs, again);
+    const msg = document.createElement('div');
+    msg.id = 'backupStatusRecovery';
+    msg.style.cssText = 'margin-top:10px;font-size:13px;';
+    const det = document.createElement('div');
+    det.id = 'wtRecoveryDetail';
+    det.style.cssText = 'margin-top:14px;font-size:11px;color:#64748b;word-break:break-word;';
+    card.append(h, p, row, msg, det);
+    el.appendChild(card);
+    document.body.appendChild(el);
+  }
+  const det = document.getElementById('wtRecoveryDetail');
+  if (det) det.textContent = err ? 'Technical detail: ' + String((err && err.message) || err).slice(0, 300) : '';
+  el.style.display = 'flex';
+}
+function _wtHideRecovery() {
+  const el = document.getElementById('wtRecovery');
+  if (el) el.style.display = 'none';
+}
+window.addEventListener('error', ev => {
+  if (window._wtBootDone) return;
+  const err = ev.error || ev.message;
+  setTimeout(() => {
+    if (window._wtBootDone) return;
+    const shown = id => { const n = document.getElementById(id); return n && getComputedStyle(n).display !== 'none'; };
+    if (!shown('appWrapper') && !shown('authScreen')) _wtShowRecovery(err);
+  }, 2500);
+});
+</script>
+
+<script>
 // =============================================
 // SUPABASE CONFIG & AUTH
 // =============================================
@@ -4907,12 +5005,23 @@ CREATE TRIGGER on_auth_user_created
 const _DEFAULT_SB_URL  = 'https://cgxqwgdtgxzegneasocx.supabase.co';
 const _DEFAULT_SB_ANON = 'sb_publishable_1Q5p6hoNV8Rv7SE61FT8-Q_CqZBfWIG';
 
+// A server address is accepted only as a plain https:// origin (X4).
+function _validSbUrl(url) {
+  try {
+    const u = new URL(url);
+    return u.protocol === 'https:' && !u.username && !u.password && !!u.hostname;
+  } catch (e) { return false; }
+}
+function _sbHost(url) { try { return new URL(url).hostname; } catch (e) { return String(url || ''); } }
+function _sbIsDefault(cfg) { return !cfg || String(cfg.url).replace(/\/+$/, '') === _DEFAULT_SB_URL; }
+
 function getSupabaseConfig() {
   try {
     const raw = localStorage.getItem('wt_supabase_config');
     if (raw) {
       const cfg = JSON.parse(raw);
-      if (cfg && cfg.url && cfg.anonKey) return cfg;
+      // A stored override that is not https:// is ignored (built-in server used).
+      if (cfg && typeof cfg.url === 'string' && typeof cfg.anonKey === 'string' && cfg.anonKey && _validSbUrl(cfg.url)) return cfg;
     }
   } catch(e) {}
   // Fall back to baked-in defaults
@@ -4924,8 +5033,35 @@ function setSupabaseConfig(url, anonKey) {
   localStorage.setItem('wt_supabase_config', JSON.stringify({ url, anonKey }));
 }
 
+// X4: someone at a shared machine could point the sign-in screen at their own
+// server and collect the owner's password. A non-default server is therefore
+// impossible to miss on the sign-in screen, with a one-click reset.
+function _renderSbWarning() {
+  const box = document.getElementById('authSbWarning');
+  const txt = document.getElementById('authSbWarningText');
+  if (!box || !txt) return;
+  const cfg = getSupabaseConfig();
+  if (_sbIsDefault(cfg)) { box.style.display = 'none'; return; }
+  txt.textContent = '\u26a0 This sign-in screen will send your email and password to ' + _sbHost(cfg.url)
+    + ' \u2014 not the app\u2019s built-in server. If you didn\u2019t set this up yourself, don\u2019t sign in: use the built-in server instead.';
+  box.style.display = '';
+}
+
+function sbResetToDefault() {
+  try { localStorage.removeItem('wt_supabase_config'); } catch (e) {}
+  if (typeof supabase !== 'undefined') {
+    try { _supabase = supabase.createClient(_DEFAULT_SB_URL, _DEFAULT_SB_ANON); } catch (e) { console.warn('Supabase init failed:', e); }
+  }
+  _renderSbWarning();
+  const setup = document.getElementById('authSetupPanel');
+  if (setup) setup.style.display = 'none';
+  const login = document.getElementById('authLoginForm');
+  if (login && typeof supabase !== 'undefined') login.style.display = '';
+}
+
 // Initialize Supabase client (only if configured)
 function initSupabase() {
+  _renderSbWarning();
   const cfg = getSupabaseConfig();
   if (!cfg) return null;
   if (typeof supabase === 'undefined') return null;
@@ -4978,7 +5114,14 @@ async function saveSupabaseConfig() {
   errEl.style.display = 'none';
 
   if (!url || !key) { errEl.textContent = 'Both URL and Anon Key are required.'; errEl.style.display = ''; return; }
-  if (!url.startsWith('https://')) { errEl.textContent = 'URL must start with https://'; errEl.style.display = ''; return; }
+  if (!_validSbUrl(url)) { errEl.textContent = 'URL must start with https://'; errEl.style.display = ''; return; }
+  // Explicit confirmation: this screen is reachable without signing in.
+  if (url !== _DEFAULT_SB_URL && !confirm('From now on, this sign-in screen will send your email and password to '
+      + _sbHost(url) + '.\n\nOnly do this if ' + _sbHost(url) + ' is your own Supabase project. Continue?')) {
+    errEl.textContent = 'Not changed \u2014 still using ' + _sbHost((getSupabaseConfig() || {}).url) + '.';
+    errEl.style.display = '';
+    return;
+  }
 
   // Test the connection
   try {
@@ -4998,6 +5141,7 @@ async function saveSupabaseConfig() {
   document.getElementById('authSetupPanel').style.display = 'none';
   document.getElementById('authLoginForm').style.display = '';
   document.getElementById('authReconfigLink').style.display = '';
+  _renderSbWarning();
 }
 
 async function saveSupabaseConfigFromSettings() {
@@ -5006,7 +5150,12 @@ async function saveSupabaseConfigFromSettings() {
   const statusEl = document.getElementById('settingsSupabaseStatus');
 
   if (!url || !key) { statusEl.innerHTML = '<span style="color:var(--danger);">Both fields are required.</span>'; return; }
-  if (!url.startsWith('https://')) { statusEl.innerHTML = '<span style="color:var(--danger);">URL must start with https://</span>'; return; }
+  if (!_validSbUrl(url)) { statusEl.innerHTML = '<span style="color:var(--danger);">URL must start with https://</span>'; return; }
+  if (url !== _DEFAULT_SB_URL && !confirm('From now on, sign-ins on this device will send your email and password to '
+      + _sbHost(url) + '.\n\nOnly do this if ' + _sbHost(url) + ' is your own Supabase project. Continue?')) {
+    statusEl.innerHTML = '<span style="color:var(--text3);">Not changed.</span>';
+    return;
+  }
 
   statusEl.innerHTML = '<span style="color:var(--text3);">Testing connection...</span>';
 
@@ -5015,13 +5164,14 @@ async function saveSupabaseConfigFromSettings() {
     const { error } = await testClient.auth.getSession();
     if (error) throw error;
   } catch (e) {
-    statusEl.innerHTML = '<span style="color:var(--danger);">Failed: ' + (e.message || 'Check URL/key.') + '</span>';
+    statusEl.innerHTML = '<span style="color:var(--danger);">Failed: ' + escHtml(e.message || 'Check URL/key.') + '</span>';
     return;
   }
 
   setSupabaseConfig(url, key);
   _supabase = supabase.createClient(url, key);
   statusEl.innerHTML = '<span style="color:var(--success);">Connected! Changes take effect on next sign-in.</span>';
+  _renderSbWarning();
 }
 
 // ── Export / Import Backup ──
@@ -5031,7 +5181,11 @@ function exportBackup() {
   SYNC_KEYS.forEach(key => {
     try {
       const raw = localStorage.getItem(key);
-      if (raw !== null) backup[key] = JSON.parse(raw);
+      if (raw === null) return;
+      // Shaped stores go through load()'s guard, so a value that was set
+      // aside as unreadable never ends up in a backup the restore would refuse.
+      const v = _STORE_SHAPES[key] ? load(key, null) : JSON.parse(raw);
+      if (v !== null && v !== undefined) backup[key] = v;
     } catch(e) {}
   });
   backup._exportedAt = new Date().toISOString();
@@ -5051,77 +5205,309 @@ function exportBackup() {
   if (statusEl) statusEl.innerHTML = '<span style="color:var(--success);">Backup exported!</span>';
 }
 
+// ── Backup validation (Dec 2026 audit F2 / X2 / X5) ──
+// A restored file is untrusted: its values end up in attributes and inline
+// handlers all over the app. Only files that look like this app's own
+// backups are accepted. Rules: every known store must have the shape the app
+// saves; every record id must be in the alphabet uid() produces — an id
+// outside it is REFUSED (never rewritten: ids cross-reference each other);
+// project keys are forced into [a-z0-9_-] (remapping references, as before)
+// and never a reserved object name; enumerated fields (status, priority,
+// relay stage kind, board card kind / colour, ref.type) fall back to a safe
+// default; numbers are coerced (non-finite → 0); colours must be real hex
+// colours. Returns { error } or { fixed } (count of values reset).
+const _BK_STATUSES = new Set(['need-delegate', 'in-progress', 'ready-review', 'in-review', 'blocked', 'complete']);
+const _BK_PRIORITIES = new Set(['urgent', 'high', 'med', 'low', 'meeting']);
+const _BK_STAGE_KINDS = new Set(['work', 'review', 'send']);
+const _BK_CARD_KINDS = new Set(['note', 'heading', 'ref', 'meeting']);
+const _BK_REF_TYPES = new Set(['task', 'team', 'session', 'subtask']);
+const _BK_ID_RE = /^[A-Za-z0-9_-]{1,100}$/;
+const _BK_PROJ_RE = /^[a-z0-9_-]{1,100}$/;
+const _BK_COLOR_RE = /^#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i;
+const _BK_DATE_RE = /^\d{4}-\d{2}(-\d{2})?([T ][0-9:.]+(Z|[+-]\d{2}:?\d{2})?)?$/;
+const _BK_ID_FIELDS = new Set(['id', 'entryId', 'boardId', 'meetingTaskId', 'reviewTaskId', 'dependsOn',
+  '_boardCard', '_deliverableId', '_blockRef', '_srcRef', 'subCode', 'scId', 'projId', 'sessionId', 'taskId', 'teamId']);
+const _BK_NUM_FIELDS = new Set(['est', 'hours', 'actualHours', 'estHours', 'relayStage', 'x', 'y', 'w', 'h', 'z', 'timer']);
+const _BK_DATE_FIELDS = new Set(['due', 'date', 'workDate', 'start', 'dateCompleted', 'allocMonth']);
+const _BK_NESTED_LISTS = new Set(['blocks', 'relay', 'relayLog', 'subtasks']);
+const _BK_NAME_LISTS = new Set(['delegatedTo', 'owners']);
+// One-time-migration markers: never cleared by a restore that lacks them
+// (clearing wt_xlsx_alloc_imported would re-run the allocation seed).
+const _BK_CLEAR_EXEMPT = new Set(['wt_onboarded', 'wt_xlsx_alloc_imported']);
+
+function _validateBackup(backup) {
+  let fixed = 0;
+  const label = k => _STORE_LABELS[k] || k;
+  const refuse = msg => ({ error: 'This file can’t be restored: ' + msg + ' Nothing was changed.' });
+  const tamper = k => refuse('it contains an item ID this app never creates (in ' + label(k) + '). '
+    + 'That usually means the file was edited by hand or tampered with, and restoring it could let hidden code run.');
+
+  // 1. Every known store has the shape the app saves.
+  for (const k of SYNC_KEYS) {
+    if (backup[k] === undefined) continue;
+    const v = backup[k];
+    const shape = _STORE_SHAPES[k];
+    let ok = true;
+    if (shape === 'list') ok = Array.isArray(v) && v.every(_isPlainObj);
+    else if (shape === 'names') ok = Array.isArray(v) && v.every(x => typeof x === 'string');
+    else if (shape === 'map' || shape === 'projects') ok = _isPlainObj(v) && (shape !== 'projects' || Object.values(v).every(_isPlainObj));
+    else if (shape === 'num') {
+      const n = typeof v === 'number' ? v : (typeof v === 'string' && v.trim() !== '' ? Number(v) : NaN);
+      if (!isFinite(n)) { backup[k] = k === 'wt_ts_capacity' ? 8 : 0; fixed++; }
+      else if (n !== v) { backup[k] = n; fixed++; }
+    } else if (k === 'wt_theme') {
+      if (v !== 'light' && v !== 'dark') { backup[k] = 'light'; fixed++; }
+    } else if (v !== null && typeof v === 'object') ok = false;   // flags are plain values
+    if (!ok) return refuse('its “' + label(k) + '” section is not in the format this app saves.');
+  }
+
+  // 2. Project keys: [a-z0-9_-], never a reserved object name (remap refs).
+  const remap = Object.create(null);
+  const meta = backup.wt_projects_meta;
+  if (meta) {
+    Object.keys(meta).forEach(k => {
+      let safe = String(k).toLowerCase().replace(/[^a-z0-9_-]/g, '_');
+      if (_isReservedProjKey(safe)) safe = 'p_' + safe.replace(/^_+/, '');
+      if (safe === k) return;
+      const uniq = (safe && !Object.prototype.hasOwnProperty.call(meta, safe)) ? safe : (safe || 'proj') + '_' + Math.random().toString(36).slice(2, 6);
+      const val = meta[k];
+      delete meta[k];
+      meta[uniq] = val;
+      remap[k] = uniq;
+    });
+  }
+  const mapProj = p => (typeof p === 'string' && remap[p] !== undefined) ? remap[p] : p;
+  const projOk = p => p === '' || p == null || (typeof p === 'string' && _BK_PROJ_RE.test(p) && !_isReservedProjKey(p));
+  const idOk = v => v == null || v === '' || ((typeof v === 'string' || typeof v === 'number') && _BK_ID_RE.test(String(v)));
+
+  // 3. Records: ids refused, projects remapped/checked, enums/numbers/dates coerced.
+  let bad = null;
+  const fixNum = (o, f) => {
+    const v = o[f];
+    if (v === null || v === undefined || (typeof v === 'number' && isFinite(v))) return;
+    const n = Number(v);
+    o[f] = isFinite(n) ? n : 0;
+    fixed++;
+  };
+  const fixStatus = v => (typeof v === 'string' && (v === '' || _BK_STATUSES.has(v))) ? v : (fixed++, 'in-progress');
+  function walk(o, store) {
+    if (bad) return;
+    if (Array.isArray(o)) { o.forEach(x => walk(x, store)); return; }
+    if (!_isPlainObj(o)) return;
+    for (const f of Object.keys(o)) {
+      const v = o[f];
+      if (_BK_ID_FIELDS.has(f)) { if (!idOk(v)) { bad = tamper(store); return; } continue; }
+      if (f === 'project' || f === 'projKey') {
+        o[f] = mapProj(v);
+        if (!projOk(o[f])) { bad = tamper(store); return; }
+        continue;
+      }
+      if (_BK_NUM_FIELDS.has(f)) { fixNum(o, f); continue; }
+      if (_BK_DATE_FIELDS.has(f) || (store === 'wt_time_off' && (f === 'from' || f === 'to'))) {
+        if (v != null && v !== '' && !(typeof v === 'string' && _BK_DATE_RE.test(v))) { o[f] = ''; fixed++; }
+        continue;
+      }
+      if (f === 'status') { if (v != null) o[f] = fixStatus(v); continue; }
+      if (f === 'ownerStatus') {
+        if (!_isPlainObj(v)) { if (v != null) { o[f] = {}; fixed++; } continue; }
+        Object.keys(v).forEach(p => { v[p] = fixStatus(v[p]); });
+        continue;
+      }
+      if (f === 'priority') { if (v != null && v !== '' && !_BK_PRIORITIES.has(v)) { o[f] = 'med'; fixed++; } continue; }
+      if (_BK_NAME_LISTS.has(f)) {
+        if (v == null) continue;
+        if (!Array.isArray(v)) { o[f] = []; fixed++; continue; }
+        if (!v.every(x => typeof x === 'string')) { o[f] = v.filter(x => typeof x === 'string'); fixed++; }
+        continue;
+      }
+      if (_BK_NESTED_LISTS.has(f)) {
+        if (v == null) continue;
+        if (!Array.isArray(v)) { o[f] = []; fixed++; continue; }
+        if (!v.every(_isPlainObj)) { o[f] = v.filter(_isPlainObj); fixed++; }
+        walk(o[f], store);
+        if (bad) return;
+        continue;
+      }
+      if (f === 'recurrence' && _isPlainObj(v)) {
+        if (v.skips != null && !(Array.isArray(v.skips) && v.skips.every(d => typeof d === 'string' && _BK_DATE_RE.test(d)))) {
+          v.skips = Array.isArray(v.skips) ? v.skips.filter(d => typeof d === 'string' && _BK_DATE_RE.test(d)) : []; fixed++;
+        }
+        if (v.overrides != null) {
+          if (!_isPlainObj(v.overrides)) { v.overrides = {}; fixed++; }
+          else Object.keys(v.overrides).forEach(d => {
+            const t = v.overrides[d];
+            if (!_BK_DATE_RE.test(d) || !(typeof t === 'string' && _BK_DATE_RE.test(t))) { delete v.overrides[d]; fixed++; }
+          });
+        }
+        continue;
+      }
+      if (f === 'ref') { walk(v, store); if (bad) return; continue; }
+    }
+  }
+  ['wt_tasks', 'wt_bigprojs', 'wt_team', 'wt_completed', 'wt_boards', 'wt_board_cards', 'wt_time_off'].forEach(k => {
+    if (Array.isArray(backup[k])) walk(backup[k], k);
+  });
+  if (bad) return bad;
+
+  // Store-specific enums and colours.
+  (backup.wt_team || []).forEach(t => (Array.isArray(t.relay) ? t.relay : []).forEach(st => {
+    if (st.kind != null && !_BK_STAGE_KINDS.has(st.kind)) { st.kind = 'work'; fixed++; }
+  }));
+  (backup.wt_board_cards || []).forEach(c => {
+    if (!_BK_CARD_KINDS.has(c.kind)) { c.kind = 'note'; fixed++; }
+    if (c.color != null && !BOARD_COLORS.includes(c.color)) { c.color = 'yellow'; fixed++; }
+    if (c.ref != null) {
+      if (!_isPlainObj(c.ref)) { c.ref = null; if (c.kind === 'ref') c.kind = 'note'; fixed++; }
+      else if (!_BK_REF_TYPES.has(c.ref.type)) { c.ref.type = 'task'; fixed++; }
+    }
+  });
+  if (meta) {
+    for (const k of Object.keys(meta)) {
+      const p = meta[k];
+      if (p.color != null && !(typeof p.color === 'string' && _BK_COLOR_RE.test(p.color))) { p.color = '#64748b'; fixed++; }
+      if (p.subCodes != null && !(Array.isArray(p.subCodes) && p.subCodes.every(_isPlainObj))) {
+        p.subCodes = Array.isArray(p.subCodes) ? p.subCodes.filter(_isPlainObj) : []; fixed++;
+      }
+      if (p.tags != null && !(Array.isArray(p.tags) && p.tags.every(t => typeof t === 'string'))) {
+        p.tags = Array.isArray(p.tags) ? p.tags.filter(t => typeof t === 'string') : []; fixed++;
+      }
+      if ((p.subCodes || []).some(sc => !idOk(sc.id))) return tamper('wt_projects_meta');
+    }
+  }
+  const pc = backup.wt_person_colors;
+  if (pc) Object.keys(pc).forEach(n => { if (!(typeof pc[n] === 'string' && _BK_COLOR_RE.test(pc[n]))) { delete pc[n]; fixed++; } });
+  ['wt_allocations', 'wt_person_allocs', 'wt_alloc_rollovers', 'wt_person_capacity'].forEach(k => {
+    const m = backup[k];
+    if (m) Object.keys(m).forEach(mk => fixNum(m, mk));
+  });
+
+  // 4. Name lists of project keys, and keyed maps (projKey|scId|YYYY-MM,
+  //    person|projKey|scId|YYYY-MM — parsed from the END: names may hold '|').
+  for (const k of ['wt_project_order', 'wt_hidden_projs', 'wt_collapsed_projs']) {
+    if (!Array.isArray(backup[k])) continue;
+    backup[k] = backup[k].map(mapProj);
+    if (!backup[k].every(p => projOk(p) && p !== '')) return tamper(k);
+  }
+  if (Array.isArray(backup.wt_stale_subcodes)) {
+    backup.wt_stale_subcodes = backup.wt_stale_subcodes.map(s => { const i = s.indexOf('|'); return i < 0 ? s : mapProj(s.slice(0, i)) + s.slice(i); });
+  }
+  const ymOk = ym => /^\d{4}-\d{2}$/.test(ym);
+  for (const k of ['wt_allocations', 'wt_alloc_rollovers', 'wt_person_allocs']) {
+    const m = backup[k];
+    if (!m) continue;
+    const out = {};
+    for (const mk of Object.keys(m)) {
+      const parts = mk.split('|');
+      const n = parts.length;
+      if (n < 3 || (k !== 'wt_person_allocs' && n !== 3)) return tamper(k);
+      parts[n - 3] = mapProj(parts[n - 3]);
+      if (!projOk(parts[n - 3]) || parts[n - 3] === '' || !idOk(parts[n - 2]) || !ymOk(parts[n - 1])) return tamper(k);
+      out[parts.join('|')] = m[mk];
+    }
+    backup[k] = out;
+  }
+  const al = backup.wt_alloc_aliases;
+  if (al) {
+    const out = {};
+    for (const pk of Object.keys(al)) {
+      const np = mapProj(pk);
+      if (!projOk(np)) return tamper('wt_alloc_aliases');
+      out[np] = al[pk];
+    }
+    backup.wt_alloc_aliases = out;
+  }
+  return { fixed };
+}
+
+function _backupStatus(msg, kind) {
+  const color = kind === 'error' ? 'var(--danger, #b91c1c)' : kind === 'ok' ? 'var(--success, #15803d)' : 'var(--text3, #64748b)';
+  ['backupStatus', 'backupStatusRecovery'].forEach(id => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.textContent = '';
+    const s = document.createElement('span');
+    s.style.color = color;
+    s.textContent = msg;
+    el.appendChild(s);
+  });
+}
+
+function _isQuotaError(e) {
+  return !!e && (e.name === 'QuotaExceededError' || e.name === 'NS_ERROR_DOM_QUOTA_REACHED' || e.code === 22 || e.code === 1014);
+}
+
 function importBackup(event) {
   const file = event.target.files[0];
   if (!file) return;
-  const statusEl = document.getElementById('backupStatus');
 
   const reader = new FileReader();
   reader.onload = function(e) {
-    try {
-      const backup = JSON.parse(e.target.result);
-      const keyCount = SYNC_KEYS.filter(k => backup[k] !== undefined).length;
-      if (!keyCount) {
-        if (statusEl) statusEl.innerHTML = '<span style="color:var(--danger);">No recognized data in backup file.</span>';
-        return;
-      }
+    let backup;
+    try { backup = JSON.parse(e.target.result); }
+    catch (err) { _backupStatus('This file isn’t a backup from this app (it could not be read). Nothing was changed.', 'error'); return; }
+    if (!_isPlainObj(backup)) { _backupStatus('This file isn’t a backup from this app. Nothing was changed.', 'error'); return; }
+    const keyCount = SYNC_KEYS.filter(k => backup[k] !== undefined).length;
+    if (!keyCount) { _backupStatus('No recognized data in backup file.', 'error'); return; }
 
-      // Warn before overwriting, especially if cloud-connected
-      const cloudWarning = (_supabase && _currentUser)
-        ? '\n\nYou are signed in — this will also overwrite your cloud data.'
-        : '';
-      const exportedAt = backup._exportedAt ? ' (exported ' + backup._exportedAt.slice(0, 10) + ')' : '';
-      if (!confirm('Restore ' + keyCount + ' data keys from backup' + exportedAt + '?\n\nThis will replace all current data and cannot be undone.' + cloudWarning)) {
-        if (statusEl) statusEl.innerHTML = '<span style="color:var(--text3);">Import cancelled.</span>';
-        return;
-      }
+    const v = _validateBackup(backup);
+    if (v.error) { _backupStatus(v.error, 'error'); return; }
 
-      // Project KEYS are interpolated into inline handlers throughout the app.
-      // The app only ever generates [a-z0-9_-] keys, so force restored keys
-      // into the same alphabet (remapping references) instead of trusting the
-      // file — a crafted key like  x');alert(1)//  would otherwise break out
-      // of onclick attributes. Legit backups already match, so this is a no-op
-      // outside the hostile case.
-      const meta = backup.wt_projects_meta;
-      if (meta && typeof meta === 'object') {
-        Object.keys(meta).forEach(k => {
-          const safe = String(k).toLowerCase().replace(/[^a-z0-9_-]/g, '_');
-          if (safe === k) return;
-          const uniq = (safe && !meta[safe]) ? safe : (safe || 'proj') + '_' + Math.random().toString(36).slice(2, 6);
-          meta[uniq] = meta[k];
-          delete meta[k];
-          ['wt_tasks', 'wt_completed', 'wt_team', 'wt_bigprojs'].forEach(sk => {
-            (Array.isArray(backup[sk]) ? backup[sk] : []).forEach(o => { if (o && o.project === k) o.project = uniq; });
-          });
-          // Keyed maps: wt_allocations = projKey|scId|ym; wt_person_allocs = person|projKey|scId|ym
-          [['wt_allocations', mk => mk.startsWith(k + '|') ? uniq + mk.slice(k.length) : mk],
-           ['wt_person_allocs', mk => mk.split('|').length >= 4 ? mk.replace('|' + k + '|', '|' + uniq + '|') : mk]
-          ].forEach(([sk, fix]) => {
-            const m = backup[sk];
-            if (!m || typeof m !== 'object') return;
-            Object.keys(m).forEach(mk => {
-              const nk = fix(mk);
-              if (nk !== mk) { m[nk] = m[mk]; delete m[mk]; }
-            });
-          });
-        });
-      }
+    // Restore means REPLACE: stores the file does not contain are emptied too.
+    const toClear = SYNC_KEYS.filter(k => backup[k] === undefined && !_BK_CLEAR_EXEMPT.has(k) && localStorage.getItem(k) !== null);
 
-      SYNC_KEYS.forEach(key => {
-        if (backup[key] !== undefined) {
-          localStorage.setItem(key, JSON.stringify(backup[key]));
-          _setLocalTimestamp(key, Date.now());
-        }
-      });
-      // Reload state and re-render
-      reloadStateFromLocalStorage();
-      initApp();
-      // Sync to cloud if connected
-      if (_supabase && _currentUser) syncToCloud();
-      if (statusEl) statusEl.innerHTML = '<span style="color:var(--success);">Restored ' + keyCount + ' data keys. App refreshed.</span>';
-    } catch (err) {
-      if (statusEl) statusEl.innerHTML = '<span style="color:var(--danger);">Invalid backup file.</span>';
+    // Warn before overwriting, especially if cloud-connected
+    const cloudWarning = (_supabase && _currentUser)
+      ? '\n\nYou are signed in — this will also overwrite your cloud data.'
+      : '';
+    const exportedAt = (typeof backup._exportedAt === 'string') ? ' (exported ' + backup._exportedAt.slice(0, 10) + ')' : '';
+    const clearNote = toClear.length
+      ? '\n\nThis file has no ' + toClear.map(k => _STORE_LABELS[k] || k).join(', ') + ' — what is on this device now will be emptied, so the result matches the file.'
+      : '';
+    const fixNote = v.fixed
+      ? '\n\n' + v.fixed + ' value' + (v.fixed > 1 ? 's' : '') + ' in the file ' + (v.fixed > 1 ? 'were' : 'was') + ' not valid (for example an unknown status or a number written as text) and will be reset to a safe default.'
+      : '';
+    if (!confirm('Restore ' + keyCount + ' data keys from backup' + exportedAt + '?\n\nThis will replace all current data and cannot be undone.' + clearNote + fixNote + cloudWarning)) {
+      _backupStatus('Import cancelled.');
+      return;
     }
+
+    // All-or-nothing: serialise first, then write every key; on ANY failure
+    // (storage full) put every key back exactly as it was. Raw writes on
+    // purpose: save() swallows a quota error, so it cannot roll back. The
+    // timestamps and cache invalidation save() would do are done below.
+    const next = {};
+    SYNC_KEYS.forEach(k => {
+      if (backup[k] !== undefined) next[k] = JSON.stringify(backup[k]);
+      else if (toClear.includes(k)) {
+        const sh = _STORE_SHAPES[k];
+        next[k] = sh === 'list' || sh === 'names' ? '[]' : (sh === 'map' || sh === 'projects') ? '{}' : null;  // null = remove
+      }
+    });
+    const keys = Object.keys(next);
+    const prev = {};
+    keys.forEach(k => { prev[k] = localStorage.getItem(k); });
+    try {
+      keys.forEach(k => { if (next[k] === null) localStorage.removeItem(k); else localStorage.setItem(k, next[k]); });
+    } catch (err) {
+      // Roll back: drop what was written (frees the space), then restore.
+      keys.forEach(k => { try { localStorage.removeItem(k); } catch (e2) {} });
+      keys.forEach(k => { try { if (prev[k] !== null) localStorage.setItem(k, prev[k]); } catch (e2) { console.error('Rollback failed for', k, e2); } });
+      console.error('Backup restore failed:', err);
+      _backupStatus(_isQuotaError(err)
+        ? 'This device’s storage is full, so the backup could not be restored. Nothing was changed — your current data is as it was. Free some space (for example clear other sites’ data in the browser settings) and try again.'
+        : 'The backup could not be written to this device’s storage, so nothing was changed — your current data is as it was.', 'error');
+      return;
+    }
+    const now = Date.now();
+    keys.forEach(k => _setLocalTimestamp(k, now));
+    try { _invalidatePlannedCache(); _invalidateActualsCache(); } catch (e2) { /* not yet initialised */ }
+
+    // Reload state and re-render
+    reloadStateFromLocalStorage();
+    initApp();
+    // Sync to cloud if connected
+    if (_supabase && _currentUser) syncToCloud();
+    _backupStatus('Restored ' + keyCount + ' data keys' + (toClear.length ? ' (and emptied ' + toClear.length + ' the file did not have)' : '') + '. App refreshed.', 'ok');
   };
   reader.readAsText(file);
   event.target.value = '';
@@ -5275,8 +5661,218 @@ const SYNC_KEYS = [
   'wt_onboarded', 'wt_xlsx_alloc_imported',
   'wt_alloc_rollovers', 'wt_collapsed_task_sections',
   'wt_alloc_aliases', 'wt_person_colors', 'wt_person_allocs',
-  'wt_boards', 'wt_board_cards', 'wt_time_off', 'wt_overhead_weekly'
+  'wt_boards', 'wt_board_cards', 'wt_time_off', 'wt_overhead_weekly',
+  'wt_person_capacity'
 ];
+
+// ── Stored-value shape guard (Dec 2026 audit F1) ──
+// load() checks every key the app reads at boot or render against the shape
+// the code assumes. A wrong-shaped value (an object where a list belongs,
+// text where a number belongs, `null`, junk elements inside a list) reads as
+// the fallback instead of crashing the boot into a blank page. The raw text
+// is never destroyed: it is copied into the device-local quarantine key
+// (never in SYNC_KEYS) and the user is told once, in plain words.
+//   list  = array of plain objects (bad elements dropped)
+//   names = array of strings (bad elements dropped)
+//   map   = plain object
+//   projects = map of plain objects (bad entries / reserved keys dropped)
+//   num   = finite number (numeric text accepted)
+//   pref  = device-local view preference: wrong shape → fallback, no notice
+// `empty` is what a wrong-shaped value reads as when the caller's fallback is
+// null — null means "first run, seed me", and a seed would be saved with a
+// fresh timestamp and could then be pushed over the good cloud copy.
+const _QUARANTINE_KEY = 'wt_quarantine';   // device-local, never in SYNC_KEYS
+const _STORE_SHAPES = Object.assign(Object.create(null), {
+  wt_tasks: 'list', wt_bigprojs: 'list', wt_team: 'list', wt_completed: 'list',
+  wt_boards: 'list', wt_board_cards: 'list', wt_time_off: 'list',
+  wt_persons: 'names', wt_project_order: 'names', wt_hidden_projs: 'names',
+  wt_collapsed_projs: 'names', wt_stale_subcodes: 'names', wt_collapsed_task_sections: 'names',
+  wt_projects_meta: 'projects',
+  wt_allocations: 'map', wt_person_colors: 'map', wt_person_allocs: 'map',
+  wt_dup_decisions: 'map', wt_alloc_rollovers: 'map', wt_alloc_aliases: 'map',
+  wt_person_capacity: 'map',
+  wt_ts_capacity: 'num', wt_overhead_weekly: 'num',
+  wt_tl_collapsed: 'pref:names', wt_board_view: 'pref:map', wt_board_open: 'pref:map',
+  wt_proj_view: 'pref:str', wt_team_view: 'pref:str', wt_team_board_person: 'pref:str',
+  wt_task_view: 'pref:str', wt_board_panel: 'pref:str', wt_team_board_sort: 'pref:str',
+  wt_theme: 'pref:str'
+});
+// Plain names for the notice ("your tasks couldn't be read").
+const _STORE_LABELS = {
+  wt_tasks: 'your tasks', wt_bigprojs: 'old work sessions', wt_team: 'team deliverables',
+  wt_completed: 'logged time (timesheet)', wt_boards: 'board list', wt_board_cards: 'board stickies',
+  wt_time_off: 'time off', wt_persons: 'team people', wt_project_order: 'project order',
+  wt_hidden_projs: 'hidden projects', wt_collapsed_projs: 'collapsed projects',
+  wt_stale_subcodes: 'retired sub-codes', wt_collapsed_task_sections: 'collapsed task sections',
+  wt_projects_meta: 'projects', wt_allocations: 'budget allocations', wt_person_colors: 'people colours',
+  wt_person_allocs: 'people allocations', wt_dup_decisions: 'duplicate-check decisions',
+  wt_alloc_rollovers: 'allocation rollovers', wt_alloc_aliases: 'import name matches',
+  wt_person_capacity: 'people weekly hours', wt_ts_capacity: 'hours per day',
+  wt_overhead_weekly: 'weekly overhead hours'
+};
+// Project keys are object keys AND get interpolated into handlers: these
+// names would collide with built-in object properties (X5).
+const _RESERVED_PROJ_KEYS = new Set(['__proto__', 'constructor', 'prototype', 'tostring', 'tolocalestring',
+  'valueof', 'hasownproperty', 'isprototypeof', 'propertyisenumerable', '__definegetter__',
+  '__definesetter__', '__lookupgetter__', '__lookupsetter__']);
+function _isReservedProjKey(k) { return _RESERVED_PROJ_KEYS.has(String(k).toLowerCase()); }
+// Own-property lookup: a key made from user/import text must never match a
+// built-in object property and be taken for a project.
+function _hasProj(k) { return !!PROJECTS && Object.prototype.hasOwnProperty.call(PROJECTS, k); }
+function _safeNewProjKey(k, empty) {
+  k = String(k || '');
+  if (!k) return empty || 'project';
+  return _isReservedProjKey(k) ? 'p_' + k.replace(/^_+/, '') : k;
+}
+function _isPlainObj(v) { return v !== null && typeof v === 'object' && !Array.isArray(v); }
+
+// Returns the value to use; calls _quarantineStore when it had to set
+// anything aside. Cost on the good path: one typeof / Array.isArray check, plus
+// one pass over list elements — far cheaper than the JSON.parse before it.
+function _shapeGuard(key, shape, v, raw, fallback) {
+  const pref = shape.startsWith('pref:');
+  const kind = pref ? shape.slice(5) : shape;
+  const bad = () => {
+    // A stored `null` holds nothing worth keeping: plain fallback, no notice.
+    if (!pref && v !== null) _quarantineStore(key, raw);
+    if (fallback !== null && fallback !== undefined) return fallback;
+    return (kind === 'list' || kind === 'names') ? [] : (kind === 'map' || kind === 'projects') ? _nullProto({}) : fallback;
+  };
+  switch (kind) {
+    case 'list': {
+      if (!Array.isArray(v)) return bad();
+      for (let i = 0; i < v.length; i++) {
+        if (!_isPlainObj(v[i])) { if (!pref) _quarantineStore(key, raw); return v.filter(_isPlainObj); }
+      }
+      return v;
+    }
+    case 'names': {
+      if (!Array.isArray(v)) return bad();
+      const ok = x => typeof x === 'string';
+      for (let i = 0; i < v.length; i++) {
+        if (!ok(v[i])) { if (!pref) _quarantineStore(key, raw); return v.filter(ok); }
+      }
+      return v;
+    }
+    case 'map': return _isPlainObj(v) ? v : bad();
+    case 'projects': {
+      if (!_isPlainObj(v)) return bad();
+      // Null prototype: a lookup like PROJECTS['constructor'] must never find
+      // a built-in property and treat it as a project (X5).
+      const out = _nullProto({});
+      let changed = false;
+      Object.keys(v).forEach(k => {
+        const p = v[k];
+        if (_isReservedProjKey(k) || !_isPlainObj(p)) { changed = true; return; }
+        if (p.subCodes !== undefined && !Array.isArray(p.subCodes)) { p.subCodes = []; changed = true; }
+        if (Array.isArray(p.subCodes) && !p.subCodes.every(_isPlainObj)) { p.subCodes = p.subCodes.filter(_isPlainObj); changed = true; }
+        if (p.tags !== undefined && !Array.isArray(p.tags)) { p.tags = []; changed = true; }
+        out[k] = p;
+      });
+      if (changed) _quarantineStore(key, raw);
+      return out;
+    }
+    case 'num': {
+      if (typeof v === 'number' && isFinite(v)) return v;
+      if (typeof v === 'string' && v.trim() !== '' && isFinite(Number(v))) return Number(v);
+      return bad();
+    }
+    case 'str': return (typeof v === 'string' || v === null) ? v : bad();
+  }
+  return v;
+}
+function _nullProto(o) { return Object.assign(Object.create(null), o); }
+
+let _storeNoticeKeys = null;          // keys to mention in the pending notice
+const _quarantineSession = {};        // key → raw, in case the copy could not be stored
+function _quarantineStore(key, raw) {
+  _quarantineSession[key] = raw;
+  let q = null;
+  try { q = JSON.parse(localStorage.getItem(_QUARANTINE_KEY) || 'null'); } catch (e) { q = null; }
+  if (!_isPlainObj(q)) q = {};
+  const list = Array.isArray(q[key]) ? q[key].filter(_isPlainObj) : [];
+  let entry = list.find(e => e.raw === raw);
+  if (entry && entry.notified) return;      // already set aside and already told
+  if (!entry) {
+    entry = { raw, at: new Date().toISOString() };
+    list.push(entry);
+    while (list.length > 3) list.shift();  // keep the newest few per store
+    q[key] = list;
+    try { localStorage.setItem(_QUARANTINE_KEY, JSON.stringify(q)); }
+    catch (e) { console.warn('Could not keep a set-aside copy of', key, e); }
+  }
+  if (!_storeNoticeKeys) { _storeNoticeKeys = new Set(); setTimeout(_showStoreNotice, 0); }
+  _storeNoticeKeys.add(key);
+}
+
+function _showStoreNotice() {
+  const keys = [...(_storeNoticeKeys || [])];
+  _storeNoticeKeys = null;
+  if (!keys.length) return;
+  // Mark as told, so the same bad value never nags again.
+  try {
+    const q = JSON.parse(localStorage.getItem(_QUARANTINE_KEY) || 'null');
+    if (_isPlainObj(q)) {
+      keys.forEach(k => (Array.isArray(q[k]) ? q[k] : []).forEach(e => {
+        if (e && e.raw === _quarantineSession[k]) e.notified = true;
+      }));
+      localStorage.setItem(_QUARANTINE_KEY, JSON.stringify(q));
+    }
+  } catch (e) { /* the notice still shows */ }
+  let el = document.getElementById('storeNotice');
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'storeNotice';
+    el.setAttribute('role', 'alert');
+    el.style.cssText = 'position:fixed;left:16px;right:16px;bottom:16px;max-width:560px;margin:0 auto;z-index:10000;'
+      + 'background:#fff7ed;color:#7c2d12;border:1px solid #fdba74;border-radius:8px;padding:12px 14px;'
+      + 'font:13px/1.45 Inter,system-ui,sans-serif;box-shadow:0 6px 24px rgba(0,0,0,.15);';
+    document.body.appendChild(el);
+  }
+  const names = keys.map(k => _STORE_LABELS[k] || k);
+  el.textContent = '';
+  const p = document.createElement('div');
+  p.textContent = 'Some saved data on this device couldn\'t be read: ' + names.join(', ') + '. '
+    + 'The app set it aside and carried on without it, so everything else keeps working. '
+    + 'Nothing was deleted — the original is kept on this device. If you are signed in, your cloud copy is used when it is newer.';
+  const row = document.createElement('div');
+  row.style.cssText = 'display:flex;gap:8px;margin-top:8px;flex-wrap:wrap;';
+  const dl = document.createElement('button');
+  dl.className = 'btn';
+  dl.textContent = 'Download the set-aside copy';
+  dl.onclick = _downloadQuarantine;
+  const ok = document.createElement('button');
+  ok.className = 'btn primary';
+  ok.textContent = 'OK';
+  ok.onclick = () => { el.style.display = 'none'; };
+  row.append(dl, ok);
+  el.append(p, row);
+  el.style.display = '';
+}
+
+function _downloadQuarantine() {
+  let q = null;
+  try { q = JSON.parse(localStorage.getItem(_QUARANTINE_KEY) || 'null'); } catch (e) {}
+  const out = _isPlainObj(q) ? q : {};
+  Object.keys(_quarantineSession).forEach(k => {
+    if (!(Array.isArray(out[k]) && out[k].some(e => e && e.raw === _quarantineSession[k]))) {
+      out[k] = (Array.isArray(out[k]) ? out[k] : []).concat([{ raw: _quarantineSession[k] }]);
+    }
+  });
+  _downloadBlob(JSON.stringify(out, null, 2), 'workload-tracker-set-aside-' + new Date().toISOString().slice(0, 10) + '.json');
+}
+
+function _downloadBlob(text, filename) {
+  const blob = new Blob([text], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
 
 async function cloudSave(key, data) {
   if (!_supabase || !_currentUser) return;
@@ -6164,8 +6760,17 @@ function uid() {
 }
 
 function load(key, fallback) {
-  try { const v = localStorage.getItem(key); return v ? JSON.parse(v) : fallback; }
-  catch(e) { return fallback; }
+  let raw;
+  try { raw = localStorage.getItem(key); } catch (e) { return fallback; }
+  if (!raw) return fallback;
+  const shape = _STORE_SHAPES[key];
+  let v;
+  try { v = JSON.parse(raw); }
+  catch (e) {
+    // Unreadable text in a data store: set it aside (never silently lose it).
+    return shape ? _shapeGuard(key, shape, undefined, raw, fallback) : fallback;
+  }
+  return shape ? _shapeGuard(key, shape, v, raw, fallback) : v;
 }
 
 function save(key, data) {
@@ -17378,8 +17983,8 @@ function _findOrCreateProject(billingCode, jobLabel) {
   }
 
   // 4. Key collision check
-  const newKey = (billingCode || jobLabel).toLowerCase().replace(/[^a-z0-9]/g, '_').replace(/_+/g, '_').replace(/^_|_$/g, '');
-  if (PROJECTS[newKey]) return newKey;
+  const newKey = _safeNewProjKey((billingCode || jobLabel).toLowerCase().replace(/[^a-z0-9]/g, '_').replace(/_+/g, '_').replace(/^_|_$/g, ''));
+  if (_hasProj(newKey)) return newKey;
 
   // Pick a color from a palette
   const palette = ['#0ea5e9','#f97316','#16a34a','#dc2626','#84cc16','#14b8a6',
@@ -17495,10 +18100,10 @@ function _matchSubCode(projKey, label) {
 // Force-create a project with no matching (used when user explicitly chose "Force create new")
 function _forceCreateProject(billingCode, jobLabel) {
   // Generate a unique key — append numeric suffix if collision
-  let baseKey = (billingCode || jobLabel || 'project').toLowerCase().replace(/[^a-z0-9]/g, '_').replace(/_+/g, '_').replace(/^_|_$/g, '') || 'project';
+  let baseKey = _safeNewProjKey((billingCode || jobLabel || 'project').toLowerCase().replace(/[^a-z0-9]/g, '_').replace(/_+/g, '_').replace(/^_|_$/g, ''));
   let newKey = baseKey;
   let n = 2;
-  while (PROJECTS[newKey]) {
+  while (_hasProj(newKey)) {
     newKey = baseKey + '_' + n;
     n++;
   }
@@ -21242,10 +21847,14 @@ function initApp() {
         panelEl.classList.add('active');
       }
     }
+    window._wtBootDone = true;
+    _wtHideRecovery();
   } catch(e) {
     console.error('initApp crashed:', e);
     // Ensure the app is at least visible
     document.getElementById('appWrapper').style.display = '';
+    // …and never leave a half-drawn or blank page without a way back (F1).
+    _wtShowRecovery(e);
   }
 }
 
@@ -22526,9 +23135,8 @@ function addNewProjectCode() {
   const color = document.getElementById('newProjColor').value;
   const billingCode = (document.getElementById('newProjBillingCode').value || '').trim();
   // Generate a short unique key from the label
-  let key = label.toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 8);
-  if (!key) key = 'proj';
-  if (PROJECTS[key]) key = key + '_' + Math.random().toString(36).slice(2, 5);
+  let key = _safeNewProjKey(label.toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 8), 'proj');
+  if (_hasProj(key)) key = key + '_' + Math.random().toString(36).slice(2, 5);
   PROJECTS[key] = { label, color, billingCode, subCodes: [], tags: [] };
   projOrder.push(key);
   saveProjects();
