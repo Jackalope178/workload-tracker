@@ -14,6 +14,7 @@ const { launch, step, done } = require('./_lib');
   // 1. save() stamps the per-key timestamp the merge relies on
   let r = await page.evaluate(() => {
     localStorage.removeItem('_ts_wt_tasks');
+    tasks[0].notes = 'changed';   // an unchanged save is a no-op since Dec 2026 (scenario 38)
     save('wt_tasks', tasks);
     return { ts: parseInt(localStorage.getItem('_ts_wt_tasks') || '0', 10) };
   });
@@ -38,6 +39,7 @@ const { launch, step, done } = require('./_lib');
 
   // 3. SAME user signing in again: stamps untouched (offline edits stay defended)
   r = await page.evaluate(() => {
+    tasks[0].notes = 'changed again';
     save('wt_tasks', tasks);   // re-stamp
     const before = localStorage.getItem('_ts_wt_tasks');
     _syncGuardUser();          // _currentUser still user-B
@@ -53,7 +55,7 @@ const { launch, step, done } = require('./_lib');
     _syncGuardUser();
     return { same: localStorage.getItem('_ts_wt_tasks') === before, lastUser: localStorage.getItem('wt_last_user') };
   });
-  step('first sign-in on a device keeps stamps (legit bring-my-data path)', r.same && r.lastUser === 'user-C', r.lastUser);
+  step('first sign-in on a device keeps stamps (the pull then lets the cloud win — scenario 38)', r.same && r.lastUser === 'user-C', r.lastUser);
 
   // 5. wt_last_user / wt_local_snapshot / _ts_ must stay OUT of SYNC_KEYS
   r = await page.evaluate(() => SYNC_KEYS.filter(k => k === 'wt_last_user' || k === 'wt_local_snapshot' || k.startsWith('_ts_')));
